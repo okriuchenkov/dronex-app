@@ -57,7 +57,13 @@ export const RegisterPage = () => {
             placeholder="Password"
           />
         </S.Inputs>
-        <Button onClick={() => console.log('test')} text="Next" />
+        <Button
+          disabled={
+            name.length === 0 || email.length === 0 || password.length === 0
+          }
+          onClick={() => console.log('test')}
+          text="Next"
+        />
         <S.Policy>
           <S.AgreeText>By continuing, I agree to</S.AgreeText>
           <S.PolicyLink>Privacy Policy and Terms of Use</S.PolicyLink>

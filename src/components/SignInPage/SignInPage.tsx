@@ -24,12 +24,19 @@ const GlobalStyle = createGlobalStyle`
 
 export const SignInPage = () => {
   const router = useRouter();
-  const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
 
   const onSignUp = () => {
     router.push('/register');
+  };
+
+  const onRestore = () => {
+    router.push('/restore');
+  };
+
+  const onHome = () => {
+    router.push('/home');
   };
 
   return (
@@ -44,20 +51,29 @@ export const SignInPage = () => {
             type="email"
             placeholder="E-mail"
           />
-          <Input
-            value={password}
-            onChange={setPassword}
-            type="password"
-            placeholder="Password"
-          />
+          <S.PasswordInput>
+            <Input
+              value={password}
+              onChange={setPassword}
+              type="password"
+              placeholder="Password"
+            />
+            <S.ForgotPasswordText onClick={onRestore}>
+              Forgot password?
+            </S.ForgotPasswordText>
+          </S.PasswordInput>
         </S.Inputs>
-        <Button onClick={() => console.log('test')} text="Next" />
+        <Button
+          disabled={email.length === 0 || password.length === 0}
+          onClick={onHome}
+          text="Next"
+        />
         <S.Policy>
           <S.AgreeText>By continuing, I agree to</S.AgreeText>
           <S.PolicyLink>Privacy Policy and Terms of Use</S.PolicyLink>
         </S.Policy>
         <S.AlternativeSignIn>
-          <S.AlternativeSignInTitle>Or Sign Up using</S.AlternativeSignInTitle>
+          <S.AlternativeSignInTitle>Or Log In using</S.AlternativeSignInTitle>
           <S.AlternativeSignInOptions>
             <S.AlternativeSignInOption>
               <Image src={facebookSrc} alt="facebook logo" />

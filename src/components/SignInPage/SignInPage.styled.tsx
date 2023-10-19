@@ -34,6 +34,13 @@ export const Inputs = styled.div`
   margin-bottom: 24px;
 `;
 
+export const PasswordInput = styled.div`
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+`;
+
 export const Policy = styled.div`
   display: flex;
   flex-direction: column;
@@ -85,6 +92,7 @@ export const AlternativeSignInOptions = styled.div`
 
 export const AlternativeSignInOption = styled.div`
   display: flex;
+  width: 180px;
   justify-content: center;
   align-items: center;
   gap: 10px;
@@ -109,6 +117,14 @@ export const AccountText = styled.div`
   font-size: 16px;
   font-weight: 400;
   color: #8c8c8c;
+`;
+
+export const ForgotPasswordText = styled.div`
+  font-size: 12px;
+  font-weight: 400;
+  color: #8c8c8c;
+  display: flex;
+  justify-content: flex-end;
 `;
 
 export const SignUpText = styled.div`
