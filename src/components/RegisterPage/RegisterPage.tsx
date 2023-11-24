@@ -32,6 +32,10 @@ export const RegisterPage = () => {
     router.push('/sign');
   };
 
+  const onRegister = () => {
+    router.push('/home');
+  };
+
   return (
     <S.RegisterContainer>
       <GlobalStyle />
@@ -61,7 +65,7 @@ export const RegisterPage = () => {
           disabled={
             name.length === 0 || email.length === 0 || password.length === 0
           }
-          onClick={() => console.log('test')}
+          onClick={onRegister}
           text="Next"
         />
         <S.Policy>
