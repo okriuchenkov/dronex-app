@@ -1,10 +1,10 @@
 import { createGlobalStyle } from 'styled-components';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
 import { Header } from './Header/Header';
+import { Section } from './Section/Section';
 
 import * as S from './HomePage.styled';
-import { Section } from './Section/Section';
 
 const GlobalStyle = createGlobalStyle`
   @font-face {
@@ -65,14 +65,39 @@ const items = {
 
 export const HomePage = () => {
   const [searchValue, setSearchValue] = useState('');
+  const [orders, setOrders] = useState(items);
+
+  useEffect(() => {
+    if (searchValue.length === 0) {
+      setOrders(items);
+    } else {
+      setOrders((prev) => {
+        const filteredPayment = prev.payment.filter((item) =>
+          item.trackingNumber.includes(searchValue)
+        );
+        const filteredCurrent = prev.current.filter((item) =>
+          item.trackingNumber.includes(searchValue)
+        );
+        const filteredHistory = prev.history.filter((item) =>
+          item.trackingNumber.includes(searchValue)
+        );
+
+        return {
+          current: filteredCurrent,
+          payment: filteredPayment,
+          history: filteredHistory,
+        };
+      });
+    }
+  }, [searchValue]);
 
   return (
     <S.HomePageContainer>
       <GlobalStyle />
       <Header searchValue={searchValue} setSearchValue={setSearchValue} />
-      <Section title="Expecting payment" items={items.payment} />
-      <Section title="Current activity" items={items.current} />
-      <Section title="Tracking history" items={items.history} />
+      <Section title="Expecting payment" items={orders.payment} />
+      <Section title="Current activity" items={orders.current} />
+      <Section title="Tracking history" items={orders.history} />
     </S.HomePageContainer>
   );
 };
