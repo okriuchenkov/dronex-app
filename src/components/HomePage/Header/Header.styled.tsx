@@ -26,6 +26,7 @@ export const IconItem = styled.div`
   display: flex;
   justify-content: center;
   align-items: center;
+  position: relative;
 `;
 
 export const HeaderText = styled.div`
@@ -61,4 +62,48 @@ export const Search = styled.input`
   border: none;
   height: 44px;
   width: calc(100% - 32px);
+`;
+
+export const MenuWrapper = styled.div`
+  position: absolute;
+  top: 0;
+  right: 0;
+`;
+
+export const Menu = styled.div`
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  z-index: 3;
+  width: 180px;
+  background-color: #323334;
+  padding: 12px;
+  border-radius: 10px;
+`;
+
+export const MenuItem = styled.div`
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  padding: 12px 16px;
+`;
+
+export const MenuItemText = styled.div`
+  font-size: 16px;
+  font-weight: 400;
+`;
+
+export const CloseMenuIcon = styled.div`
+  position: absolute;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  top: 6px;
+  right: 6px;
+  background-color: #3c3d3e;
+  padding: 10px;
+  display: flex;
+  justify-content: center;
+  align-items: center;
 `;
