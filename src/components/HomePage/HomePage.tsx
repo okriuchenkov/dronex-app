@@ -5,6 +5,7 @@ import { Header } from './Header/Header';
 import { Section } from './Section/Section';
 
 import * as S from './HomePage.styled';
+import { PaymentModal } from './PaymentModal/PaymentModal';
 
 const GlobalStyle = createGlobalStyle`
   @font-face {
@@ -66,6 +67,7 @@ const items = {
 export const HomePage = () => {
   const [searchValue, setSearchValue] = useState('');
   const [orders, setOrders] = useState(items);
+  const [isPaymentModalOpen, setIsPaymentModalOpen] = useState(false);
 
   useEffect(() => {
     if (searchValue.length === 0) {
@@ -95,9 +97,17 @@ export const HomePage = () => {
     <S.HomePageContainer>
       <GlobalStyle />
       <Header searchValue={searchValue} setSearchValue={setSearchValue} />
-      <Section title="Expecting payment" items={orders.payment} />
+      <Section
+        title="Expecting payment"
+        items={orders.payment}
+        setIsPaymentModalOpen={setIsPaymentModalOpen}
+      />
       <Section title="Current activity" items={orders.current} />
       <Section title="Tracking history" items={orders.history} />
+      <PaymentModal
+        isPaymentModalOpen={isPaymentModalOpen}
+        setIsPaymentModalOpen={setIsPaymentModalOpen}
+      />
     </S.HomePageContainer>
   );
 };

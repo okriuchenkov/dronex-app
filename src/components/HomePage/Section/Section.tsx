@@ -21,6 +21,7 @@ interface SectionItem {
 interface SectionProps {
   title: string;
   items: SectionItem[];
+  setIsPaymentModalOpen?: (state: boolean) => void;
 }
 
 const getSectionTypeIcon = (title: string) => {
@@ -64,7 +65,11 @@ const getSectionItemIcon = (type: string) => {
   return icon;
 };
 
-export const Section = ({ title, items }: SectionProps) => {
+export const Section = ({
+  title,
+  items,
+  setIsPaymentModalOpen,
+}: SectionProps) => {
   return (
     <S.SectionWrapper>
       <S.SectionTitle>{title}</S.SectionTitle>
@@ -89,7 +94,14 @@ export const Section = ({ title, items }: SectionProps) => {
                 </S.SectionItemCarrierDescription>
               </S.SectionItemInfo>
             </S.SectionItemBody>
-            <S.SectionType isDollar={title === 'Expecting payment'}>
+            <S.SectionType
+              onClick={() => {
+                if (title === 'Expecting payment' && setIsPaymentModalOpen) {
+                  setIsPaymentModalOpen(true);
+                }
+              }}
+              isDollar={title === 'Expecting payment'}
+            >
               <Image
                 src={getSectionTypeIcon(title)}
                 alt="Section Type Icon"
