@@ -1,7 +1,7 @@
 import { createGlobalStyle } from 'styled-components';
 import { useEffect, useState } from 'react';
 
-import { Header } from './Header/Header';
+import { Header } from '../Header/Header';
 import { Section } from './Section/Section';
 
 import * as S from './HomePage.styled';
@@ -96,7 +96,11 @@ export const HomePage = () => {
   return (
     <S.HomePageContainer>
       <GlobalStyle />
-      <Header searchValue={searchValue} setSearchValue={setSearchValue} />
+      <Header
+        searchValue={searchValue}
+        setSearchValue={setSearchValue}
+        withSearch
+      />
       <Section
         title="Expecting payment"
         items={orders.payment}

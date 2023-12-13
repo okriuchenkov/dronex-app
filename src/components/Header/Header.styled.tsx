@@ -1,15 +1,16 @@
 import styled from '@emotion/styled';
 
-export const Header = styled.div`
+export const Header = styled.div<{ withSearch: boolean }>`
   display: flex;
   flex-direction: column;
   background-color: #101010;
   width: calc(100% - 24px);
   padding: 50px 12px 0;
   color: white;
-  height: 220px;
-  border-bottom-left-radius: 20px;
-  border-bottom-right-radius: 20px;
+  height: ${({ withSearch }) => (withSearch ? '220px' : '70px')};
+  border-bottom-left-radius: ${({ withSearch }) => (withSearch ? '20px' : '0')};
+  border-bottom-right-radius: ${({ withSearch }) =>
+    withSearch ? '20px' : '0'};
 `;
 
 export const IconsWrapper = styled.div`
@@ -106,4 +107,9 @@ export const CloseMenuIcon = styled.div`
   display: flex;
   justify-content: center;
   align-items: center;
+`;
+
+export const Title = styled.div`
+  font-size: 20px;
+  font-weight: 700;
 `;
