@@ -1,3 +1,6 @@
+import Image from 'next/image';
+import { useRouter } from 'next/router';
+
 import dollarIcon from '../../../../public/dollar_icon.svg';
 import detailsIcon from '../../../../public/details_icon.svg';
 import arrowIcon from '../../../../public/arrow_icon.svg';
@@ -8,7 +11,6 @@ import medicineIcon from '../../../../public/medicine_icon.svg';
 import electronicsIcon from '../../../../public/electronic_icon.svg';
 
 import * as S from './Section.styled';
-import Image from 'next/image';
 
 interface SectionItem {
   type: string;
@@ -70,6 +72,8 @@ export const Section = ({
   items,
   setIsPaymentModalOpen,
 }: SectionProps) => {
+  const router = useRouter();
+
   return (
     <S.SectionWrapper>
       <S.SectionTitle>{title}</S.SectionTitle>
@@ -98,6 +102,10 @@ export const Section = ({
               onClick={() => {
                 if (title === 'Expecting payment' && setIsPaymentModalOpen) {
                   setIsPaymentModalOpen(true);
+                }
+
+                if (title === 'Current activity') {
+                  router.push('track');
                 }
               }}
               isDollar={title === 'Expecting payment'}
