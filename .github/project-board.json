@@ -1,0 +1,19 @@
+{
+  "owner": "okriuchenkov",
+  "projectNumber": 2,
+  "repo": "okriuchenkov/dronex-app",
+  "projectId": "PVT_kwHOAq9hEs4BvxYP",
+  "statusField": {
+    "id": "PVTSSF_lAHOAq9hEs4BvxYPzhtwSYM",
+    "options": {
+      "Backlog": "62e930a0",
+      "Ready": "4196ddaa",
+      "In Progress": "c789601d",
+      "In Review": "9857f69e",
+      "Testing": "4561f67d",
+      "Ready to Merge": "f5a69edd",
+      "Done": "5ed410f3",
+      "Blocked": "af14f83e"
+    }
+  }
+}
