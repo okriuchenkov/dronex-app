@@ -129,3 +129,28 @@ test('add card: field errors, then only last4 is kept', async ({ page }) => {
   for (const secret of ['4242424242424242', '4242 4242', '123']) expect(storage).not.toContain(secret);
   expect(page.url()).not.toContain('4242');
 });
+
+test('edit cards: spinner while loading (no "Add credit card" flash), Mastercard shown with its logo', async ({ page }) => {
+  await page.clock.install();
+  await page.clock.pauseAt(Date.now() + 1000); // listCards' delay never fires until we run the clock
+  await page.goto('/profile/cards');
+  await expect(page.getByRole('status', { name: 'Loading' })).toBeVisible();
+  await expect(page.getByText('Add credit card')).toHaveCount(0);
+  await page.clock.resume();
+  await expect(page.getByText('**** 0055')).toBeVisible();
+
+  // add a Mastercard (test number), then open the edit list by clicks: the mock store resets on reload
+  await page.goto('/profile');
+  await page.getByRole('link', { name: 'Add credit card' }).click();
+  const add = page.getByRole('dialog', { name: 'Add card' });
+  await add.getByRole('textbox', { name: 'Name' }).fill('Julia Mayer');
+  await add.getByRole('textbox', { name: 'Card number' }).fill('5555 5555 5555 4444');
+  await add.getByRole('textbox', { name: 'MM/YY' }).fill('12/30');
+  await add.getByRole('textbox', { name: 'CVV' }).fill('123');
+  await add.getByRole('button', { name: 'Add card' }).click();
+  await page.getByRole('link', { name: 'Edit credit cards' }).click();
+  const row = page.getByRole('listitem').filter({ hasText: '**** 4444' });
+  await expect(row.locator('img[src*="mastercard_logo"]')).toBeVisible();
+  await expect(row).not.toContainText('MC');
+  await shot(page, 'edit-cards-mastercard');
+});

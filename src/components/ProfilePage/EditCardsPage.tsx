@@ -1,5 +1,6 @@
 'use client';
 
+import Image from 'next/image';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
@@ -11,6 +12,7 @@ import { BankCard } from '../BankCard/BankCard';
 import { BottomSheet } from '../BottomSheet/BottomSheet';
 import { Button } from '../Button/Button';
 import { Icon } from '../Icon/Icon';
+import { Spinner } from '../Spinner/Spinner';
 
 import s from './Profile.module.css';
 
@@ -19,7 +21,8 @@ const brandName = { visa: 'Visa', mastercard: 'Mastercard' };
 // 33-edit-cards: default card and removals (after confirmation) are only marked here and applied on "Save changes".
 export const EditCardsPage = () => {
   const router = useRouter();
-  const { data: cards = [] } = useApi(listCards, []);
+  const { data } = useApi(listCards, []);
+  const cards = data ?? [];
   const [picked, setPicked] = useState<string>();
   const [removing, setRemoving] = useState<Card>();
   const [removed, setRemoved] = useState<string[]>([]);
@@ -58,7 +61,8 @@ export const EditCardsPage = () => {
       <main className={`${s.body} ${s.screen}`}>
         <h2 className={s.h2}>Credit cards</h2>
         {selected && <BankCard brand={selected.brand} last4={selected.last4} holder={selected.holder} exp={selected.exp} tone="accent" />}
-        {cards.length === 0 && (
+        {!data && <Spinner />}
+        {data?.length === 0 && (
           <Link href="/profile/cards/new" className={s.addRow}>
             <span className={s.plus} aria-hidden="true">+</span>Add credit card
           </Link>
@@ -67,7 +71,7 @@ export const EditCardsPage = () => {
           {cards.map((c) => (
             <li key={c.id} className={`${s.row} ${removed.includes(c.id) ? s.marked : ''}`}>
               <label className={s.pick}>
-                {c.brand === 'visa' ? <Icon src="/visa_logo_icon.svg" size={44} /> : <span className={s.brand}>MC</span>}
+                {c.brand === 'visa' ? <Icon src="/visa_logo_icon.svg" size={44} /> : <Image src="/mastercard_logo.svg" width={40} height={24} alt="" />}
                 <span>
                   {brandName[c.brand]}
                   <span className={`${s.muted} ${s.last4}`}>**** {c.last4}</span>

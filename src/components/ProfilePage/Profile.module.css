@@ -209,8 +209,6 @@
   font-size: 14px;
 }
 
-.brand { font: 700 14px var(--font-heading), sans-serif; }
-
 .radio {
   width: 22px;
   height: 22px;
