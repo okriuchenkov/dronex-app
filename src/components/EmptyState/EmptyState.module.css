@@ -1,0 +1,9 @@
+.empty {
+  padding: 24px 16px;
+  text-align: center;
+  border: 1px dashed var(--color-border);
+  border-radius: var(--radius-l);
+}
+
+.title { margin: 0; font: 400 18px var(--font-heading), sans-serif; }
+.text { margin: 8px 0 0; color: var(--color-text-secondary); font-size: 16px; }

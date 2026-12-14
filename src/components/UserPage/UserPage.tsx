@@ -40,9 +40,8 @@ export const UserPage = () => {
                 onChange={(e) => setEmail(e.target.value)}
               />
               <Button
-                text="Save changes"
                 onClick={() => setIsEditMode(false)}
-              />
+              >Save changes</Button>
             </div>
           ) : (
             <div className={s.UserData}>

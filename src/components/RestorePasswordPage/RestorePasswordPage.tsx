@@ -34,8 +34,7 @@ export const RestorePasswordPage = () => {
           <Button
             disabled={email.length === 0}
             onClick={() => console.log('test')}
-            text="Send"
-          />
+          >Send</Button>
         </div>
         <div className={s.Account}>
           <div className={s.AccountText}>Remembered the password</div>

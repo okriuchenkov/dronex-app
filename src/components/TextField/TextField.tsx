@@ -1,0 +1,40 @@
+import { useId, type ReactNode } from 'react';
+
+import s from './TextField.module.css';
+
+interface TextFieldProps {
+  value: string;
+  onChange: (v: string) => void;
+  placeholder: string;
+  type?: string;
+  error?: string;
+  trailing?: ReactNode;
+  inputMode?: 'text' | 'numeric' | 'email' | 'search' | 'tel';
+  autoComplete?: string;
+  name?: string;
+}
+
+export const TextField = ({ value, onChange, placeholder, type = 'text', error, trailing, inputMode, autoComplete, name }: TextFieldProps) => {
+  const errorId = useId();
+  return (
+    <div>
+      <div className={`${s.field} ${error ? s.invalid : ''}`}>
+        <input
+          className={s.input}
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+          placeholder={placeholder}
+          aria-label={placeholder}
+          type={type}
+          inputMode={inputMode}
+          autoComplete={autoComplete}
+          name={name}
+          aria-invalid={error ? true : undefined}
+          aria-describedby={error ? errorId : undefined}
+        />
+        {trailing}
+      </div>
+      {error && <p id={errorId} className={s.error}>{error}</p>}
+    </div>
+  );
+};

@@ -1,0 +1,31 @@
+.section { margin: 0 0 32px; }
+
+.head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin-bottom: 16px;
+}
+
+.title {
+  margin: 0;
+  font: 400 24px var(--font-heading), sans-serif;
+}
+
+.action {
+  color: var(--color-link);
+  font: 400 20px var(--font-heading), sans-serif;
+  text-decoration: underline;
+  text-underline-offset: 6px;
+}
+
+.action:focus-visible {
+  outline: 2px solid var(--color-link);
+  outline-offset: 4px;
+}
+
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
