@@ -20,5 +20,7 @@ export default defineConfig({
     command: `npm run dev -- --port ${port}`,
     url,
     reuseExistingServer: !process.env.CI,
+    // Short simulated flight; no Mapbox token so tests never touch the network.
+    env: { NEXT_PUBLIC_TRACKING_DURATION_MS: '4000', NEXT_PUBLIC_MAPBOX_TOKEN: '' },
   },
 });

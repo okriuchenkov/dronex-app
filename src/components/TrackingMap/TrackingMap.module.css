@@ -1,0 +1,50 @@
+.map,
+.fallback {
+  position: absolute;
+  inset: 0;
+}
+
+.fallback {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--color-surface);
+  color: var(--color-text-secondary);
+  font-size: 16px;
+}
+
+.home,
+.drone {
+  box-sizing: border-box;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background-color: var(--color-on-accent);
+}
+
+.drone {
+  box-shadow: 0 0 0 12px var(--color-overlay);
+}
+
+/* Glyphs are masks so they take theme tokens instead of baked-in colours. */
+.home::after,
+.drone::after {
+  content: '';
+  display: block;
+  width: 100%;
+  height: 100%;
+  mask: center / 26px no-repeat;
+  -webkit-mask: center / 26px no-repeat;
+}
+
+.home::after {
+  background: var(--color-accent);
+  mask-image: url(/home_icon.svg);
+  -webkit-mask-image: url(/home_icon.svg);
+}
+
+.drone::after {
+  background: var(--color-accent-pressed);
+  mask-image: url(/icons/drone.svg);
+  -webkit-mask-image: url(/icons/drone.svg);
+}

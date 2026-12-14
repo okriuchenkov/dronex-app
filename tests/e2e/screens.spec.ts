@@ -9,20 +9,17 @@ const screens = [
   { path: '/register', text: 'Create account' },
   { path: '/restore', text: 'Restore the Password' },
   { path: '/home', text: 'Expecting payment', session: true },
-  { path: '/track', text: 'Live Tracking', session: true },
 ];
 
 for (const { path, text, session } of screens) {
-  test(`screen ${path}`, async ({ page }, info) => {
+  test(`screen ${path}`, async ({ page }) => {
     if (session) await loginAs(page);
     const errors: string[] = [];
     page.on('pageerror', (e) => errors.push(e.message));
     await page.goto(path);
     await expect(page.getByText(text).first()).toBeVisible();
     const name = path === '/' ? 'onboarding' : path.slice(1);
-    // ponytail: legacy /track overflows by 55px; rebuilt in a later M1 task, then drop this branch.
-    if (path === '/track') await page.screenshot({ path: `test-results/screens/${name}-${info.project.name}.png` });
-    else await shot(page, name);
+    await shot(page, name);
     expect(errors).toEqual([]);
   });
 }
