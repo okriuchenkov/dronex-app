@@ -1,9 +1,12 @@
 import type { Metadata, Viewport } from 'next';
+import { Inter } from 'next/font/google';
 import localFont from 'next/font/local';
 
+import { themeInitScript } from '@/lib/theme';
 import './globals.css';
 
-const kallisto = localFont({ src: '../../public/fonts/kallisto.otf', display: 'swap' });
+const kallisto = localFont({ src: '../../public/fonts/kallisto.otf', display: 'swap', variable: '--font-heading' });
+const inter = Inter({ subsets: ['latin', 'cyrillic'], display: 'swap', variable: '--font-body' });
 
 export const metadata: Metadata = {
   title: 'Dronex',
@@ -12,13 +15,19 @@ export const metadata: Metadata = {
 export const viewport: Viewport = {
   width: 'device-width',
   initialScale: 1,
-  themeColor: '#101010',
+  themeColor: [
+    { media: '(prefers-color-scheme: dark)', color: '#101010' },
+    { media: '(prefers-color-scheme: light)', color: '#ffffff' },
+  ],
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en">
-      <body className={kallisto.className}>{children}</body>
+    <html lang="en" suppressHydrationWarning className={`${kallisto.variable} ${inter.variable}`}>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
+      </head>
+      <body>{children}</body>
     </html>
   );
 }
