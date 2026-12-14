@@ -18,7 +18,8 @@
   --color-text-secondary: #a9a9a9;
   --color-link: #ff6b6d;
   --color-border: #404040;
-  --color-success: #008000;
+  --color-success: #3fb950;
+  --color-chip: #595959;
   --color-overlay: rgb(0 0 0 / 60%);
 }
 
@@ -32,5 +33,6 @@
   --color-link: #ba1b1d;
   --color-border: #dddddd;
   --color-success: #008000;
+  --color-chip: #ffffff;
   --color-overlay: rgb(0 0 0 / 40%);
 }

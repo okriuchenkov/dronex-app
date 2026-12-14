@@ -245,3 +245,17 @@
   display: grid;
   gap: 12px;
 }
+
+.marked .pick { opacity: 0.6; text-decoration: line-through; }
+.marked .muted { text-decoration: none; }
+
+.undo {
+  min-width: 44px;
+  height: 44px;
+  padding: 0 12px;
+  border: 0;
+  background: transparent;
+  color: var(--color-link);
+  font: 700 14px var(--font-body), sans-serif;
+  cursor: pointer;
+}
