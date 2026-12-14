@@ -15,6 +15,7 @@ test('profile shows personal data, accounts and cards', async ({ page }) => {
   await expect(page.getByText('Disconnected')).toBeVisible();
   await expect(page.getByRole('group', { name: 'visa card ending 0055' })).toBeVisible();
   await expect(page.getByRole('group', { name: 'visa card ending 8668' })).toBeVisible();
+  await expect(page.getByRole('link', { name: /Notifications, 5/ })).toBeVisible();
   await shot(page, 'profile');
 });
 
@@ -77,6 +78,8 @@ test('add card: field errors, then only last4 is kept', async ({ page }) => {
   const cvv = sheet.getByRole('textbox', { name: 'CVV' });
   const submit = sheet.getByRole('button', { name: 'Add card' });
   await expect(number).toHaveAttribute('autocomplete', 'cc-number');
+  await expect(number).not.toHaveAttribute('name');
+  await expect(cvv).not.toHaveAttribute('name');
   await expect(cvv).toHaveAttribute('inputmode', 'numeric');
 
   await holder.fill('Julia Mayer');

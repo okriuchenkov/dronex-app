@@ -42,12 +42,13 @@ export const AddCardSheet = () => {
 
   return (
     <BottomSheet open onClose={close} title="Add card">
-      <form className={s.form} onSubmit={submit} noValidate>
-        <TextField placeholder="Name" name="cc-name" autoComplete="cc-name" value={form.holder} onChange={set('holder')} error={fieldError('holder')} />
-        <TextField placeholder="Card number" name="cc-number" autoComplete="cc-number" inputMode="numeric" value={form.number} onChange={set('number')} error={fieldError('number')} />
+      {/* method="post" and no `name` on card inputs: a native (pre-hydration) submit can never put the number or CVV in the URL */}
+      <form className={s.form} method="post" onSubmit={submit} noValidate>
+        <TextField placeholder="Name" autoComplete="cc-name" value={form.holder} onChange={set('holder')} error={fieldError('holder')} />
+        <TextField placeholder="Card number" autoComplete="cc-number" inputMode="numeric" value={form.number} onChange={set('number')} error={fieldError('number')} />
         <div className={s.pair}>
-          <TextField placeholder="MM/YY" name="cc-exp" autoComplete="cc-exp" inputMode="numeric" value={form.exp} onChange={set('exp')} error={fieldError('exp')} />
-          <TextField placeholder="CVV" name="cc-csc" autoComplete="cc-csc" inputMode="numeric" value={form.cvv} onChange={set('cvv')} error={fieldError('cvv')} />
+          <TextField placeholder="MM/YY" autoComplete="cc-exp" inputMode="numeric" value={form.exp} onChange={set('exp')} error={fieldError('exp')} />
+          <TextField placeholder="CVV" autoComplete="cc-csc" inputMode="numeric" value={form.cvv} onChange={set('cvv')} error={fieldError('cvv')} />
         </div>
         {error && !error.field && <p role="alert" className={s.alert}>{error.message}</p>}
         <div className={s.submit}>

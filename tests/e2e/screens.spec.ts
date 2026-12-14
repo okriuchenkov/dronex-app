@@ -10,7 +10,6 @@ const screens = [
   { path: '/restore', text: 'Restore the Password' },
   { path: '/home', text: 'Expecting payment', session: true },
   { path: '/track', text: 'Live Tracking', session: true },
-  { path: '/profile', text: 'Personal information', session: true },
 ];
 
 for (const { path, text, session } of screens) {
