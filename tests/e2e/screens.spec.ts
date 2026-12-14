@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 
 import { loginAs, shot } from '../helpers';
 
-// Smoke: every M1 route renders without page errors; screenshots go to test-results/screens/route-*.png
+// Smoke: every M1 route renders its data (texts below appear only after loading) without page errors; screenshots go to test-results/screens/route-*.png
 // for comparing with docs/design/.
 const screens = [
   { path: '/', text: 'Delivering your mail' },
@@ -15,9 +15,9 @@ const screens = [
   { path: '/notifications', text: 'Your Shipping Delivered', session: true },
   { path: '/promo', text: 'Amazon', session: true },
   { path: '/profile', text: '0055', session: true },
-  { path: '/profile/edit', text: 'Edit profile', session: true },
-  { path: '/profile/cards', text: 'Save changes', session: true },
-  { path: '/profile/cards/new', text: 'Add card', session: true },
+  { path: '/profile/edit', text: 'Personal information', session: true },
+  { path: '/profile/cards', text: '**** 0055', session: true },
+  { path: '/profile/cards/new', text: 'julia_mayer@gmail.com', session: true },
   { path: '/settings', text: 'Dark theme', session: true },
   { path: '/language', text: 'English', session: true },
   { path: '/support', text: 'Support', session: true },
