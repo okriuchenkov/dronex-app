@@ -1,12 +1,13 @@
 .menu {
   box-sizing: border-box;
-  width: min(300px, 85vw);
+  width: 100%;
+  max-width: 430px;
   height: 100dvh;
   max-height: none;
-  margin: 0 0 0 auto;
+  margin: 0 auto; /* the 430 px column, not the window */
   padding: 0;
   border: 0;
-  background: var(--color-surface);
+  background: transparent;
   color: var(--color-text);
 }
 
@@ -15,6 +16,11 @@
 }
 
 .panel {
+  box-sizing: border-box;
+  width: min(300px, 85%);
+  height: 100%;
+  margin-left: auto;
+  background: var(--color-surface);
   display: flex;
   flex-direction: column;
   gap: 24px;
@@ -50,6 +56,9 @@
 }
 
 .city {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   margin: 0;
   color: var(--color-text-secondary);
 }
@@ -84,4 +93,17 @@
 .menu :is(.item, .close):focus-visible {
   outline: 2px solid var(--color-link);
   outline-offset: 2px;
+}
+
+.city :first-child {
+  color: var(--color-link);
+}
+
+.theme label {
+  flex-direction: row-reverse;
+  justify-content: flex-end;
+}
+
+:root[data-theme='light'] .close {
+  background: var(--color-border);
 }

@@ -9,7 +9,7 @@
   transform: translateX(-50%);
   border-radius: var(--radius-pill);
   background: var(--color-bg);
-  box-shadow: 0 4px 16px rgb(0 0 0 / 40%);
+  box-shadow: 0 4px 16px var(--color-overlay);
   border: 1px solid var(--color-border);
 }
 

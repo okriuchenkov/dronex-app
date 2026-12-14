@@ -40,3 +40,14 @@
   color: var(--color-link);
   font-size: 14px;
 }
+
+.pill {
+  height: 44px;
+  padding: 0 0 0 16px;
+  border: 0;
+  border-radius: var(--radius-pill);
+}
+
+.pill .input {
+  font-size: 16px;
+}

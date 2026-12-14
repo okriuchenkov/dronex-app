@@ -12,13 +12,14 @@ interface TextFieldProps {
   inputMode?: 'text' | 'numeric' | 'email' | 'search' | 'tel';
   autoComplete?: string;
   name?: string;
+  variant?: 'pill';
 }
 
-export const TextField = ({ value, onChange, placeholder, type = 'text', error, trailing, inputMode, autoComplete, name }: TextFieldProps) => {
+export const TextField = ({ value, onChange, placeholder, type = 'text', error, trailing, inputMode, autoComplete, name, variant }: TextFieldProps) => {
   const errorId = useId();
   return (
     <div>
-      <div className={`${s.field} ${error ? s.invalid : ''}`}>
+      <div className={`${s.field} ${error ? s.invalid : ''} ${variant === 'pill' ? s.pill : ''}`}>
         <input
           className={s.input}
           value={value}

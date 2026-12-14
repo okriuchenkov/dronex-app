@@ -22,7 +22,8 @@ export const AppHeader = ({ title, search }: AppHeaderProps) => {
   const menuButton = useRef<HTMLButtonElement>(null);
 
   return (
-    <header className={`${s.header} ${search ? s.tall : ''}`}>
+  <>
+    <header data-theme="dark" className={`${s.header} ${search ? s.tall : ''}`}>
       <div className={s.bar}>
         <Link href="/notifications" className={s.round} aria-label={`Notifications, ${unread} unread`}>
           {unread > 0 && <span className={s.badge}>{unread}</span>}
@@ -42,13 +43,16 @@ export const AppHeader = ({ title, search }: AppHeaderProps) => {
               onChange={search.onChange}
               placeholder="Enter your tracking number"
               type="search"
+              variant="pill"
               inputMode="search"
               trailing={<span className={s.go}><Icon src="/search_icon.svg" /></span>}
             />
           </div>
         </>
       )}
-      <SideMenu open={open} onClose={() => { setOpen(false); menuButton.current?.focus(); }} />
     </header>
+    {/* outside <header>: the menu follows the page theme, the header is always dark */}
+    <SideMenu open={open} onClose={() => { setOpen(false); menuButton.current?.focus(); }} />
+  </>
   );
 };

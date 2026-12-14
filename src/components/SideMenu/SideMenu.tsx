@@ -57,9 +57,10 @@ export const SideMenu = ({ open, onClose }: { open: boolean; onClose: () => void
             <div className={s.profile}>
               <Avatar src={me.avatarUrl} size={64} />
               <p className={s.name}>{me.name}</p>
-              <p className={s.city}>{me.city}</p>
+              <p className={s.city}><Icon src="/icons/pin.svg" size={20} />{me.city}</p>
             </div>
           )}
+          <div className={s.theme}>
           <Switch
             label="Dark theme"
             checked={dark}
@@ -68,6 +69,7 @@ export const SideMenu = ({ open, onClose }: { open: boolean; onClose: () => void
               setDark(v);
             }}
           />
+          </div>
           <nav className={s.nav}>
             {items.map(({ href, label, icon }) => (
               <Link key={href} href={href} className={s.item} aria-current={path === href ? 'page' : undefined} onClick={onClose}>
