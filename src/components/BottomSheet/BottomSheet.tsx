@@ -11,34 +11,36 @@ interface BottomSheetProps {
   children: ReactNode;
 }
 
+// Native <dialog>: showModal() gives focus trap, focus restore, Esc (cancel) and ::backdrop.
 export const BottomSheet = ({ open, onClose, title, children }: BottomSheetProps) => {
   const titleId = useId();
-  const ref = useRef<HTMLDivElement>(null);
+  const ref = useRef<HTMLDialogElement>(null);
 
   useEffect(() => {
-    if (!open) return;
-    ref.current?.focus();
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
-    document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
-  }, [open, onClose]);
+    const d = ref.current;
+    if (!d) return;
+    if (open && !d.open) d.showModal();
+    if (!open && d.open) d.close();
+  }, [open]);
 
-  if (!open) return null;
   return (
-    <div className={s.backdrop} onClick={onClose}>
-      <div
-        ref={ref}
-        className={s.sheet}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={title ? titleId : undefined}
-        tabIndex={-1}
-        onClick={(e) => e.stopPropagation()}
-      >
-        <span className={s.handle} aria-hidden="true" />
-        {title && <h2 id={titleId} className={s.title}>{title}</h2>}
-        {children}
-      </div>
-    </div>
+    <dialog
+      ref={ref}
+      className={s.sheet}
+      aria-labelledby={title ? titleId : undefined}
+      onCancel={(e) => {
+        e.preventDefault();
+        onClose();
+      }}
+      onClick={(e) => e.target === e.currentTarget && onClose()}
+    >
+      {open && (
+        <div className={s.content}>
+          <span className={s.handle} aria-hidden="true" />
+          {title && <h2 id={titleId} className={s.title}>{title}</h2>}
+          {children}
+        </div>
+      )}
+    </dialog>
   );
 };

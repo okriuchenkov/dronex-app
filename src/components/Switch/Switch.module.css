@@ -3,6 +3,7 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
+  min-height: 44px;
   gap: 16px;
   cursor: pointer;
 }
@@ -44,8 +45,4 @@
 .input:focus-visible ~ .track {
   outline: 2px solid var(--color-link);
   outline-offset: 2px;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .track, .track::after { transition: none; }
 }
