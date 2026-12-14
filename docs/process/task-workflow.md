@@ -24,6 +24,7 @@
 node .claude/helpers/board.mjs next dev       # следующая задача в Ready (или null)
 node .claude/helpers/board.mjs next review    # следующая в In Review
 node .claude/helpers/board.mjs next qa        # следующая в Testing
+node .claude/helpers/board.mjs next design    # следующая с меткой needs-design
 node .claude/helpers/board.mjs move 12 "In Review"
 node .claude/helpers/board.mjs show 12
 node .claude/helpers/board.mjs init          # перекэшировать id после изменения статусов доски
@@ -47,13 +48,22 @@ GitHub жёстко ограничивает частоту запросов к 
   скриншоты экранов — в `test-results/screens/`).
   Перед сменой статуса — `verification-before-completion`: команды запущены, их вывод приложен комментарием.
 - Каждый агент пишет в issue комментарий, когда берёт задачу и когда передаёт её дальше.
-  Префикс роли: `🛠 dev-agent`, `🔍 review-agent`, `🧪 qa-agent`.
+  Префикс роли: `🎨 design-agent`, `🛠 dev-agent`, `🔍 review-agent`, `🧪 qa-agent`.
 - Секреты не коммитятся. Платежи — только в тестовом режиме.
 
 ## Дизайн
 
-Макеты уже есть (экспорт из Figma, см. `docs/design/README.md`), отдельной роли дизайнера нет.
-Если задаче нужен экран, которого в макетах нет, task-planner оставляет её в Backlog с вопросом владельцу.
+Утверждённые экраны из Figma — `docs/design/screens/*.png`. Если задаче нужен экран, которого там нет,
+task-planner ставит метку `needs-design`; пока она есть, dev-agent задачу не берёт.
+
+1. `design-agent` берёт задачу (`board.mjs next design`), делает HTML-макеты в `docs/design/<N>-<slug>/`
+   (390 px, тёмная и светлая темы, все состояния, токены из `docs/design/README.md`, стиль — как в `screens/`)
+   и открывает PR с `Refs #N`. На issue он ставит `design:review`.
+2. Координатор публикует `index.html` владельцу как приватную страницу (Artifact) и присылает ссылку.
+3. Владелец утверждает макет или просит правки. Правки делает design-agent в той же ветке.
+4. После утверждения координатор вливает PR с макетом, снимает `needs-design` и `design:review`,
+   ставит `design:approved` и добавляет в issue ссылку на `docs/design/<N>-<slug>/`. С этого
+   момента задачу берёт dev-agent и верстает по макету. Отклонения от макета — только с согласия владельца.
 
 ## Запуск
 
@@ -62,7 +72,7 @@ GitHub жёстко ограничивает частоту запросов к 
 2. Нарезать веху: агент `task-planner`, на вход — путь к плану. Он сам создаёт milestone `M<N>: <название>`
    и метку `m<N>`, если их ещё нет.
 3. Цикл: координатор (основная сессия) запускает `dev-agent`, до 3 параллельно на независимых задачах.
-   `dev-agent` и `qa-agent` объявлены с `isolation: worktree` — каждый запуск получает свой worktree
+   `dev-agent`, `qa-agent` и `design-agent` объявлены с `isolation: worktree` — каждый запуск получает свой worktree
    в `.claude/worktrees/` и не трогает чужие ветки. `review-agent` читает только `gh pr diff`, ему worktree не нужен.
    Затем по мере появления задач в очередях запускаются `review-agent` и `qa-agent`.
 4. Задачи в Ready to Merge координатор вливает после подтверждения владельца.

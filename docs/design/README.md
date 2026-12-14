@@ -13,7 +13,7 @@
 | `02-sign-in`, `03-create-account`, `04-restore-password` | вход, регистрация, восстановление | dark, light |
 | `05-language` | выбор языка (поиск, список с флагами) | dark, light |
 | `10-home` | главная целиком (скролл) | dark, light |
-| `10-home-tabbar` | главная с плавающей нижней панелью (Home / Promo / Support?) | dark, light |
+| `10-home-tabbar` | главная с плавающей нижней панелью: Home · Promo · Profile | dark, light |
 | `10-home-swipe-cancel` | свайп по «Expecting payment» → кнопка Cancel | dark, light |
 | `11-menu` | боковое меню: аватар, город, Dark theme, Home page, Support, Settings, Rate Us, Log out | dark, light |
 | `12-payment` | шторка оплаты: карта, CVV, промокод, сумма, налоги, Pay | dark, light |
@@ -36,7 +36,7 @@
 Каждый экран — в тёмной и светлой теме (для tracking, notifications, promo светлых макетов нет — строим по токенам).
 Макеты нарисованы под ширину **390 pt** (iPhone 14); приложение должно корректно выглядеть от 375 до 430 px.
 
-## Токены (из `colors.pdf` и текущего кода; роли сопоставлены предварительно — уточнить по Figma)
+## Токены (из `colors.pdf` и текущего кода; предварительно — уточняются в M1, задача «Основа 1»)
 
 | Роль | Тёмная | Светлая |
 |---|---|---|
@@ -48,7 +48,7 @@
 | Текст вторичный | `#8C8C8C` | `#595959` |
 | Акцент hover/pressed | `#7D1213` | `#7D1213` |
 
-Шрифт: **Kallisto** (`public/fonts/kallisto.otf`) для всего интерфейса.
+Шрифты: **Kallisto** (`public/fonts/kallisto.otf`) — заголовки; **Forma DJR Micro** — основной текст (платный, см. спецификацию M1).
 Иконки — `public/*.svg`. Логотип — `public/logo.png`.
 
 Перед работой над экраном открой его PNG из `screens/`, новые цвета не придумывай. Если чего-то нет в макете — открытый вопрос владельцу.

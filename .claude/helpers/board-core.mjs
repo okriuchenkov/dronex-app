@@ -4,12 +4,17 @@
 const SKIP_LABELS = ['owner', 'type:rollout']
 
 const labelsOf = (item) => item.labels ?? []
+const has = (item, label) => labelsOf(item).includes(label)
 
-// Which items each role may take; every role waits for "Blocked by" to be Done.
+// Which items each role may take. Design can start before code blockers are done.
 const ROLES = {
-  dev: { accepts: (i) => i.status === 'Ready' },
+  dev: { accepts: (i) => i.status === 'Ready' && !has(i, 'needs-design') },
   review: { accepts: (i) => i.status === 'In Review' },
   qa: { accepts: (i) => i.status === 'Testing' },
+  design: {
+    accepts: (i) => ['Backlog', 'Ready'].includes(i.status) && has(i, 'needs-design') && !has(i, 'design:review'),
+    ignoresBlockers: true,
+  },
 }
 
 export function parseBlockers(body) {
@@ -26,7 +31,7 @@ export function pickNext(items, role) {
   const statusByNumber = new Map(items.filter(isIssue).map((i) => [i.content.number, i.status]))
   const candidates = items
     .filter((i) => isIssue(i) && spec.accepts(i) && !labelsOf(i).some((l) => SKIP_LABELS.includes(l)))
-    .filter((i) => parseBlockers(i.content.body).every((n) => statusByNumber.get(n) === 'Done'))
+    .filter((i) => spec.ignoresBlockers || parseBlockers(i.content.body).every((n) => statusByNumber.get(n) === 'Done'))
     .sort((a, b) => a.content.number - b.content.number)
   return candidates[0] ?? null
 }

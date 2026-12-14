@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Board CLI for agents:
-//   node .claude/helpers/board.mjs next <dev|review|qa>   -> prints the next issue as JSON (or null)
+//   node .claude/helpers/board.mjs next <dev|review|qa|design>   -> prints the next issue as JSON (or null)
 //   node .claude/helpers/board.mjs move <issue> <status>  -> sets the Status field
 //   node .claude/helpers/board.mjs show <issue>           -> prints the item as JSON
 //   node .claude/helpers/board.mjs init                   -> caches project/Status ids in .github/project-board.json
@@ -69,6 +69,6 @@ if (command === 'next') {
   writeFileSync(configUrl, JSON.stringify(next, null, 2) + '\n')
   console.log(`Cached ${Object.keys(options).length} Status options in .github/project-board.json`)
 } else {
-  console.error('Usage: board.mjs next <dev|review|qa> | move <issue> <status> | show <issue> | init')
+  console.error('Usage: board.mjs next <dev|review|qa|design> | move <issue> <status> | show <issue> | init')
   process.exit(1)
 }

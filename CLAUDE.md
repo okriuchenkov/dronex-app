@@ -18,9 +18,9 @@
 1. **Brainstorm → Spec**: уточнить требования (скилл `brainstorming`), записать спецификацию в `docs/spec/`.
 2. **Plan**: план вехи в `docs/plans/` (скилл `writing-plans`), с задачами `### Task …`.
 3. **Трекинг**: задачи ведутся в GitHub Projects — процесс и роли в `docs/process/task-workflow.md`,
-   агенты `.claude/agents/pm/` (task-planner, dev-agent, review-agent, qa-agent), статусы — `node .claude/helpers/board.mjs`.
-4. **Координатор** — основная сессия: общается с владельцем, запускает агентов, вливает PR после «да» владельца.
-5. **Модели агентов**: dev/review/qa — Sonnet, task-planner — Haiku (`model:` во frontmatter).
+   агенты `.claude/agents/pm/` (task-planner, design-agent, dev-agent, review-agent, qa-agent), статусы — `node .claude/helpers/board.mjs`.
+4. **Координатор** — основная сессия: общается с владельцем, запускает агентов, публикует макеты design-agent, вливает PR после «да» владельца.
+5. **Модели агентов**: dev/review/qa/design — Sonnet, task-planner — Haiku (`model:` во frontmatter).
    Задачи 🔒 (авторизация, платежи, данные карт и профиля) и планы вех — координатор запускает с `model: opus`.
 
 ## Правила
