@@ -1,112 +1,110 @@
-import styled from '@emotion/styled';
-
-export const UserPageContainer = styled.div`
+.UserPageContainer {
   height: 100vh;
-  width: 100vw;
+  width: 100%;
   display: flex;
   flex-direction: column;
   align-items: center;
   background-color: #323334;
-`;
+}
 
-export const UserBodyWrapper = styled.div`
+.UserBodyWrapper {
   padding: 20px 12px;
   display: flex;
   flex-direction: column;
   width: calc(100% - 24px);
-`;
+}
 
-export const UserInfoSection = styled.div`
+.UserInfoSection {
   display: flex;
   flex-direction: column;
   gap: 20px;
-`;
+}
 
-export const UserInfoTitle = styled.div`
+.UserInfoTitle {
   display: flex;
   justify-content: space-between;
   align-items: center;
-`;
+}
 
-export const Title = styled.div`
+.Title {
   font-size: 16px;
   font-weight: 700;
   color: #fff;
-`;
+}
 
-export const EditButton = styled.div`
+.EditButton {
   color: #b91a1d;
   font-size: 16px;
   font-weight: 500;
   border-bottom: 1px solid #b91a1d;
   padding-bottom: 4px;
-`;
+}
 
-export const UserData = styled.div`
+.UserData {
   display: flex;
   flex-direction: column;
   gap: 20px;
   align-items: center;
-`;
+}
 
-export const UserDataField = styled.div`
+.UserDataField {
   display: flex;
   gap: 68px;
   width: 100%;
-`;
+}
 
-export const UserDataFieldKey = styled.div`
+.UserDataFieldKey {
   color: #8c8c8c;
   font-weight: 400;
   font-size: 16px;
-`;
+}
 
-export const UserDataFieldValue = styled.div`
+.UserDataFieldValue {
   color: #ffffff;
   font-weight: 400;
   font-size: 16px;
-`;
+}
 
-export const ConnectedAccountsWrapper = styled.div`
+.ConnectedAccountsWrapper {
   display: flex;
   gap: 10px;
   width: 100%;
-`;
+}
 
-export const ConnectedAccount = styled.div`
+.ConnectedAccount {
   display: flex;
   flex: 0.5;
   padding: 8px 16px;
   border-radius: 8px;
   gap: 8px;
   border: 1px solid #595959;
-`;
+}
 
-export const ConnectedAccountBody = styled.div`
+.ConnectedAccountBody {
   display: flex;
   gap: 8px;
   align-items: center;
-`;
+}
 
-export const ConnectedAccountDetails = styled.div`
+.ConnectedAccountDetails {
   display: flex;
   flex-direction: column;
   gap: 2px;
-`;
+}
 
-export const ConnectedAccountName = styled.div`
+.ConnectedAccountName {
   font-size: 14px;
   font-weight: 500;
   color: #fff;
-`;
+}
 
-export const ConnectedAccountState = styled.div<{ isConnected: boolean }>`
+.ConnectedAccountState {
   font-size: 12px;
   font-weight: 400;
-  color: ${({ isConnected }) => (isConnected ? '#008000' : '#8C8C8C')};
-`;
+  color: #8c8c8c;
+}
 
-export const Input = styled.input`
+.Input {
   border: 1px solid #595959;
   padding: 8px 16px;
   border-radius: 6px;
@@ -115,4 +113,8 @@ export const Input = styled.input`
   font-weight: 400;
   color: #fff;
   background-color: #323334;
-`;
+}
+
+.Connected {
+  color: #008000;
+}

@@ -1,13 +1,10 @@
-import { ReactNode } from 'react';
-
-import * as S from './Input.styled';
+import s from './Input.module.css';
 
 interface InputProps {
   value: string;
   onChange: (newVal: string) => void;
   placeholder: string;
   type: string;
-  afterSlotIcon?: ReactNode;
 }
 
 export const Input = ({
@@ -15,14 +12,13 @@ export const Input = ({
   onChange,
   placeholder,
   type,
-  afterSlotIcon,
 }: InputProps) => {
   return (
-    <S.Input
+    <input className={s.Input}
       value={value}
       onChange={(e) => onChange(e.target.value)}
       placeholder={placeholder}
       type={type}
-    ></S.Input>
+    ></input>
   );
 };

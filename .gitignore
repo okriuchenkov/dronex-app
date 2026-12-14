@@ -37,3 +37,7 @@ next-env.d.ts
 # Claude Code local
 .claude/settings.local.json
 .claude/worktrees/
+
+# playwright
+/test-results/
+/playwright-report/

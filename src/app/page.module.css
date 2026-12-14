@@ -1,67 +1,64 @@
-import styled from '@emotion/styled';
-import backgroundImage from '../../public/signIn_background.png';
-
-export const HomeBackground = styled.div`
+.HomeBackground {
   height: 100vh;
-  width: 100vw;
+  width: 100%;
   display: flex;
-  background-image: url(${backgroundImage.src});
+  background-image: url('/signIn_background.png');
   background-size: cover;
-`;
+}
 
-export const HomeContainer = styled.div`
+.HomeContainer {
   display: flex;
   flex-direction: column;
   justify-content: space-between;
   align-items: center;
   padding: 80px 12px;
   width: 100%;
-`;
+}
 
-export const Logo = styled.div`
+.Logo {
   width: 100%;
   display: flex;
   justify-content: center;
   align-items: center;
-`;
+}
 
-export const HomeForm = styled.div`
+.HomeForm {
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 32px;
   width: 100%;
-`;
+}
 
-export const ParagraphText = styled.div`
+.ParagraphText {
   color: #fff;
   font-size: 32px;
   font-weight: 700;
   text-align: center;
-`;
+}
 
-export const HomeBody = styled.div`
+.HomeBody {
   display: flex;
   flex-direction: column;
   gap: 16px;
   width: 100%;
-`;
+}
 
-export const NoAccount = styled.div`
+.NoAccount {
   display: flex;
   width: 100%;
   gap: 12px;
   align-items: flex-start;
   justify-content: center;
-`;
+}
 
-export const NoAccountText = styled.div`
+.NoAccountText {
   font-size: 16px;
   font-weight: 400;
   color: #8c8c8c;
-`;
+}
 
-export const HomeText = styled.div`
+.HomeText {
   padding-bottom: 4px;
   border-bottom-style: solid;
   border-bottom-width: 1px;
@@ -70,4 +67,4 @@ export const HomeText = styled.div`
   font-size: 16px;
   font-weight: 500;
   color: #ba1b1d;
-`;
+}

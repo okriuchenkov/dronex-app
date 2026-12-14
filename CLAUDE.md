@@ -6,20 +6,21 @@
 
 ## Стек (текущее состояние)
 
-- Next.js **13.5** (смешаны `src/app/` и `src/pages/` — маршруты сейчас в `src/pages/*`), React 18, TypeScript.
-- Стили — styled-components (`<Name>.styled.tsx` рядом с компонентом). `@emotion/styled` в зависимостях, но не используется.
-- Данные — моки внутри компонентов, бэкенда нет. Тестов и тест-раннера нет.
-- Проверки: `npm run lint`, `npm run build`.
-- Решения о стеке (обновление Next, бэкенд, карты, платежи, тесты) — фиксировать в `docs/adr/`.
+- Next.js **16** (только App Router: `src/app/<route>/page.tsx` → экран из `src/components/<Name>Page/`), React 19, TypeScript 5.9.
+- Стили — **CSS Modules**: `<Name>.module.css` рядом с `<Name>.tsx`. Без CSS-in-JS и Tailwind. Шрифт — `next/font/local` в `src/app/layout.tsx`.
+- Только мобильная версия (375 px, на широком экране — колонка до 430 px по центру).
+- Данные — моки внутри компонентов, бэкенда нет.
+- Проверки: `npm run lint`, `npm run build`, `npm run test:e2e` (Playwright, 375 px; скриншоты — `test-results/screens/`).
+- Решения о стеке — в `docs/adr/` (текущее: `0001-stack-next16-css-modules.md`).
 
 ## Рабочий процесс
 
 1. **Brainstorm → Spec**: уточнить требования (скилл `brainstorming`), записать спецификацию в `docs/spec/`.
 2. **Plan**: план вехи в `docs/plans/` (скилл `writing-plans`), с задачами `### Task …`.
 3. **Трекинг**: задачи ведутся в GitHub Projects — процесс и роли в `docs/process/task-workflow.md`,
-   агенты `.claude/agents/pm/` (task-planner, design-agent, dev-agent, review-agent, qa-agent), статусы — `node .claude/helpers/board.mjs`.
-4. **Координатор** — основная сессия: общается с владельцем, запускает агентов, публикует макеты, вливает PR после «да» владельца.
-5. **Модели агентов**: dev/review/qa/design — Sonnet, task-planner — Haiku (`model:` во frontmatter).
+   агенты `.claude/agents/pm/` (task-planner, dev-agent, review-agent, qa-agent), статусы — `node .claude/helpers/board.mjs`.
+4. **Координатор** — основная сессия: общается с владельцем, запускает агентов, вливает PR после «да» владельца.
+5. **Модели агентов**: dev/review/qa — Sonnet, task-planner — Haiku (`model:` во frontmatter).
    Задачи 🔒 (авторизация, платежи, данные карт и профиля) и планы вех — координатор запускает с `model: opus`.
 
 ## Правила

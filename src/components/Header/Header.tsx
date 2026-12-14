@@ -11,8 +11,8 @@ import rateIcon from '../../../public/rate_icon.svg';
 import logOutIcon from '../../../public/log_out_icon.svg';
 import closeMenuIcon from '../../../public/close_menu_icon.svg';
 
-import * as S from './Header.styled';
-import { useRouter } from 'next/router';
+import s from './Header.module.css';
+import { useRouter } from 'next/navigation';
 
 interface HeaderProps {
   searchValue: string;
@@ -41,67 +41,67 @@ export const Header = ({
   };
 
   return (
-    <S.Header withSearch={withSearch as boolean}>
-      <S.IconsWrapper>
-        <S.IconItem>
+    <div className={`${s.Header} ${withSearch ? s.WithSearch : ''}`}>
+      <div className={s.IconsWrapper}>
+        <div className={s.IconItem}>
           <Image src={bellIcon} alt="Bell Icon" />
-        </S.IconItem>
-        {title && <S.Title>{title}</S.Title>}
-        <S.IconItem onClick={(e) => showMenu(e, true)}>
+        </div>
+        {title && <div className={s.Title}>{title}</div>}
+        <div className={s.IconItem} onClick={(e) => showMenu(e, true)}>
           <Image src={menuIcon} alt="Menu Icon" />
           {isMenuActive && (
-            <S.MenuWrapper>
-              <S.Menu>
-                <S.MenuItem onClick={() => onRouteClick('/home')}>
+            <div className={s.MenuWrapper}>
+              <div className={s.Menu}>
+                <div className={s.MenuItem} onClick={() => onRouteClick('/home')}>
                   <Image src={homeIcon} alt="Home Page Icon" />
-                  <S.MenuItemText>Home page</S.MenuItemText>
-                </S.MenuItem>
-                <S.MenuItem onClick={() => onRouteClick('/home')}>
+                  <div className={s.MenuItemText}>Home page</div>
+                </div>
+                <div className={s.MenuItem} onClick={() => onRouteClick('/home')}>
                   <Image src={supportIcon} alt="Support Page Icon" />
-                  <S.MenuItemText>Support</S.MenuItemText>
-                </S.MenuItem>
-                <S.MenuItem onClick={() => onRouteClick('/user')}>
+                  <div className={s.MenuItemText}>Support</div>
+                </div>
+                <div className={s.MenuItem} onClick={() => onRouteClick('/user')}>
                   <Image src={settingsIcon} alt="Settings Page Icon" />
-                  <S.MenuItemText>Settings</S.MenuItemText>
-                </S.MenuItem>
-                <S.MenuItem onClick={() => onRouteClick('/home')}>
+                  <div className={s.MenuItemText}>Settings</div>
+                </div>
+                <div className={s.MenuItem} onClick={() => onRouteClick('/home')}>
                   <Image src={rateIcon} alt="Rate Page Icon" />
-                  <S.MenuItemText>Rate Us</S.MenuItemText>
-                </S.MenuItem>
-                <S.MenuItem onClick={() => onRouteClick('/sign')}>
+                  <div className={s.MenuItemText}>Rate Us</div>
+                </div>
+                <div className={s.MenuItem} onClick={() => onRouteClick('/sign')}>
                   <Image src={logOutIcon} alt="Log Out Icon" />
-                  <S.MenuItemText>Log out</S.MenuItemText>
-                </S.MenuItem>
-                <S.CloseMenuIcon onClick={(e) => showMenu(e, false)}>
+                  <div className={s.MenuItemText}>Log out</div>
+                </div>
+                <div className={s.CloseMenuIcon} onClick={(e) => showMenu(e, false)}>
                   <Image src={closeMenuIcon} alt="Close Menu Icon" />
-                </S.CloseMenuIcon>
-              </S.Menu>
-            </S.MenuWrapper>
+                </div>
+              </div>
+            </div>
           )}
-        </S.IconItem>
-      </S.IconsWrapper>
+        </div>
+      </div>
       {withSearch && (
         <>
-          <S.HeaderText>
+          <div className={s.HeaderText}>
             Stay informed about your <br /> package&apos;s location
-          </S.HeaderText>
-          <S.SearchWrapper>
-            <S.Search
+          </div>
+          <div className={s.SearchWrapper}>
+            <input className={s.Search}
               value={searchValue}
               onChange={(e) => setSearchValue(e.target.value)}
               placeholder="Enter your tracking number"
             />
-            <S.SearchIcon>
+            <div className={s.SearchIcon}>
               <Image
                 src={searchIcon}
                 alt="Search Icon"
                 width={24}
                 height={24}
               />
-            </S.SearchIcon>
-          </S.SearchWrapper>
+            </div>
+          </div>
         </>
       )}
-    </S.Header>
+    </div>
   );
 };

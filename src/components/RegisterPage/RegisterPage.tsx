@@ -1,26 +1,15 @@
-import { createGlobalStyle } from 'styled-components';
+'use client';
+
 import { useState } from 'react';
 import Image from 'next/image';
-import { useRouter } from 'next/router';
+import { useRouter } from 'next/navigation';
 
 import { Button } from '../Button/Button';
 import { Input } from '../Input/Input';
 
 import facebookSrc from '../../../public/facebook.svg';
 import googleSrc from '../../../public/google.svg';
-import * as S from './RegisterPage.styled';
-
-const GlobalStyle = createGlobalStyle`
-  @font-face {
-    font-family: 'Kallisto';
-    src: url('../../../public/fonts/kallisto.otf') format('otf');
-  }
-
-  body {
-    margin: 0;
-    font-family: 'Kallisto', sans-serif;
-  }
-`;
+import s from './RegisterPage.module.css';
 
 export const RegisterPage = () => {
   const router = useRouter();
@@ -37,11 +26,10 @@ export const RegisterPage = () => {
   };
 
   return (
-    <S.RegisterContainer>
-      <GlobalStyle />
-      <S.RegisterForm>
-        <S.ParagraphText>Create account</S.ParagraphText>
-        <S.Inputs>
+    <div className={s.RegisterContainer}>
+      <div className={s.RegisterForm}>
+        <div className={s.ParagraphText}>Create account</div>
+        <div className={s.Inputs}>
           <Input
             value={name}
             onChange={setName}
@@ -60,7 +48,7 @@ export const RegisterPage = () => {
             type="password"
             placeholder="Password"
           />
-        </S.Inputs>
+        </div>
         <Button
           disabled={
             name.length === 0 || email.length === 0 || password.length === 0
@@ -68,32 +56,32 @@ export const RegisterPage = () => {
           onClick={onRegister}
           text="Next"
         />
-        <S.Policy>
-          <S.AgreeText>By continuing, I agree to</S.AgreeText>
-          <S.PolicyLink>Privacy Policy and Terms of Use</S.PolicyLink>
-        </S.Policy>
-        <S.AlternativeSignUp>
-          <S.AlternativeSignUpTitle>Or Sign Up using</S.AlternativeSignUpTitle>
-          <S.AlternativeSignUpOptions>
-            <S.AlternativeSignUpOption>
+        <div className={s.Policy}>
+          <div className={s.AgreeText}>By continuing, I agree to</div>
+          <div className={s.PolicyLink}>Privacy Policy and Terms of Use</div>
+        </div>
+        <div className={s.AlternativeSignUp}>
+          <div className={s.AlternativeSignUpTitle}>Or Sign Up using</div>
+          <div className={s.AlternativeSignUpOptions}>
+            <div className={s.AlternativeSignUpOption}>
               <Image src={facebookSrc} alt="facebook logo" />
-              <S.AlternativeSignUpOptionText>
+              <div className={s.AlternativeSignUpOptionText}>
                 Facebook
-              </S.AlternativeSignUpOptionText>
-            </S.AlternativeSignUpOption>
-            <S.AlternativeSignUpOption>
+              </div>
+            </div>
+            <div className={s.AlternativeSignUpOption}>
               <Image src={googleSrc} alt="google logo" />
-              <S.AlternativeSignUpOptionText>
+              <div className={s.AlternativeSignUpOptionText}>
                 Google
-              </S.AlternativeSignUpOptionText>
-            </S.AlternativeSignUpOption>
-          </S.AlternativeSignUpOptions>
-        </S.AlternativeSignUp>
-        <S.Account>
-          <S.AccountText>Already have an account</S.AccountText>
-          <S.LogInText onClick={onLogIn}>Log in</S.LogInText>
-        </S.Account>
-      </S.RegisterForm>
-    </S.RegisterContainer>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div className={s.Account}>
+          <div className={s.AccountText}>Already have an account</div>
+          <div className={s.LogInText} onClick={onLogIn}>Log in</div>
+        </div>
+      </div>
+    </div>
   );
 };

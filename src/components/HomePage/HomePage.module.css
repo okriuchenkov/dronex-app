@@ -1,12 +1,10 @@
-import styled from '@emotion/styled';
-
-export const HomePageContainer = styled.div`
+.HomePageContainer {
   display: flex;
   flex-direction: column;
   background-color: #323334;
-  width: 100vw;
+  width: 100%;
   height: 100vh;
   overflow: auto;
   gap: 32px;
   padding-bottom: 32px;
-`;
+}
