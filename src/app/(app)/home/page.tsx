@@ -1,5 +1,66 @@
-import { HomePage } from '@/components/HomePage/HomePage';
+'use client';
+
+import { useRouter } from 'next/navigation';
+import { useState } from 'react';
+
+import { listOrders, matchesQuery, useApi, type Order } from '@/api';
+import { AppHeader } from '@/components/AppHeader/AppHeader';
+import { EmptyState } from '@/components/EmptyState/EmptyState';
+import { ParcelCard } from '@/components/ParcelCard/ParcelCard';
+import { PaymentSheet } from '@/components/PaymentSheet/PaymentSheet';
+import { Section } from '@/components/Section/Section';
+import { Spinner } from '@/components/Spinner/Spinner';
+import { TabBar } from '@/components/TabBar/TabBar';
+
+import s from './page.module.css';
+
+const sections = [
+  { status: 'awaiting_payment', title: 'Expecting payment', action: 'pay', empty: 'All paid', text: 'No orders are waiting for payment' },
+  { status: 'in_progress', title: 'Current activity', action: 'track', empty: 'No active deliveries', text: 'Paid orders show up here' },
+  { status: 'delivered', title: 'Tracking history', action: 'details', empty: 'No deliveries yet', text: 'Delivered orders show up here' },
+] as const;
+
+// Fixture dates are local time without zone (see src/api/fixtures/orders.ts).
+const date = (iso: string) => new Date(iso).toLocaleDateString('en-US', { month: '2-digit', day: '2-digit', year: 'numeric' });
+const time = (iso: string) => new Date(iso).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
 
 export default function Home() {
-  return <HomePage />;
+  const router = useRouter();
+  const [query, setQuery] = useState('');
+  const [paying, setPaying] = useState<Order>();
+  const { data: orders } = useApi(() => listOrders(), []);
+  const found = orders?.filter((o) => matchesQuery(o, query)) ?? [];
+  const searching = query.trim() !== '';
+
+  return (
+    <div className={s.page}>
+      <AppHeader search={{ value: query, onChange: setQuery }} />
+      <main className={s.main}>
+        {!orders && <Spinner />}
+        {orders && searching && !found.length && <EmptyState title="Nothing found" text="Check the tracking number" />}
+        {orders && sections.map(({ status, title, action, empty, text }) => {
+          const list = found.filter((o) => o.status === status);
+          if (searching && !list.length) return null;
+          return (
+            <Section key={status} title={title} action={status === 'delivered' ? { label: 'Show all', href: '/history' } : undefined}>
+              {list.length ? list.map((o) => (
+                <ParcelCard
+                  key={o.id}
+                  category={o.category}
+                  shop={o.shop}
+                  trackingNumber={o.trackingNumber}
+                  meta={status === 'in_progress' ? time(o.eta ?? o.createdAt) : date(o.createdAt)}
+                  metaKind={status === 'in_progress' ? 'time' : 'date'}
+                  action={action}
+                  onAction={() => (action === 'pay' ? setPaying(o) : router.push(`/track/${o.id}`))}
+                />
+              )) : <EmptyState title={empty} text={text} />}
+            </Section>
+          );
+        })}
+      </main>
+      {paying && <PaymentSheet order={paying} open onClose={() => setPaying(undefined)} onPaid={() => setPaying(undefined)} />}
+      <TabBar active="home" />
+    </div>
+  );
 }

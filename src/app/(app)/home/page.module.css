@@ -1,0 +1,13 @@
+/* Light: white page, grey cards. Dark: grey page (surface), lighter cards — see ParcelCard. */
+.page {
+  min-height: 100dvh;
+  background: var(--color-bg);
+}
+
+:global(:root[data-theme='dark']) .page {
+  background: var(--color-surface);
+}
+
+.main {
+  padding: 32px 12px calc(100px + env(safe-area-inset-bottom));
+}
