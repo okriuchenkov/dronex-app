@@ -33,8 +33,6 @@ export const HistoryPage = () => {
 
   const load = useCallback((q: string, offset: number) => {
     const id = ++run.current;
-    setBusy(true);
-    setFailed(false);
     listHistory({ query: q, offset, limit: PAGE }).then(
       (r) => {
         if (id !== run.current) return;
@@ -49,12 +47,19 @@ export const HistoryPage = () => {
 
   useEffect(() => { load('', 0); }, [load]);
 
+  // Every user action goes through here: busy/failed are set by the caller, the first load starts busy.
+  const start = (q: string, offset: number) => {
+    setBusy(true);
+    setFailed(false);
+    load(q, offset);
+  };
+
   const search = (q: string) => {
     setQuery(q);
     setItems([]);
     setTotal(undefined);
     setNote('');
-    load(q, 0);
+    start(q, 0);
   };
 
   // After Load more: the button keeps focus while it exists; when the list ended it is gone, so move to the first new card.
@@ -69,7 +74,7 @@ export const HistoryPage = () => {
   const loadMore = () => {
     if (busy) return;
     refocus.current = items.length;
-    load(query, items.length);
+    start(query, items.length);
   };
 
   const groups: { key: string; title: string; orders: Order[] }[] = [];
@@ -89,7 +94,7 @@ export const HistoryPage = () => {
         {total === undefined && failed && (
           <div className={s.more}>
             <p role="alert" className={s.error}>Couldn’t load deliveries.</p>
-            <button type="button" className={s.btn} onClick={() => load(query, 0)}>Try again</button>
+            <button type="button" className={s.btn} onClick={() => start(query, 0)}>Try again</button>
           </div>
         )}
         {total === 0 && !searching && <EmptyState title="No deliveries yet" text="Delivered orders show up here" />}

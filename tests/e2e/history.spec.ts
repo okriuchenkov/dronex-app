@@ -1,6 +1,12 @@
 import { expect, test, type Page } from '@playwright/test';
 
-import { loginAs, shot } from '../helpers';
+import { loginAs, shot as snap } from '../helpers';
+
+// Full-page capture of a scrolled page smears sticky headings: capture from the top.
+const shot = async (page: Page, name: string) => {
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await snap(page, name);
+};
 
 test.beforeEach(async ({ page }) => {
   await loginAs(page);
