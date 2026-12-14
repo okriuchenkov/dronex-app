@@ -2,7 +2,7 @@ import styles from './page.module.css';
 
 const colors = [
   'accent', 'accent-pressed', 'on-accent', 'bg', 'surface', 'surface-2',
-  'text', 'text-secondary', 'border', 'success', 'overlay',
+  'text', 'text-secondary', 'link', 'border', 'success', 'overlay',
 ];
 
 export default function DesignSystem() {

@@ -14,7 +14,8 @@
   --color-surface: #323334;
   --color-surface-2: #404040;
   --color-text: #ffffff;
-  --color-text-secondary: #8c8c8c;
+  --color-text-secondary: #a9a9a9;
+  --color-link: #ff6b6d;
   --color-border: #404040;
   --color-success: #008000;
   --color-overlay: rgb(0 0 0 / 60%);
@@ -26,7 +27,8 @@
   --color-surface: #f1f1f1;
   --color-surface-2: #ffffff;
   --color-text: #101010;
-  --color-text-secondary: #8c8c8c;
+  --color-text-secondary: #595959;
+  --color-link: #ba1b1d;
   --color-border: #dddddd;
   --color-success: #008000;
   --color-overlay: rgb(0 0 0 / 40%);
