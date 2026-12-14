@@ -35,7 +35,7 @@ export const NotificationsPage = () => {
                   <p className={s.name}>{n.title}</p>
                   <p className={s.body}>{n.body}</p>
                 </div>
-                <span className={s.time}>{time(n.createdAt)}</span>
+                <time className={s.time} dateTime={n.createdAt}>{time(n.createdAt)}</time>
               </li>
             ))}
           </ul>

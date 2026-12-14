@@ -55,7 +55,7 @@ test('tracking runs stages to delivered', async () => {
   const updates: TrackingUpdate[] = [];
   try {
     const stop = subscribeTracking(o.id, (u) => updates.push(u));
-    for (let i = 0; i < 3; i++) { now += 1000; tick(); } // the 3rd tick comes after the stop: no-op
+    for (let i = 0; i < 3; i++) { now += 1000; tick(); } // 3rd tick: no-op, delivery at the 2nd cleared the interval
     stop();
   } finally {
     Object.assign(globalThis, { setInterval: real.setInterval, clearInterval: real.clearInterval });

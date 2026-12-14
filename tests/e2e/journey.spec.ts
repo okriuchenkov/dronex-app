@@ -6,7 +6,7 @@ import { user } from '@/api/fixtures/user';
 import { shot } from '../helpers';
 
 // The whole M1 path in one session. Only clicks after the first load: a reload would reset the in-memory mocks.
-// Flight length comes from NEXT_PUBLIC_TRACKING_DURATION_MS in playwright.config; no Mapbox token, so no map network.
+// Fake clock (flows normally until we jump it) so the flight ends without real waiting; no Mapbox token, so no map network.
 const order = orders.find((o) => o.status === 'awaiting_payment')!;
 
 test('journey: onboarding → sign in → search → pay → track to Delivered → history → profile → add card → theme → log out', async ({ page }) => {
@@ -14,6 +14,7 @@ test('journey: onboarding → sign in → search → pay → track to Delivered 
   page.on('pageerror', (e) => errors.push(e.message));
   const section = (name: string) => page.locator('section', { has: page.getByRole('heading', { name }) });
 
+  await page.clock.install();
   await page.goto('/');
   await shot(page, 'journey-01-onboarding');
   await page.getByRole('link', { name: 'Get started' }).click();
@@ -31,9 +32,12 @@ test('journey: onboarding → sign in → search → pay → track to Delivered 
 
   await page.getByRole('button', { name: `Pay ${order.trackingNumber}` }).click();
   const sheet = page.getByRole('dialog', { name: 'Payment' });
+  await expect(sheet.getByText(/Credit card: \*{4}/)).toBeVisible(); // cards loaded, as in 12-payment
   await sheet.getByPlaceholder('Enter CVV').fill('123');
+  const pay = sheet.locator('button[type=submit]');
+  await expect(pay).toBeEnabled();
   await shot(page, 'journey-04-payment');
-  await sheet.locator('button[type=submit]').click();
+  await pay.click();
   await expect(sheet).toBeHidden();
   await expect(section('Current activity').getByText(order.shop)).toBeVisible();
   await shot(page, 'journey-05-paid');
@@ -43,7 +47,8 @@ test('journey: onboarding → sign in → search → pay → track to Delivered 
   const current = page.locator('[aria-current="step"]');
   await expect(current).toBeVisible();
   await shot(page, 'journey-06-tracking');
-  await expect(current).toContainText('Delivered', { timeout: 10_000 });
+  await page.clock.fastForward(5000); // past NEXT_PUBLIC_TRACKING_DURATION_MS (4 s in playwright.config)
+  await expect(current).toContainText('Delivered');
   await page.getByRole('button', { name: 'Delivery steps' }).click();
   await shot(page, 'journey-07-delivered');
 

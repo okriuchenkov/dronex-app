@@ -11,7 +11,7 @@ export const orders: Order[] = [
   { id: 'order-3', trackingNumber: 'GF838777484HH', shop: 'Colson Patisserie', category: 'food', status: 'in_progress',
     createdAt: '2023-06-06T12:40:00', eta: '2023-06-06T15:43:00', address, amount: 18, taxes: 1.6 },
   { id: 'order-4', trackingNumber: 'PS774512093US', shop: 'Pet Supplies Plus', category: 'animals', status: 'delivered',
-    createdAt: '2023-06-06T09:30:00', eta: '2023-06-06T13:15:00', address, amount: 27, taxes: 2.4 },
+    createdAt: '2023-06-06T09:30:00', eta: '2023-06-06T11:05:00', address, amount: 27, taxes: 2.4 },
   { id: 'order-5', trackingNumber: 'YY5433748333RF', shop: 'Meds Pharmacy', category: 'medicine', status: 'delivered',
     createdAt: '2023-06-06T14:10:00', eta: '2023-06-06T15:00:00', address, amount: 12, taxes: 1.07 },
   { id: 'order-6', trackingNumber: 'RE6377436673PP', shop: 'Samsung Service Center', category: 'electronics', status: 'delivered',

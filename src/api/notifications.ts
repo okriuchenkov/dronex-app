@@ -3,7 +3,7 @@ import type { Notice } from './types';
 
 export async function listNotices(): Promise<Notice[]> {
   await delay();
-  return db.notices;
+  return [...db.notices].sort((a, b) => b.createdAt.localeCompare(a.createdAt)); // newest first ("Recent")
 }
 
 export async function unreadCount(): Promise<number> {

@@ -63,6 +63,7 @@ export default function TrackingMap({ route, position, theme }: TrackingMapProps
       m.on('error', () => {
         if (loaded || !map) return;
         map = undefined;
+        drone.current = null;
         m.remove();
         setFailed(true);
       });
@@ -71,6 +72,7 @@ export default function TrackingMap({ route, position, theme }: TrackingMapProps
     }, () => alive && setFailed(true));
     return () => {
       alive = false;
+      drone.current = null;
       map?.remove();
     };
   }, [route, theme]);
