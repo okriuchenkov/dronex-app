@@ -12,3 +12,8 @@ export function setLanguage(code: string): void {
 export function saveRating(stars: 1 | 2 | 3 | 4 | 5): void {
   localStorage.setItem(RATING_KEY, String(stars));
 }
+
+export function getRating(): 1 | 2 | 3 | 4 | 5 | null {
+  const n = typeof window !== 'undefined' ? Number(localStorage.getItem(RATING_KEY)) : 0;
+  return n >= 1 && n <= 5 ? (n as 1 | 2 | 3 | 4 | 5) : null;
+}

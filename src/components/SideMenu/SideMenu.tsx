@@ -9,6 +9,7 @@ import { getTheme, setTheme } from '@/lib/theme';
 
 import { Avatar } from '../Avatar/Avatar';
 import { Icon } from '../Icon/Icon';
+import { RateUsDialog } from '../RateUsDialog/RateUsDialog';
 import { Switch } from '../Switch/Switch';
 
 import s from './SideMenu.module.css';
@@ -26,6 +27,7 @@ export const SideMenu = ({ open, onClose }: { open: boolean; onClose: () => void
   const router = useRouter();
   const { data: me } = useApi(getMe, []);
   const [dark, setDark] = useState(true);
+  const [rate, setRate] = useState(false);
 
   useEffect(() => {
     const d = ref.current;
@@ -38,6 +40,7 @@ export const SideMenu = ({ open, onClose }: { open: boolean; onClose: () => void
   }, [open]);
 
   return (
+    <>
     <dialog
       ref={ref}
       className={s.menu}
@@ -81,6 +84,17 @@ export const SideMenu = ({ open, onClose }: { open: boolean; onClose: () => void
               type="button"
               className={s.item}
               onClick={() => {
+                setRate(true);
+                onClose();
+              }}
+            >
+              <Icon src="/rate_icon.svg" />
+              Rate Us
+            </button>
+            <button
+              type="button"
+              className={s.item}
+              onClick={() => {
                 logout();
                 router.push('/sign');
               }}
@@ -92,5 +106,7 @@ export const SideMenu = ({ open, onClose }: { open: boolean; onClose: () => void
         </div>
       )}
     </dialog>
+    <RateUsDialog open={rate} onClose={() => setRate(false)} onClosed={onClose} />
+    </>
   );
 };
