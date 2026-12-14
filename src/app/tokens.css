@@ -8,6 +8,7 @@
   --color-on-accent: #ffffff;
 }
 
+/* No :root — `data-theme="dark"` also works on one element (e.g. the always-dark app header). */
 [data-theme='dark'] {
   color-scheme: dark;
   --color-bg: #101010;
