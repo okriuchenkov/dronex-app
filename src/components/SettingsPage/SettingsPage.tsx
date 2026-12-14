@@ -1,11 +1,11 @@
 'use client';
 
 import Link from 'next/link';
-import { useState } from 'react';
+import { useState, useSyncExternalStore } from 'react';
 
 import { languageName } from '@/lib/languages';
 import { getLanguage } from '@/lib/prefs';
-import { getTheme, setTheme } from '@/lib/theme';
+import { getTheme, setTheme, subscribeTheme } from '@/lib/theme';
 
 import { AppHeader } from '../AppHeader/AppHeader';
 import { Icon } from '../Icon/Icon';
@@ -16,7 +16,7 @@ import s from './SettingsPage.module.css';
 export const SettingsPage = () => {
   // RequireSession renders children on the client only, so reading localStorage here is hydration-safe.
   const [lang] = useState(getLanguage);
-  const [dark, setDark] = useState(() => getTheme() === 'dark');
+  const dark = useSyncExternalStore(subscribeTheme, () => getTheme() === 'dark', () => true);
 
   return (
     <div className={s.page}>
@@ -36,10 +36,7 @@ export const SettingsPage = () => {
             <Switch
               label="Dark theme"
               checked={dark}
-              onChange={(v) => {
-                setTheme(v ? 'dark' : 'light');
-                setDark(v);
-              }}
+              onChange={(v) => setTheme(v ? 'dark' : 'light')}
             />
           </li>
         </ul>

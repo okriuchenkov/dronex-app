@@ -24,7 +24,7 @@ test('settings: language search, select, persist; theme syncs with the menu', as
   await expect(page.getByText('Nothing found')).toBeVisible();
   await page.getByRole('searchbox', { name: 'Search language' }).fill('deu');
   await expect(page.getByRole('radio')).toHaveCount(1);
-  await page.getByRole('radio', { name: 'Deutsch' }).click();
+  await page.getByText('Deutsch').click();
   await expect(page.getByRole('radio', { name: 'Deutsch' })).toBeChecked();
   expect(await page.evaluate(() => localStorage.getItem('dronex.language'))).toBe('de');
   await page.getByRole('searchbox', { name: 'Search language' }).fill('');
@@ -48,5 +48,11 @@ test('settings: language search, select, persist; theme syncs with the menu', as
   await dark.setChecked(!before);
   await expect(page.locator('html')).toHaveAttribute('data-theme', before ? 'light' : 'dark');
   await page.getByRole('button', { name: 'Menu' }).click();
-  await expect(page.getByRole('dialog').getByRole('switch', { name: 'Dark theme' })).toHaveJSProperty('checked', !before);
+  const menuSwitch = page.getByRole('dialog').getByRole('switch', { name: 'Dark theme' });
+  await expect(menuSwitch).toHaveJSProperty('checked', !before);
+
+  // reverse direction: toggle in the menu on top of /settings -> page switch follows
+  await menuSwitch.setChecked(before);
+  await expect(page.locator('html')).toHaveAttribute('data-theme', before ? 'dark' : 'light');
+  await expect(page.getByRole('list').getByRole('switch', { name: 'Dark theme' })).toHaveJSProperty('checked', before);
 });
