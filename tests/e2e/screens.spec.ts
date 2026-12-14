@@ -27,6 +27,7 @@ const screens = [
 for (const { path, text, session } of screens) {
   test(`screen ${path}`, async ({ page }) => {
     if (session) await loginAs(page);
+    await page.clock.install({ time: new Date('2026-06-01T10:00:00') }); // flows normally; fixed start keeps times on the screenshots stable
     const errors: string[] = [];
     page.on('pageerror', (e) => errors.push(e.message));
     await page.goto(path);

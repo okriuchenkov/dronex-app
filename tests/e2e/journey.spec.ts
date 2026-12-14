@@ -6,7 +6,8 @@ import { user } from '@/api/fixtures/user';
 import { shot } from '../helpers';
 
 // The whole M1 path in one session. Only clicks after the first load: a reload would reset the in-memory mocks.
-// Fake clock (flows normally until we jump it) so the flight ends without real waiting; no Mapbox token, so no map network.
+// Fake clock from a fixed start (flows normally until we jump it): the flight ends without real waiting and the
+// stage times on the screenshots are the same every run; no Mapbox token, so no map network.
 const order = orders.find((o) => o.status === 'awaiting_payment')!;
 
 test('journey: onboarding → sign in → search → pay → track to Delivered → history → profile → add card → theme → log out', async ({ page }) => {
@@ -14,7 +15,7 @@ test('journey: onboarding → sign in → search → pay → track to Delivered 
   page.on('pageerror', (e) => errors.push(e.message));
   const section = (name: string) => page.locator('section', { has: page.getByRole('heading', { name }) });
 
-  await page.clock.install();
+  await page.clock.install({ time: new Date('2026-06-01T10:00:00') });
   await page.goto('/');
   await shot(page, 'journey-01-onboarding');
   await page.getByRole('link', { name: 'Get started' }).click();
@@ -72,6 +73,7 @@ test('journey: onboarding → sign in → search → pay → track to Delivered 
   await add.getByRole('textbox', { name: 'Card number' }).fill('5555 5555 5555 4444'); // test number, Mastercard
   await add.getByRole('textbox', { name: 'MM/YY' }).fill('12/30');
   await add.getByRole('textbox', { name: 'CVV' }).fill('123');
+  await expect(page.getByText(user.email)).toBeVisible(); // the profile under the sheet has loaded
   await shot(page, 'journey-10-add-card');
   await add.getByRole('button', { name: 'Add card' }).click();
   await expect(page).toHaveURL('/profile');

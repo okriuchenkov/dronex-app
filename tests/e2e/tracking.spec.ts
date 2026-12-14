@@ -6,6 +6,7 @@ test('live tracking: details, steps, drone arrives, order lands in history', asy
   const mapbox: string[] = []; // without a token mapbox-gl is not even downloaded
   page.on('request', (r) => /mapbox/i.test(r.url()) && mapbox.push(r.url()));
   await loginAs(page);
+  await page.clock.install({ time: new Date('2026-06-01T10:00:00') }); // same stage times on the screenshots every run
   await page.goto('/track/order-2');
   await expect(page.getByRole('heading', { name: 'Live tracking' })).toBeVisible();
   await expect(page.getByText('New York, 34, Worth St.')).toBeVisible();
