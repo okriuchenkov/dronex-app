@@ -1,0 +1,10 @@
+body {
+  margin: 0;
+  background: #101010;
+}
+
+/* Mobile-only app: on wider screens keep the phone-sized column centered. */
+body > * {
+  max-width: 430px;
+  margin-inline: auto;
+}

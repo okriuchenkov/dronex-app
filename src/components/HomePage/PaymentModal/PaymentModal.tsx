@@ -5,7 +5,7 @@ import arrowLogo from '../../../../public/arrow_icon.svg';
 
 import { Button } from '../../Button/Button';
 
-import * as S from './PaymentModal.styled';
+import s from './PaymentModal.module.css';
 
 interface PaymentModalProps {
   isPaymentModalOpen: boolean;
@@ -18,44 +18,44 @@ export const PaymentModal = ({
 }: PaymentModalProps) => {
   return (
     isPaymentModalOpen && (
-      <S.PaymentModalWrapper>
-        <S.UpperDividerWrapper>
-          <S.UpperDivider />
-        </S.UpperDividerWrapper>
-        <S.CreditCardWrapper>
-          <S.PaymentTitle>Payment</S.PaymentTitle>
-          <S.CreditCard>
-            <S.CreditCardText>
+      <div className={s.PaymentModalWrapper}>
+        <div className={s.UpperDividerWrapper}>
+          <div className={s.UpperDivider} />
+        </div>
+        <div className={s.CreditCardWrapper}>
+          <div className={s.PaymentTitle}>Payment</div>
+          <div className={s.CreditCard}>
+            <div className={s.CreditCardText}>
               Credit card: 4465 **** **** 0055
-            </S.CreditCardText>
-            <S.CVVWrapper>
-              <S.CVVText>Enter CVV</S.CVVText>
+            </div>
+            <div className={s.CVVWrapper}>
+              <div className={s.CVVText}>Enter CVV</div>
               <Image src={visaLogo} alt="Visa Logo" />
-            </S.CVVWrapper>
-          </S.CreditCard>
-        </S.CreditCardWrapper>
-        <S.PromocodeWrapper>
-          <S.PromocodeText>Promocode</S.PromocodeText>
-          <S.PromocodeLinkWrapper>
-            <S.VerticalDivider />
+            </div>
+          </div>
+        </div>
+        <div className={s.PromocodeWrapper}>
+          <div className={s.PromocodeText}>Promocode</div>
+          <div className={s.PromocodeLinkWrapper}>
+            <div className={s.VerticalDivider} />
             <Image src={arrowLogo} alt="Arrow Logo" width={24} height={24} />
-          </S.PromocodeLinkWrapper>
-        </S.PromocodeWrapper>
-        <S.AmountWrapper>
-          <S.AmountText>
+          </div>
+        </div>
+        <div className={s.AmountWrapper}>
+          <div className={s.AmountText}>
             <span>Amount:</span>
             <span>$22</span>
-          </S.AmountText>
-          <S.AmountText>
+          </div>
+          <div className={s.AmountText}>
             <span>Taxes:</span>
             <span>$2.84</span>
-          </S.AmountText>
-        </S.AmountWrapper>
+          </div>
+        </div>
         <Button
           text="Pay $24.84"
           onClick={() => setIsPaymentModalOpen(false)}
         />
-      </S.PaymentModalWrapper>
+      </div>
     )
   );
 };

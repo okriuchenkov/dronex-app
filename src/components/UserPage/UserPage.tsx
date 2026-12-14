@@ -1,4 +1,5 @@
-import { createGlobalStyle } from 'styled-components';
+'use client';
+
 import { useState } from 'react';
 
 import { Header } from '../Header/Header';
@@ -6,21 +7,9 @@ import { Header } from '../Header/Header';
 import facebookLogo from '../../../public/facebook.svg';
 import googleLogo from '../../../public/google.svg';
 
-import * as S from './UserPage.styled';
+import s from './UserPage.module.css';
 import Image from 'next/image';
 import { Button } from '../Button/Button';
-
-const GlobalStyle = createGlobalStyle`
-  @font-face {
-    font-family: 'Kallisto';
-    src: url('../../../public/fonts/kallisto.otf') format('otf');
-  }
-
-  body {
-    margin: 0;
-    font-family: 'Kallisto', sans-serif;
-  }
-`;
 
 export const UserPage = () => {
   const [searchValue, setSearchValue] = useState('');
@@ -29,25 +18,24 @@ export const UserPage = () => {
   const [isEditMode, setIsEditMode] = useState(false);
 
   return (
-    <S.UserPageContainer>
-      <GlobalStyle />
+    <div className={s.UserPageContainer}>
       <Header
         searchValue={searchValue}
         setSearchValue={setSearchValue}
         title="Profile"
       />
-      <S.UserBodyWrapper>
-        <S.UserInfoSection>
-          <S.UserInfoTitle>
-            <S.Title>Personal information</S.Title>
-            <S.EditButton onClick={() => setIsEditMode(true)}>
+      <div className={s.UserBodyWrapper}>
+        <div className={s.UserInfoSection}>
+          <div className={s.UserInfoTitle}>
+            <div className={s.Title}>Personal information</div>
+            <div className={s.EditButton} onClick={() => setIsEditMode(true)}>
               Edit
-            </S.EditButton>
-          </S.UserInfoTitle>
+            </div>
+          </div>
           {isEditMode ? (
-            <S.UserData>
-              <S.Input value={name} onChange={(e) => setName(e.target.value)} />
-              <S.Input
+            <div className={s.UserData}>
+              <input className={s.Input} value={name} onChange={(e) => setName(e.target.value)} />
+              <input className={s.Input}
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
               />
@@ -55,56 +43,56 @@ export const UserPage = () => {
                 text="Save changes"
                 onClick={() => setIsEditMode(false)}
               />
-            </S.UserData>
+            </div>
           ) : (
-            <S.UserData>
-              <S.UserDataField>
-                <S.UserDataFieldKey>Name:</S.UserDataFieldKey>
-                <S.UserDataFieldValue>{name}</S.UserDataFieldValue>
-              </S.UserDataField>
-              <S.UserDataField>
-                <S.UserDataFieldKey>E-mail:</S.UserDataFieldKey>
-                <S.UserDataFieldValue>{email}</S.UserDataFieldValue>
-              </S.UserDataField>
-            </S.UserData>
+            <div className={s.UserData}>
+              <div className={s.UserDataField}>
+                <div className={s.UserDataFieldKey}>Name:</div>
+                <div className={s.UserDataFieldValue}>{name}</div>
+              </div>
+              <div className={s.UserDataField}>
+                <div className={s.UserDataFieldKey}>E-mail:</div>
+                <div className={s.UserDataFieldValue}>{email}</div>
+              </div>
+            </div>
           )}
 
-          <S.ConnectedAccountsWrapper>
-            <S.ConnectedAccount>
-              <S.ConnectedAccountBody>
+          <div className={s.ConnectedAccountsWrapper}>
+            <div className={s.ConnectedAccount}>
+              <div className={s.ConnectedAccountBody}>
                 <Image
                   src={facebookLogo}
                   alt="facebook logo"
                   width={32}
                   height={32}
                 />
-              </S.ConnectedAccountBody>
-              <S.ConnectedAccountDetails>
-                <S.ConnectedAccountName>Facebook</S.ConnectedAccountName>
-                <S.ConnectedAccountState isConnected>
+              </div>
+              <div className={s.ConnectedAccountDetails}>
+                <div className={s.ConnectedAccountName}>Facebook</div>
+                <div className={`${s.ConnectedAccountState} ${s.Connected}`}>
                   Connected
-                </S.ConnectedAccountState>
-              </S.ConnectedAccountDetails>
-            </S.ConnectedAccount>
-            <S.ConnectedAccount>
-              <S.ConnectedAccountBody>
+                </div>
+              </div>
+            </div>
+            <div className={s.ConnectedAccount}>
+              <div className={s.ConnectedAccountBody}>
                 <Image
                   src={googleLogo}
                   alt="google logo"
                   width={32}
                   height={32}
                 />
-              </S.ConnectedAccountBody>
-              <S.ConnectedAccountDetails>
-                <S.ConnectedAccountName>Google</S.ConnectedAccountName>
-                <S.ConnectedAccountState isConnected={false}>
+              </div>
+              <div className={s.ConnectedAccountDetails}>
+                <div className={s.ConnectedAccountName}>Google</div>
+                <div className={s.ConnectedAccountState}>
                   Disconnected
-                </S.ConnectedAccountState>
-              </S.ConnectedAccountDetails>
-            </S.ConnectedAccount>
-          </S.ConnectedAccountsWrapper>
-        </S.UserInfoSection>
-      </S.UserBodyWrapper>
-    </S.UserPageContainer>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
   );
 };

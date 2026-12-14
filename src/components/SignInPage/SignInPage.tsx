@@ -1,26 +1,15 @@
-import { createGlobalStyle } from 'styled-components';
+'use client';
+
 import { useState } from 'react';
 import Image from 'next/image';
-import { useRouter } from 'next/router';
+import { useRouter } from 'next/navigation';
 
 import { Button } from '../Button/Button';
 import { Input } from '../Input/Input';
 
 import facebookSrc from '../../../public/facebook.svg';
 import googleSrc from '../../../public/google.svg';
-import * as S from './SignInPage.styled';
-
-const GlobalStyle = createGlobalStyle`
-  @font-face {
-    font-family: 'Kallisto';
-    src: url('../../../public/fonts/kallisto.otf') format('otf');
-  }
-
-  body {
-    margin: 0;
-    font-family: 'Kallisto', sans-serif;
-  }
-`;
+import s from './SignInPage.module.css';
 
 export const SignInPage = () => {
   const router = useRouter();
@@ -40,60 +29,59 @@ export const SignInPage = () => {
   };
 
   return (
-    <S.SignInContainer>
-      <GlobalStyle />
-      <S.SignInForm>
-        <S.ParagraphText>Sign In</S.ParagraphText>
-        <S.Inputs>
+    <div className={s.SignInContainer}>
+      <div className={s.SignInForm}>
+        <div className={s.ParagraphText}>Sign In</div>
+        <div className={s.Inputs}>
           <Input
             value={email}
             onChange={setEmail}
             type="email"
             placeholder="E-mail"
           />
-          <S.PasswordInput>
+          <div className={s.PasswordInput}>
             <Input
               value={password}
               onChange={setPassword}
               type="password"
               placeholder="Password"
             />
-            <S.ForgotPasswordText onClick={onRestore}>
+            <div className={s.ForgotPasswordText} onClick={onRestore}>
               Forgot password?
-            </S.ForgotPasswordText>
-          </S.PasswordInput>
-        </S.Inputs>
+            </div>
+          </div>
+        </div>
         <Button
           disabled={email.length === 0 || password.length === 0}
           onClick={onHome}
           text="Next"
         />
-        <S.Policy>
-          <S.AgreeText>By continuing, I agree to</S.AgreeText>
-          <S.PolicyLink>Privacy Policy and Terms of Use</S.PolicyLink>
-        </S.Policy>
-        <S.AlternativeSignIn>
-          <S.AlternativeSignInTitle>Or Log In using</S.AlternativeSignInTitle>
-          <S.AlternativeSignInOptions>
-            <S.AlternativeSignInOption>
+        <div className={s.Policy}>
+          <div className={s.AgreeText}>By continuing, I agree to</div>
+          <div className={s.PolicyLink}>Privacy Policy and Terms of Use</div>
+        </div>
+        <div className={s.AlternativeSignIn}>
+          <div className={s.AlternativeSignInTitle}>Or Log In using</div>
+          <div className={s.AlternativeSignInOptions}>
+            <div className={s.AlternativeSignInOption}>
               <Image src={facebookSrc} alt="facebook logo" />
-              <S.AlternativeSignInOptionText>
+              <div className={s.AlternativeSignInOptionText}>
                 Facebook
-              </S.AlternativeSignInOptionText>
-            </S.AlternativeSignInOption>
-            <S.AlternativeSignInOption>
+              </div>
+            </div>
+            <div className={s.AlternativeSignInOption}>
               <Image src={googleSrc} alt="google logo" />
-              <S.AlternativeSignInOptionText>
+              <div className={s.AlternativeSignInOptionText}>
                 Google
-              </S.AlternativeSignInOptionText>
-            </S.AlternativeSignInOption>
-          </S.AlternativeSignInOptions>
-        </S.AlternativeSignIn>
-        <S.Account>
-          <S.AccountText>Have no account?</S.AccountText>
-          <S.SignUpText onClick={onSignUp}>Sign up</S.SignUpText>
-        </S.Account>
-      </S.SignInForm>
-    </S.SignInContainer>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div className={s.Account}>
+          <div className={s.AccountText}>Have no account?</div>
+          <div className={s.SignUpText} onClick={onSignUp}>Sign up</div>
+        </div>
+      </div>
+    </div>
   );
 };

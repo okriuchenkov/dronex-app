@@ -1,25 +1,12 @@
 'use client';
 
-import { createGlobalStyle } from 'styled-components';
 import Image from 'next/image';
 import { useRouter } from 'next/navigation';
 
 import { Button } from '../components/Button/Button';
 
 import Logo from '../../public/logo.png';
-import * as S from './page.styled';
-
-const GlobalStyle = createGlobalStyle`
-  @font-face {
-    font-family: 'Kallisto';
-    src: url('../../public/fonts/kallisto.otf') format('otf');
-  }
-
-  body {
-    margin: 0;
-    font-family: 'Kallisto', sans-serif;
-  }
-`;
+import s from './page.module.css';
 
 const Home = () => {
   const router = useRouter();
@@ -28,27 +15,26 @@ const Home = () => {
   };
 
   return (
-    <S.HomeBackground>
-      <GlobalStyle />
-      <S.HomeContainer>
-        <S.Logo>
+    <div className={s.HomeBackground}>
+      <div className={s.HomeContainer}>
+        <div className={s.Logo}>
           <Image src={Logo} alt="dronex logo" />
-        </S.Logo>
-        <S.HomeForm>
-          <S.ParagraphText>
+        </div>
+        <div className={s.HomeForm}>
+          <div className={s.ParagraphText}>
             Delivering your mail <br /> with the power <br />
             of flight
-          </S.ParagraphText>
-          <S.HomeBody>
+          </div>
+          <div className={s.HomeBody}>
             <Button onClick={onSignUp} text="Get started" />
-            <S.NoAccount>
-              <S.NoAccountText>Have no account?</S.NoAccountText>
-              <S.HomeText onClick={onSignUp}>Sign up</S.HomeText>
-            </S.NoAccount>
-          </S.HomeBody>
-        </S.HomeForm>
-      </S.HomeContainer>
-    </S.HomeBackground>
+            <div className={s.NoAccount}>
+              <div className={s.NoAccountText}>Have no account?</div>
+              <div className={s.HomeText} onClick={onSignUp}>Sign up</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
   );
 };
 

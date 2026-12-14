@@ -1,23 +1,12 @@
-import { createGlobalStyle } from 'styled-components';
-import { useEffect, useState } from 'react';
+'use client';
+
+import { useState } from 'react';
 
 import { Header } from '../Header/Header';
 import { Section } from './Section/Section';
 
-import * as S from './HomePage.styled';
+import s from './HomePage.module.css';
 import { PaymentModal } from './PaymentModal/PaymentModal';
-
-const GlobalStyle = createGlobalStyle`
-  @font-face {
-    font-family: 'Kallisto';
-    src: url('../../../public/fonts/kallisto.otf') format('otf');
-  }
-
-  body {
-    margin: 0;
-    font-family: 'Kallisto', sans-serif;
-  }
-`;
 
 const items = {
   payment: [
@@ -66,36 +55,18 @@ const items = {
 
 export const HomePage = () => {
   const [searchValue, setSearchValue] = useState('');
-  const [orders, setOrders] = useState(items);
   const [isPaymentModalOpen, setIsPaymentModalOpen] = useState(false);
 
-  useEffect(() => {
-    if (searchValue.length === 0) {
-      setOrders(items);
-    } else {
-      setOrders((prev) => {
-        const filteredPayment = prev.payment.filter((item) =>
-          item.trackingNumber.includes(searchValue)
-        );
-        const filteredCurrent = prev.current.filter((item) =>
-          item.trackingNumber.includes(searchValue)
-        );
-        const filteredHistory = prev.history.filter((item) =>
-          item.trackingNumber.includes(searchValue)
-        );
-
-        return {
-          current: filteredCurrent,
-          payment: filteredPayment,
-          history: filteredHistory,
-        };
-      });
-    }
-  }, [searchValue]);
+  const byNumber = (item: { trackingNumber: string }) =>
+    item.trackingNumber.includes(searchValue.trim().toUpperCase());
+  const orders = {
+    payment: items.payment.filter(byNumber),
+    current: items.current.filter(byNumber),
+    history: items.history.filter(byNumber),
+  };
 
   return (
-    <S.HomePageContainer>
-      <GlobalStyle />
+    <div className={s.HomePageContainer}>
       <Header
         searchValue={searchValue}
         setSearchValue={setSearchValue}
@@ -112,6 +83,6 @@ export const HomePage = () => {
         isPaymentModalOpen={isPaymentModalOpen}
         setIsPaymentModalOpen={setIsPaymentModalOpen}
       />
-    </S.HomePageContainer>
+    </div>
   );
 };

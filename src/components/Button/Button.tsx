@@ -1,4 +1,4 @@
-import * as S from './Button.styled';
+import s from './Button.module.css';
 
 interface ButtonProps {
   text: string;
@@ -8,8 +8,8 @@ interface ButtonProps {
 
 export const Button = ({ text, onClick, disabled }: ButtonProps) => {
   return (
-    <S.ButtonStyled disabled={disabled} onClick={onClick}>
+    <button className={s.ButtonStyled} disabled={disabled} onClick={onClick}>
       {text}
-    </S.ButtonStyled>
+    </button>
   );
 };

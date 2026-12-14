@@ -1,5 +1,5 @@
 import Image from 'next/image';
-import { useRouter } from 'next/router';
+import { useRouter } from 'next/navigation';
 
 import dollarIcon from '../../../../public/dollar_icon.svg';
 import detailsIcon from '../../../../public/details_icon.svg';
@@ -10,7 +10,7 @@ import animalsIcon from '../../../../public/animals_icon.svg';
 import medicineIcon from '../../../../public/medicine_icon.svg';
 import electronicsIcon from '../../../../public/electronic_icon.svg';
 
-import * as S from './Section.styled';
+import s from './Section.module.css';
 
 interface SectionItem {
   type: string;
@@ -75,40 +75,40 @@ export const Section = ({
   const router = useRouter();
 
   return (
-    <S.SectionWrapper>
-      <S.SectionTitle>{title}</S.SectionTitle>
-      <S.SectionItems>
+    <div className={s.SectionWrapper}>
+      <div className={s.SectionTitle}>{title}</div>
+      <div className={s.SectionItems}>
         {items.map(({ type, carrier, trackingNumber, date, time }, index) => (
-          <S.SectionItem key={index}>
-            <S.SectionItemBody>
-              <S.SectionItemIcon>
+          <div className={s.SectionItem} key={index}>
+            <div className={s.SectionItemBody}>
+              <div className={s.SectionItemIcon}>
                 <Image src={getSectionItemIcon(type)} alt="Section Item Icon" />
-              </S.SectionItemIcon>
-              <S.SectionItemInfo>
-                <S.SectionItemCarrierName>{carrier}</S.SectionItemCarrierName>
-                <S.SectionItemCarrierDescription>
-                  <S.SectionItemCarrierNumber>
+              </div>
+              <div className={s.SectionItemInfo}>
+                <div className={s.SectionItemCarrierName}>{carrier}</div>
+                <div className={s.SectionItemCarrierDescription}>
+                  <div className={s.SectionItemCarrierNumber}>
                     {trackingNumber}
-                  </S.SectionItemCarrierNumber>
+                  </div>
                   {date ? (
-                    <S.SectionItemCarrierDate>{date}</S.SectionItemCarrierDate>
+                    <div className={s.SectionItemCarrierDate}>{date}</div>
                   ) : (
-                    <S.SectionItemCarrierTime>{time}</S.SectionItemCarrierTime>
+                    <div className={s.SectionItemCarrierTime}>{time}</div>
                   )}
-                </S.SectionItemCarrierDescription>
-              </S.SectionItemInfo>
-            </S.SectionItemBody>
-            <S.SectionType
+                </div>
+              </div>
+            </div>
+            <div
+              className={`${s.SectionType} ${title === 'Expecting payment' ? s.Dollar : ''}`}
               onClick={() => {
                 if (title === 'Expecting payment' && setIsPaymentModalOpen) {
                   setIsPaymentModalOpen(true);
                 }
 
                 if (title === 'Current activity') {
-                  router.push('track');
+                  router.push('/track');
                 }
               }}
-              isDollar={title === 'Expecting payment'}
             >
               <Image
                 src={getSectionTypeIcon(title)}
@@ -116,10 +116,10 @@ export const Section = ({
                 width={24}
                 height={24}
               />
-            </S.SectionType>
-          </S.SectionItem>
+            </div>
+          </div>
         ))}
-      </S.SectionItems>
-    </S.SectionWrapper>
+      </div>
+    </div>
   );
 };

@@ -1,9 +1,28 @@
 # Дизайн Dronex — источник правды
 
-- `ui-overview.jpg` — все экраны из Figma (экспорт «Dronex UI Design.pdf»).
+- **`screens/*.png` — основной источник**: каждый экран отдельно, вырезан из «Dronex UI Design.pdf» в 2x
+  (рамка 390×852 pt → 780×1704 px). Имя: `<NN>-<экран>-<dark|light>.png`.
+- `ui-overview.jpg` — обзор всех экранов на одном листе (мелко, только для навигации).
 - `colors.pdf` — палитры тёмной и светлой темы.
 
-## Экраны (по ui-overview.jpg)
+## Файлы экранов
+
+| Файлы | Экран | Темы |
+|---|---|---|
+| `01-onboarding` | онбординг, Get started | dark |
+| `02-sign-in`, `03-create-account`, `04-restore-password` | вход, регистрация, восстановление | dark, light |
+| `05-language` | выбор языка (поиск, список с флагами) | dark, light |
+| `10-home` | главная целиком (скролл) | dark, light |
+| `10-home-tabbar` | главная с плавающей нижней панелью: Home · Promo · Profile | dark, light |
+| `10-home-swipe-cancel` | свайп по «Expecting payment» → кнопка Cancel | dark, light |
+| `11-menu` | боковое меню: аватар, город, Dark theme, Home page, Support, Settings, Rate Us, Log out | dark, light |
+| `12-payment` | шторка оплаты: карта, CVV, промокод, сумма, налоги, Pay | dark, light |
+| `20-tracking-map`, `21-tracking-steps` | живая карта с маршрутом; развёрнутая шторка с этапами | только dark |
+| `30-profile` … `35-add-card` | профиль, редактирование, без карт, редактирование карт, Top-up + Face ID, добавление карты | dark, light |
+| `40-notifications`, `41-notifications-mockup` | уведомления (второй — фото-мокап) | только dark |
+| `50-promo`, `51-promo-payment` | промо-скидки партнёров; оплата с промо | только dark |
+
+## Экраны (по смыслу)
 
 1. **Регистрация** — онбординг («Delivering your mail with the power of flight», Get started), Sign in, Create account,
    Restore the password, выбор языка. Вход через Facebook / Google.
@@ -14,9 +33,10 @@
 5. **Notifications** — список уведомлений о доставке.
 6. **Promo** — промо-скидки партнёров на доставку.
 
-Каждый экран — в тёмной и светлой теме. Основной формат — мобильный (375 px).
+Каждый экран — в тёмной и светлой теме (для tracking, notifications, promo светлых макетов нет — строим по токенам).
+Макеты нарисованы под ширину **390 pt** (iPhone 14); приложение должно корректно выглядеть от 375 до 430 px.
 
-## Токены (из `colors.pdf` и текущего кода; роли сопоставлены предварительно — уточнить по Figma)
+## Токены (из `colors.pdf` и текущего кода; предварительно — уточняются в M1, задача «Основа 1»)
 
 | Роль | Тёмная | Светлая |
 |---|---|---|
@@ -28,7 +48,7 @@
 | Текст вторичный | `#8C8C8C` | `#595959` |
 | Акцент hover/pressed | `#7D1213` | `#7D1213` |
 
-Шрифт: **Kallisto** (`public/fonts/kallisto.otf`) для всего интерфейса.
+Шрифты: **Kallisto** (`public/fonts/kallisto.otf`) — заголовки; **Inter** — основной текст (бесплатная замена Forma DJR Micro из макета).
 Иконки — `public/*.svg`. Логотип — `public/logo.png`.
 
-Перед новыми экранами сверяйся с `ui-overview.jpg`, новые цвета не придумывай. Если чего-то нет в макете — открытый вопрос владельцу.
+Перед работой над экраном открой его PNG из `screens/`, новые цвета не придумывай. Если чего-то нет в макете — открытый вопрос владельцу.
