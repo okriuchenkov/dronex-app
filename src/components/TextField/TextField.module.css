@@ -51,3 +51,6 @@
 .pill .input {
   font-size: 16px;
 }
+
+/* Dark: the history page is the surface colour, so the field takes the card colour */
+:global([data-theme='dark']) .search { background: var(--color-surface-2); }

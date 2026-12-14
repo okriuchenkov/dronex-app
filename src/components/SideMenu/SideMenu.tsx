@@ -2,10 +2,10 @@
 
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 
 import { getMe, logout, useApi } from '@/api';
-import { getTheme, setTheme } from '@/lib/theme';
+import { getTheme, setTheme, subscribeTheme } from '@/lib/theme';
 
 import { Avatar } from '../Avatar/Avatar';
 import { Icon } from '../Icon/Icon';
@@ -26,14 +26,13 @@ export const SideMenu = ({ open, onClose }: { open: boolean; onClose: () => void
   const path = usePathname();
   const router = useRouter();
   const { data: me } = useApi(getMe, []);
-  const [dark, setDark] = useState(true);
+  const dark = useSyncExternalStore(subscribeTheme, () => getTheme() === 'dark', () => true);
   const [rate, setRate] = useState(false);
 
   useEffect(() => {
     const d = ref.current;
     if (!d) return;
     if (open && !d.open) {
-      setDark(getTheme() === 'dark');
       d.showModal();
     }
     if (!open && d.open) d.close();
@@ -67,10 +66,7 @@ export const SideMenu = ({ open, onClose }: { open: boolean; onClose: () => void
           <Switch
             label="Dark theme"
             checked={dark}
-            onChange={(v) => {
-              setTheme(v ? 'dark' : 'light');
-              setDark(v);
-            }}
+            onChange={(v) => setTheme(v ? 'dark' : 'light')}
           />
           </div>
           <nav className={s.nav}>

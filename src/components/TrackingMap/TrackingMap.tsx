@@ -1,8 +1,7 @@
 'use client';
 
-import mapboxgl from 'mapbox-gl';
-import 'mapbox-gl/dist/mapbox-gl.css';
-import { useEffect, useRef } from 'react';
+import type { Map as MapboxMap, Marker } from 'mapbox-gl';
+import { useEffect, useRef, useState } from 'react';
 
 import type { Theme } from '@/lib/theme';
 
@@ -23,11 +22,13 @@ const marker = (className: string) => {
   return el;
 };
 
-// Display only: no controls, no gestures. Without a token (CI, fresh clone) a placeholder of the same size.
+// Display only: no controls, no gestures. mapbox-gl is downloaded only with a token; without one (CI, fresh
+// clone) or when the map fails to start (bad token, no network) a placeholder of the same size.
 export default function TrackingMap({ route, position, theme }: TrackingMapProps) {
   const box = useRef<HTMLDivElement>(null);
-  const drone = useRef<mapboxgl.Marker>(null);
+  const drone = useRef<Marker>(null);
   const latest = useRef(position);
+  const [failed, setFailed] = useState(false);
 
   useEffect(() => {
     latest.current = position;
@@ -35,26 +36,45 @@ export default function TrackingMap({ route, position, theme }: TrackingMapProps
   }, [position]);
 
   useEffect(() => {
-    if (!token || !box.current) return;
-    mapboxgl.accessToken = token;
-    const map = new mapboxgl.Map({
-      container: box.current,
-      style: `mapbox://styles/mapbox/${theme}-v11`,
-      interactive: false,
-      bounds: route.reduce((b, p) => b.extend(p), new mapboxgl.LngLatBounds(route[0], route[0])),
-      fitBoundsOptions: { padding: { top: 140, bottom: 220, left: 60, right: 60 } },
-    });
-    // paint takes a real colour, not var(): read the token from the page
-    const accent = getComputedStyle(box.current).getPropertyValue('--color-accent').trim();
-    map.on('load', () => {
-      map.addSource('route', { type: 'geojson', data: { type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: route } } });
-      map.addLayer({ id: 'route', type: 'line', source: 'route', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': accent, 'line-width': 4 } });
-    });
-    new mapboxgl.Marker({ element: marker(s.home) }).setLngLat(route[route.length - 1]).addTo(map);
-    drone.current = new mapboxgl.Marker({ element: marker(s.drone) }).setLngLat(latest.current).addTo(map);
-    return () => map.remove();
+    const el = box.current;
+    if (!token || !el) return;
+    let map: MapboxMap | undefined;
+    let alive = true;
+    Promise.all([import('mapbox-gl'), import('mapbox-gl/dist/mapbox-gl.css')]).then(([{ default: mapboxgl }]) => {
+      if (!alive) return;
+      mapboxgl.accessToken = token;
+      const m = new mapboxgl.Map({
+        container: el,
+        style: `mapbox://styles/mapbox/${theme}-v11`,
+        interactive: false,
+        bounds: route.reduce((b, p) => b.extend(p), new mapboxgl.LngLatBounds(route[0], route[0])),
+        fitBoundsOptions: { padding: { top: 140, bottom: 220, left: 60, right: 60 } },
+      });
+      map = m;
+      // paint takes a real colour, not var(): read the token from the page
+      const accent = getComputedStyle(el).getPropertyValue('--color-accent').trim();
+      let loaded = false;
+      m.on('load', () => {
+        loaded = true;
+        m.addSource('route', { type: 'geojson', data: { type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: route } } });
+        m.addLayer({ id: 'route', type: 'line', source: 'route', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': accent, 'line-width': 4 } });
+      });
+      // Before 'load' an error means no map at all (401 token, style unreachable); later ones are single tiles.
+      m.on('error', () => {
+        if (loaded || !map) return;
+        map = undefined;
+        m.remove();
+        setFailed(true);
+      });
+      new mapboxgl.Marker({ element: marker(s.home) }).setLngLat(route[route.length - 1]).addTo(m);
+      drone.current = new mapboxgl.Marker({ element: marker(s.drone) }).setLngLat(latest.current).addTo(m);
+    }, () => alive && setFailed(true));
+    return () => {
+      alive = false;
+      map?.remove();
+    };
   }, [route, theme]);
 
-  if (!token) return <div className={s.fallback}>Map is unavailable</div>;
+  if (!token || failed) return <div className={s.fallback}>Map is unavailable</div>;
   return <div ref={box} className={s.map} role="img" aria-label="Map with the drone's route" />;
 }

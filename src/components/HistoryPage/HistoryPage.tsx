@@ -88,9 +88,7 @@ export const HistoryPage = () => {
     <div className={s.page}>
       <AppHeader title="Tracking history" back="/home" />
       <main className={s.main}>
-        <div className={s.search}>
-          <TextField value={query} onChange={search} placeholder="Search by number or store" type="search" variant="pill" inputMode="search" />
-        </div>
+        <TextField value={query} onChange={search} placeholder="Search by number or store" type="search" variant="search" inputMode="search" />
         <p className={s.sr} role="status">{note}</p>
         {total === undefined && busy && <div className={s.center}><Spinner /></div>}
         {total === undefined && failed && (

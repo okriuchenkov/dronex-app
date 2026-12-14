@@ -31,6 +31,7 @@ test('rate us: pick stars with the keyboard, submit, thank you, reopen shows the
   await shot(page, 'rate-us');
   await dialog.getByRole('button', { name: 'Submit' }).click();
   await expect(dialog.getByText('Thank you!')).toBeVisible();
+  await expect(dialog.getByRole('button', { name: 'Close', exact: true })).toBeFocused();
   expect(await page.evaluate(() => localStorage.getItem('dronex.rating'))).toBe('4');
   await shot(page, 'rate-us-thanks');
   await dialog.getByRole('button', { name: 'Close', exact: true }).click();

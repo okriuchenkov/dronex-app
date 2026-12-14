@@ -25,9 +25,10 @@ interface ParcelCardProps {
   metaKind: 'date' | 'time';
   action: keyof typeof actionIcon;
   onAction: () => void;
+  disabled?: boolean;
 }
 
-export const ParcelCard = ({ category, shop, trackingNumber, meta, metaKind, action, onAction }: ParcelCardProps) => (
+export const ParcelCard = ({ category, shop, trackingNumber, meta, metaKind, action, onAction, disabled }: ParcelCardProps) => (
   <article className={s.card}>
     <span className={s.category}>
       <Image src={categoryIcon[category]} width={28} height={30} alt="" />
@@ -44,6 +45,7 @@ export const ParcelCard = ({ category, shop, trackingNumber, meta, metaKind, act
       className={`${s.action} ${action === 'pay' ? s.pay : ''}`}
       aria-label={`${actionIcon[action].label} ${trackingNumber}`}
       onClick={onAction}
+      disabled={disabled}
     >
       <Icon src={actionIcon[action].src} size={action === 'pay' ? 24 : 18} />
     </button>

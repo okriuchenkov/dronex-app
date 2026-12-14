@@ -65,7 +65,8 @@ export const RateUsDialog = ({ open, onClose, onClosed }: { open: boolean; onClo
               <span className={s.check} aria-hidden="true">✓</span>
               <h2 id={titleId} className={s.title}>Thank you!</h2>
               <p className={s.text}>Your rating: {value} of 5</p>
-              <Button onClick={onClose}>Close</Button>
+              {/* Submit is gone: focus would fall to <body> */}
+              <Button onClick={onClose} autoFocus>Close</Button>
             </>
           ) : (
             <>
