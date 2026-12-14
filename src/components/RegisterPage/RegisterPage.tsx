@@ -57,8 +57,7 @@ export const RegisterPage = () => {
             name.length === 0 || email.length === 0 || password.length === 0
           }
           onClick={onRegister}
-          text="Next"
-        />
+        >Next</Button>
         <div className={s.Policy}>
           <div className={s.AgreeText}>By continuing, I agree to</div>
           <div className={s.PolicyLink}>Privacy Policy and Terms of Use</div>
