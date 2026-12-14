@@ -4,6 +4,8 @@ import { useState } from 'react';
 import Image from 'next/image';
 import { useRouter } from 'next/navigation';
 
+import { register } from '@/api';
+
 import { Button } from '../Button/Button';
 import { Input } from '../Input/Input';
 
@@ -21,7 +23,8 @@ export const RegisterPage = () => {
     router.push('/sign');
   };
 
-  const onRegister = () => {
+  const onRegister = async () => {
+    await register(name, email, password);
     router.push('/home');
   };
 

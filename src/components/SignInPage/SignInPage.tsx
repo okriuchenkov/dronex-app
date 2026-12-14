@@ -4,6 +4,8 @@ import { useState } from 'react';
 import Image from 'next/image';
 import { useRouter } from 'next/navigation';
 
+import { login } from '@/api';
+
 import { Button } from '../Button/Button';
 import { Input } from '../Input/Input';
 
@@ -24,7 +26,8 @@ export const SignInPage = () => {
     router.push('/restore');
   };
 
-  const onHome = () => {
+  const onHome = async () => {
+    await login(email, password);
     router.push('/home');
   };
 

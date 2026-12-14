@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-import { shot } from '../helpers';
+import { loginAs, shot } from '../helpers';
 
 // Smoke: every screen renders; screenshots go to test-results/screens/ for comparing with docs/design/.
 const screens = [
@@ -8,13 +8,14 @@ const screens = [
   { path: '/sign', text: 'Sign In' },
   { path: '/register', text: 'Create account' },
   { path: '/restore', text: 'Restore the Password' },
-  { path: '/home', text: 'Expecting payment' },
-  { path: '/track', text: 'Live Tracking' },
-  { path: '/user', text: 'Personal information' },
+  { path: '/home', text: 'Expecting payment', session: true },
+  { path: '/track', text: 'Live Tracking', session: true },
+  { path: '/profile', text: 'Personal information', session: true },
 ];
 
-for (const { path, text } of screens) {
+for (const { path, text, session } of screens) {
   test(`screen ${path}`, async ({ page }, info) => {
+    if (session) await loginAs(page);
     const errors: string[] = [];
     page.on('pageerror', (e) => errors.push(e.message));
     await page.goto(path);

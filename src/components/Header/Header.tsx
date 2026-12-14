@@ -14,6 +14,8 @@ import closeMenuIcon from '../../../public/close_menu_icon.svg';
 import s from './Header.module.css';
 import { useRouter } from 'next/navigation';
 
+import { logout } from '@/api';
+
 interface HeaderProps {
   searchValue: string;
   setSearchValue: (newVal: string) => void;
@@ -60,7 +62,7 @@ export const Header = ({
                   <Image src={supportIcon} alt="Support Page Icon" />
                   <div className={s.MenuItemText}>Support</div>
                 </div>
-                <div className={s.MenuItem} onClick={() => onRouteClick('/user')}>
+                <div className={s.MenuItem} onClick={() => onRouteClick('/profile')}>
                   <Image src={settingsIcon} alt="Settings Page Icon" />
                   <div className={s.MenuItemText}>Settings</div>
                 </div>
@@ -68,7 +70,7 @@ export const Header = ({
                   <Image src={rateIcon} alt="Rate Page Icon" />
                   <div className={s.MenuItemText}>Rate Us</div>
                 </div>
-                <div className={s.MenuItem} onClick={() => onRouteClick('/sign')}>
+                <div className={s.MenuItem} onClick={() => { logout(); onRouteClick('/sign'); }}>
                   <Image src={logOutIcon} alt="Log Out Icon" />
                   <div className={s.MenuItemText}>Log out</div>
                 </div>
