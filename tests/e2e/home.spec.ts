@@ -75,3 +75,16 @@ test('payment is locked while the request runs: button disabled, sheet stays ope
   await page.clock.runFor(1000);
   await expect(sheet).toBeHidden();
 });
+
+test('pay stays locked while the list reloads after a payment', async ({ page }) => {
+  await page.getByRole('button', { name: 'Pay FD554385773PW' }).click();
+  const sheet = page.getByRole('dialog', { name: 'Payment' });
+  await sheet.getByPlaceholder('Enter CVV').fill('123');
+  await page.clock.install();
+  await sheet.getByRole('button', { name: 'Pay $24.84' }).click();
+  await page.clock.runFor(200); // payment answered, the list refetch is still pending
+  await expect(sheet).toBeHidden();
+  await expect(page.getByRole('button', { name: 'Pay FD554385773PW' })).toBeDisabled();
+  await page.clock.runFor(1000);
+  await expect(section(page, 'Expecting payment').getByText('All paid')).toBeVisible();
+});

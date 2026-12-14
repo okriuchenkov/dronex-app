@@ -31,6 +31,12 @@
   font: 400 18px var(--font-body), sans-serif;
 }
 
+/* no native clear "x" on type=search: its colour is the browser's, not a token */
+.input::-webkit-search-cancel-button {
+  -webkit-appearance: none;
+  appearance: none;
+}
+
 .input::placeholder {
   color: var(--color-text-secondary);
 }
@@ -51,3 +57,6 @@
 .pill .input {
   font-size: 16px;
 }
+
+/* Dark: the history page is the surface colour, so the field takes the card colour */
+:global([data-theme='dark']) .search { background: var(--color-surface-2); }

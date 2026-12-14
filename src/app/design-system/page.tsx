@@ -68,7 +68,7 @@ export default function DesignSystem() {
         <TextField value={text} onChange={setText} placeholder="Name" />
         <TextField value="12" onChange={noop} placeholder="Enter CVV" error="Enter 3 or 4 digits" inputMode="numeric" />
         <Switch checked={on} onChange={setOn} label="Dark theme" />
-        <Avatar src="/logo.png" />
+        <Avatar src="/avatar.png" />
       </div>
       <div className={styles.panel}>
         <Section title="Tracking history" action={{ label: 'Show all', href: '/history' }}>

@@ -1,7 +1,9 @@
 import type { Notice } from '../types';
+import { orders } from './orders';
 
-// Notices point at delivered orders only.
-export const notices: Notice[] = ['order-4', 'order-5', 'order-6', 'order-4', 'order-5'].map((orderId, i) => ({
-  id: `notice-${i + 1}`, title: 'Your Shipping Delivered', body: 'Arriving in 5 minutes',
-  createdAt: '2023-06-06T13:15:00', read: i > 0, orderId,
+// One notice per delivered order (the 5 latest), stamped with its delivery time; only the newest is unread.
+const delivered = orders.filter((o) => o.status === 'delivered').map((o) => ({ ...o, at: o.eta ?? o.createdAt }));
+export const notices: Notice[] = delivered.sort((a, b) => b.at.localeCompare(a.at)).slice(0, 5).map((o, i) => ({
+  id: `notice-${i + 1}`, title: 'Your Shipping Delivered', body: `Order ${o.trackingNumber}`,
+  createdAt: o.at, read: i > 0, orderId: o.id,
 }));

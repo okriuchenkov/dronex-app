@@ -28,7 +28,7 @@ export default function Home() {
   const router = useRouter();
   const [query, setQuery] = useState('');
   const [paying, setPaying] = useState<Order>();
-  const { data: orders } = useApi(() => listOrders(), []);
+  const { data: orders, loading } = useApi(() => listOrders(), []);
   const found = orders?.filter((o) => matchesQuery(o, query)) ?? [];
   const searching = query.trim() !== '';
 
@@ -54,6 +54,8 @@ export default function Home() {
                   meta={status === 'in_progress' ? time(o.eta ?? o.createdAt) : date(o.createdAt)}
                   metaKind={status === 'in_progress' ? 'time' : 'date'}
                   action={action}
+                  // while the list reloads (e.g. right after a payment) a paid order may still show Pay
+                  disabled={action === 'pay' && loading}
                   onAction={() => (action === 'pay' ? setPaying(o) : router.push(`/track/${o.id}`))}
                 />
               )) : <EmptyState title={empty} text={text} />}

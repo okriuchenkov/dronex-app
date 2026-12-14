@@ -2,24 +2,39 @@ import { expect, test } from '@playwright/test';
 
 import { loginAs, shot } from '../helpers';
 
-// Smoke: every screen renders; screenshots go to test-results/screens/ for comparing with docs/design/.
+// Smoke: every M1 route renders its data (texts below appear only after loading) without page errors; screenshots go to test-results/screens/route-*.png
+// for comparing with docs/design/.
 const screens = [
   { path: '/', text: 'Delivering your mail' },
   { path: '/sign', text: 'Sign In' },
   { path: '/register', text: 'Create account' },
   { path: '/restore', text: 'Restore the Password' },
   { path: '/home', text: 'Expecting payment', session: true },
+  { path: '/track/order-2', text: 'Estimated time', session: true },
+  { path: '/history', text: 'June 2023', session: true },
+  { path: '/notifications', text: 'Your Shipping Delivered', session: true },
+  { path: '/promo', text: 'Amazon', session: true },
+  { path: '/profile', text: '0055', session: true },
+  { path: '/profile/edit', text: 'Personal information', session: true },
+  { path: '/profile/cards', text: '**** 0055', session: true },
+  { path: '/profile/cards/new', text: 'julia_mayer@gmail.com', session: true },
+  { path: '/settings', text: 'Dark theme', session: true },
+  { path: '/language', text: 'English', session: true },
+  { path: '/support', text: 'Support', session: true },
+  { path: '/design-system', text: 'Icons' },
 ];
 
 for (const { path, text, session } of screens) {
   test(`screen ${path}`, async ({ page }) => {
     if (session) await loginAs(page);
+    await page.clock.install({ time: new Date('2026-06-01T10:00:00') }); // flows normally; fixed start keeps times on the screenshots stable
     const errors: string[] = [];
     page.on('pageerror', (e) => errors.push(e.message));
     await page.goto(path);
     await expect(page.getByText(text).first()).toBeVisible();
-    const name = path === '/' ? 'onboarding' : path.slice(1);
-    await shot(page, name);
+    // data loaded, not a spinner (the design system shows one on purpose)
+    if (path !== '/design-system') await expect(page.getByRole('status', { name: 'Loading' })).toHaveCount(0);
+    await shot(page, `route-${path === '/' ? 'onboarding' : path.slice(1).replaceAll('/', '-')}`);
     expect(errors).toEqual([]);
   });
 }

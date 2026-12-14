@@ -126,6 +126,8 @@
   z-index: 1;
   background: var(--page-bg);
   box-shadow: 0 0 0 6px var(--page-bg);
+  /* the ring shows only over the card: cut it at the card's top and right edges (right: 2px) */
+  clip-path: inset(0 -2px -6px -6px);
 }
 
 /* light: the page is white but the notch must match the grey surface (30-profile-light) */
@@ -206,8 +208,6 @@
   color: var(--color-text-secondary);
   font-size: 14px;
 }
-
-.brand { font: 700 14px var(--font-heading), sans-serif; }
 
 .radio {
   width: 22px;

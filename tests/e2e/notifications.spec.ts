@@ -12,7 +12,10 @@ test('bell leads to notifications; clear all empties the list and the badge; bac
   const cards = page.getByRole('listitem');
   await expect(cards).toHaveCount(5);
   await expect(cards.first()).toContainText('Your Shipping Delivered');
-  await expect(cards.first()).toContainText('1:15 PM');
+  // newest first; each notice is a delivered order stamped with its delivery time
+  await expect(cards.locator('time')).toHaveText(['5:55 PM', '3:00 PM', '11:05 AM', '9:20 AM', '10:20 AM']);
+  await expect(cards.first()).toContainText('RE6377436673PP');
+  await expect(cards.first().getByRole('img', { name: 'Unread' })).toBeVisible();
   await expect(page.getByRole('img', { name: 'Unread' })).toHaveCount(1);
   // title fits one line (a wrapped one would be ~2x taller)
   expect((await cards.first().locator('p').first().boundingBox())!.height).toBeLessThan(25);

@@ -10,15 +10,17 @@ interface ButtonProps {
   disabled?: boolean;
   loading?: boolean;
   variant?: 'primary' | 'ghost';
+  autoFocus?: boolean;
 }
 
-export const Button = ({ children, onClick, type = 'button', disabled, loading, variant = 'primary' }: ButtonProps) => (
+export const Button = ({ children, onClick, type = 'button', disabled, loading, variant = 'primary', autoFocus }: ButtonProps) => (
   <button
     className={`${s.button} ${s[variant]}`}
     type={type}
     disabled={disabled || loading}
     aria-busy={loading || undefined}
     onClick={onClick}
+    autoFocus={autoFocus}
   >
     {loading ? <Spinner /> : children}
   </button>

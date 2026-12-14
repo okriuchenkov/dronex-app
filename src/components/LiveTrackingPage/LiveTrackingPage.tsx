@@ -1,21 +1,18 @@
 'use client';
 
-import dynamic from 'next/dynamic';
 import { useEffect, useState, useSyncExternalStore } from 'react';
 
 import { getOrder, subscribeTracking, useApi, type Stage, type TrackingUpdate } from '@/api';
-import { route } from '@/api/fixtures/route';
 import { getTheme, subscribeTheme } from '@/lib/theme';
 
 import { AppHeader } from '../AppHeader/AppHeader';
 import { EmptyState } from '../EmptyState/EmptyState';
 import { Icon } from '../Icon/Icon';
 import { Spinner } from '../Spinner/Spinner';
+import TrackingMap from '../TrackingMap/TrackingMap';
 
 import s from './LiveTrackingPage.module.css';
 
-// mapbox-gl needs window: client only.
-const TrackingMap = dynamic(() => import('../TrackingMap/TrackingMap'), { ssr: false });
 
 const labels: Record<Stage, string> = { accepted: 'Accepted', sent: 'Sent', arriving: 'Arriving', delivered: 'Delivered' };
 const order: Stage[] = ['delivered', 'arriving', 'sent', 'accepted']; // newest on top, as in the mockup
@@ -42,12 +39,12 @@ export const LiveTrackingPage = ({ orderId }: { orderId: string }) => {
 
   return (
     <div className={s.page}>
-      <TrackingMap route={route} position={update.position} theme={theme} />
+      <TrackingMap route={update.route} position={update.position} theme={theme} />
       <div className={s.top}>
         <AppHeader title="Live tracking" back="/home" />
         <p className={s.address}>{found.address}</p>
       </div>
-      <section className={s.panel}>
+      <section className={s.panel} aria-label="Delivery status">
         <button type="button" className={s.handle} aria-expanded={open} aria-label="Delivery steps" onClick={() => setOpen(!open)} />
         <div className={s.eta}>
           <span className={s.etaLabel}>Estimated time</span>

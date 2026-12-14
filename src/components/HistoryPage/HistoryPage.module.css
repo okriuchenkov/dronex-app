@@ -26,8 +26,6 @@
 /* Keyboard focus scrolls the card button clear of the sticky month heading (~48px) */
 .cards button { scroll-margin-top: 72px; }
 
-/* Dark: the page is the surface colour, so the field takes the card colour to stay visible */
-:global(:root[data-theme='dark']) .search > div > div { background: var(--color-surface-2); }
 .empty { margin-top: 24px; }
 
 .center { display: flex; justify-content: center; padding: 32px 0; }
