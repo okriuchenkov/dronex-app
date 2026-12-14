@@ -1,0 +1,45 @@
+.dialog {
+  box-sizing: border-box;
+  width: calc(100% - 48px);
+  max-width: 382px;
+  margin: auto;
+  padding: 0;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-l);
+  background: var(--color-bg);
+  color: var(--color-text);
+}
+
+.dialog::backdrop { background: var(--color-overlay); }
+
+.content { position: relative; display: flex; flex-direction: column; align-items: center; gap: 16px; padding: 32px 20px 20px; text-align: center; }
+.content > button:last-child { width: 100%; }
+
+.x {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--color-surface);
+  color: var(--color-text);
+  cursor: pointer;
+}
+.x:focus-visible { outline: 2px solid var(--color-link); outline-offset: 2px; }
+
+.title { margin: 0; font: 400 22px var(--font-heading), sans-serif; }
+.text { margin: 0; color: var(--color-text-secondary); font-size: 15px; }
+
+.stars { display: flex; gap: 4px; }
+.star { position: relative; display: grid; place-items: center; width: 48px; height: 48px; border-radius: 50%; color: var(--color-text-secondary); cursor: pointer; }
+.star.on { color: var(--color-link); }
+.input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
+.star:has(:focus-visible) { outline: 2px solid var(--color-link); outline-offset: 2px; }
+
+.label { margin: 0; min-height: 22px; font-weight: 600; }
+
+.check { display: grid; place-items: center; width: 56px; height: 56px; border-radius: 50%; background: var(--color-success); color: #fff; font-size: 28px; }
