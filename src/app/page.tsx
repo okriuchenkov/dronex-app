@@ -26,7 +26,7 @@ const Home = () => {
             of flight
           </div>
           <div className={s.HomeBody}>
-            <Button onClick={onSignUp} text="Get started" />
+            <Button onClick={onSignUp} >Get started</Button>
             <div className={s.NoAccount}>
               <div className={s.NoAccountText}>Have no account?</div>
               <div className={s.HomeText} onClick={onSignUp}>Sign up</div>

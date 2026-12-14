@@ -52,9 +52,8 @@ export const PaymentModal = ({
           </div>
         </div>
         <Button
-          text="Pay $24.84"
           onClick={() => setIsPaymentModalOpen(false)}
-        />
+        >Pay $24.84</Button>
       </div>
     )
   );
