@@ -2,7 +2,8 @@
 
 import { useState } from 'react';
 
-import { Header } from '../Header/Header';
+import { AppHeader } from '../AppHeader/AppHeader';
+import { TabBar } from '../TabBar/TabBar';
 import { Section } from './Section/Section';
 
 import s from './HomePage.module.css';
@@ -67,11 +68,7 @@ export const HomePage = () => {
 
   return (
     <div className={s.HomePageContainer}>
-      <Header
-        searchValue={searchValue}
-        setSearchValue={setSearchValue}
-        withSearch
-      />
+      <AppHeader search={{ value: searchValue, onChange: setSearchValue }} />
       <Section
         title="Expecting payment"
         items={orders.payment}
@@ -83,6 +80,7 @@ export const HomePage = () => {
         isPaymentModalOpen={isPaymentModalOpen}
         setIsPaymentModalOpen={setIsPaymentModalOpen}
       />
+      <TabBar active="home" />
     </div>
   );
 };

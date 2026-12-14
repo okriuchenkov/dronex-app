@@ -1,0 +1,94 @@
+'use client';
+
+import Link from 'next/link';
+import { usePathname, useRouter } from 'next/navigation';
+import { useEffect, useRef, useState } from 'react';
+
+import { getMe, logout, useApi } from '@/api';
+import { getTheme, setTheme } from '@/lib/theme';
+
+import { Avatar } from '../Avatar/Avatar';
+import { Icon } from '../Icon/Icon';
+import { Switch } from '../Switch/Switch';
+
+import s from './SideMenu.module.css';
+
+const items = [
+  { href: '/home', label: 'Home page', icon: '/home_icon.svg' },
+  { href: '/support', label: 'Support', icon: '/support_icon.svg' },
+  { href: '/settings', label: 'Settings', icon: '/settings_icon.svg' },
+];
+
+// Native <dialog>: showModal() gives focus trap and Esc; the caller returns focus in onClose.
+export const SideMenu = ({ open, onClose }: { open: boolean; onClose: () => void }) => {
+  const ref = useRef<HTMLDialogElement>(null);
+  const path = usePathname();
+  const router = useRouter();
+  const { data: me } = useApi(getMe, []);
+  const [dark, setDark] = useState(true);
+
+  useEffect(() => {
+    const d = ref.current;
+    if (!d) return;
+    if (open && !d.open) {
+      setDark(getTheme() === 'dark');
+      d.showModal();
+    }
+    if (!open && d.open) d.close();
+  }, [open]);
+
+  return (
+    <dialog
+      ref={ref}
+      className={s.menu}
+      aria-label="Menu"
+      onCancel={(e) => {
+        e.preventDefault();
+        onClose();
+      }}
+      onClick={(e) => e.target === e.currentTarget && onClose()}
+    >
+      {open && (
+        <div className={s.panel}>
+          <button type="button" className={s.close} aria-label="Close menu" onClick={onClose}>
+            <Icon src="/close_menu_icon.svg" size={20} />
+          </button>
+          {me && (
+            <div className={s.profile}>
+              <Avatar src={me.avatarUrl} size={64} />
+              <p className={s.name}>{me.name}</p>
+              <p className={s.city}>{me.city}</p>
+            </div>
+          )}
+          <Switch
+            label="Dark theme"
+            checked={dark}
+            onChange={(v) => {
+              setTheme(v ? 'dark' : 'light');
+              setDark(v);
+            }}
+          />
+          <nav className={s.nav}>
+            {items.map(({ href, label, icon }) => (
+              <Link key={href} href={href} className={s.item} aria-current={path === href ? 'page' : undefined} onClick={onClose}>
+                <Icon src={icon} />
+                {label}
+              </Link>
+            ))}
+            <button
+              type="button"
+              className={s.item}
+              onClick={() => {
+                logout();
+                router.push('/sign');
+              }}
+            >
+              <Icon src="/log_out_icon.svg" />
+              Log out
+            </button>
+          </nav>
+        </div>
+      )}
+    </dialog>
+  );
+};

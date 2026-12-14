@@ -25,7 +25,7 @@ test('sign in stores session without password, log out closes access', async ({ 
   expect(stored).toContain('julia@example.com');
   expect(stored).not.toContain('test-password');
 
-  await page.getByAltText('Menu Icon').click(); // legacy header; Task 5 makes it a button
+  await page.getByRole('button', { name: 'Menu' }).click();
   await page.getByText('Log out').click();
   await expect(page).toHaveURL('/sign');
   await page.goto('/home');

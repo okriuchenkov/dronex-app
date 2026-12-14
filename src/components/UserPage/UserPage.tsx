@@ -2,7 +2,8 @@
 
 import { useState } from 'react';
 
-import { Header } from '../Header/Header';
+import { AppHeader } from '../AppHeader/AppHeader';
+import { TabBar } from '../TabBar/TabBar';
 
 import facebookLogo from '../../../public/facebook.svg';
 import googleLogo from '../../../public/google.svg';
@@ -12,18 +13,13 @@ import Image from 'next/image';
 import { Button } from '../Button/Button';
 
 export const UserPage = () => {
-  const [searchValue, setSearchValue] = useState('');
   const [name, setName] = useState('Julia Mayer');
   const [email, setEmail] = useState('julia_mayer@gmail.com');
   const [isEditMode, setIsEditMode] = useState(false);
 
   return (
     <div className={s.UserPageContainer}>
-      <Header
-        searchValue={searchValue}
-        setSearchValue={setSearchValue}
-        title="Profile"
-      />
+      <AppHeader title="Profile" />
       <div className={s.UserBodyWrapper}>
         <div className={s.UserInfoSection}>
           <div className={s.UserInfoTitle}>
@@ -92,6 +88,7 @@ export const UserPage = () => {
           </div>
         </div>
       </div>
+      <TabBar active="profile" />
     </div>
   );
 };
