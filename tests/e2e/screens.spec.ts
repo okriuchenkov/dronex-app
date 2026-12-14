@@ -2,13 +2,26 @@ import { expect, test } from '@playwright/test';
 
 import { loginAs, shot } from '../helpers';
 
-// Smoke: every screen renders; screenshots go to test-results/screens/ for comparing with docs/design/.
+// Smoke: every M1 route renders without page errors; screenshots go to test-results/screens/route-*.png
+// for comparing with docs/design/.
 const screens = [
   { path: '/', text: 'Delivering your mail' },
   { path: '/sign', text: 'Sign In' },
   { path: '/register', text: 'Create account' },
   { path: '/restore', text: 'Restore the Password' },
   { path: '/home', text: 'Expecting payment', session: true },
+  { path: '/track/order-2', text: 'Estimated time', session: true },
+  { path: '/history', text: 'Tracking history', session: true },
+  { path: '/notifications', text: 'Recent', session: true },
+  { path: '/promo', text: 'Amazon', session: true },
+  { path: '/profile', text: 'Credit cards', session: true },
+  { path: '/profile/edit', text: 'Edit profile', session: true },
+  { path: '/profile/cards', text: 'Save changes', session: true },
+  { path: '/profile/cards/new', text: 'Add card', session: true },
+  { path: '/settings', text: 'Dark theme', session: true },
+  { path: '/language', text: 'English', session: true },
+  { path: '/support', text: 'Support', session: true },
+  { path: '/design-system', text: 'Icons' },
 ];
 
 for (const { path, text, session } of screens) {
@@ -18,8 +31,7 @@ for (const { path, text, session } of screens) {
     page.on('pageerror', (e) => errors.push(e.message));
     await page.goto(path);
     await expect(page.getByText(text).first()).toBeVisible();
-    const name = path === '/' ? 'onboarding' : path.slice(1);
-    await shot(page, name);
+    await shot(page, `route-${path === '/' ? 'onboarding' : path.slice(1).replaceAll('/', '-')}`);
     expect(errors).toEqual([]);
   });
 }
