@@ -1,5 +1,5 @@
-import { UserPage } from '@/components/UserPage/UserPage';
+import { ProfilePage } from '@/components/ProfilePage/ProfilePage';
 
 export default function Profile() {
-  return <UserPage />;
+  return <ProfilePage />;
 }
