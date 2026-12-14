@@ -15,7 +15,7 @@ test('profile shows personal data, accounts and cards', async ({ page }) => {
   await expect(page.getByText('Disconnected')).toBeVisible();
   await expect(page.getByRole('group', { name: 'visa card ending 0055' })).toBeVisible();
   await expect(page.getByRole('group', { name: 'visa card ending 8668' })).toBeVisible();
-  await expect(page.getByRole('link', { name: /Notifications, 5/ })).toBeVisible();
+  await expect(page.getByRole('link', { name: /Notifications, 1 unread/ })).toBeVisible();
   await shot(page, 'profile');
 });
 
