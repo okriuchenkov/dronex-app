@@ -4,8 +4,9 @@
   display: flex;
   align-items: center;
   gap: 16px;
+  box-sizing: border-box;
   min-height: 80px;
-  padding: 16px 60px 16px 16px;
+  padding: 16px 44px 16px 16px;
   background: var(--color-surface);
   border-radius: var(--radius-l);
   color: var(--color-text);
@@ -42,17 +43,17 @@
 }
 
 .number {
-  font: 700 18px var(--font-body), sans-serif;
+  font: 700 15px var(--font-body), sans-serif;
   overflow-wrap: anywhere;
 }
 
-.date { color: var(--color-text-secondary); font-size: 16px; }
+.date { color: var(--color-text-secondary); font-size: 14px; }
 
 .time {
   padding: 2px 8px;
   background: var(--color-bg);
   border-radius: var(--radius-pill);
-  font-size: 16px;
+  font-size: 14px;
 }
 
 /* Round button in the card corner; the ring colour of the page background makes a notch. */
