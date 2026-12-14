@@ -11,10 +11,10 @@ const screens = [
   { path: '/restore', text: 'Restore the Password' },
   { path: '/home', text: 'Expecting payment', session: true },
   { path: '/track/order-2', text: 'Estimated time', session: true },
-  { path: '/history', text: 'Tracking history', session: true },
-  { path: '/notifications', text: 'Recent', session: true },
+  { path: '/history', text: 'June 2023', session: true },
+  { path: '/notifications', text: 'Your Shipping Delivered', session: true },
   { path: '/promo', text: 'Amazon', session: true },
-  { path: '/profile', text: 'Credit cards', session: true },
+  { path: '/profile', text: '0055', session: true },
   { path: '/profile/edit', text: 'Edit profile', session: true },
   { path: '/profile/cards', text: 'Save changes', session: true },
   { path: '/profile/cards/new', text: 'Add card', session: true },
@@ -31,6 +31,8 @@ for (const { path, text, session } of screens) {
     page.on('pageerror', (e) => errors.push(e.message));
     await page.goto(path);
     await expect(page.getByText(text).first()).toBeVisible();
+    // data loaded, not a spinner (the design system shows one on purpose)
+    if (path !== '/design-system') await expect(page.getByRole('status', { name: 'Loading' })).toHaveCount(0);
     await shot(page, `route-${path === '/' ? 'onboarding' : path.slice(1).replaceAll('/', '-')}`);
     expect(errors).toEqual([]);
   });
