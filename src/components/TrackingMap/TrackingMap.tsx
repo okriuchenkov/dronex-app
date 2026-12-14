@@ -1,0 +1,60 @@
+'use client';
+
+import mapboxgl from 'mapbox-gl';
+import 'mapbox-gl/dist/mapbox-gl.css';
+import { useEffect, useRef } from 'react';
+
+import type { Theme } from '@/lib/theme';
+
+import s from './TrackingMap.module.css';
+
+interface TrackingMapProps {
+  route: [number, number][];
+  position: [number, number];
+  theme: Theme;
+}
+
+const token = process.env.NEXT_PUBLIC_MAPBOX_TOKEN;
+
+const marker = (className: string) => {
+  const el = document.createElement('div');
+  el.className = className;
+  el.setAttribute('aria-hidden', 'true');
+  return el;
+};
+
+// Display only: no controls, no gestures. Without a token (CI, fresh clone) a placeholder of the same size.
+export default function TrackingMap({ route, position, theme }: TrackingMapProps) {
+  const box = useRef<HTMLDivElement>(null);
+  const drone = useRef<mapboxgl.Marker>(null);
+  const latest = useRef(position);
+
+  useEffect(() => {
+    latest.current = position;
+    drone.current?.setLngLat(position);
+  }, [position]);
+
+  useEffect(() => {
+    if (!token || !box.current) return;
+    mapboxgl.accessToken = token;
+    const map = new mapboxgl.Map({
+      container: box.current,
+      style: `mapbox://styles/mapbox/${theme}-v11`,
+      interactive: false,
+      bounds: route.reduce((b, p) => b.extend(p), new mapboxgl.LngLatBounds(route[0], route[0])),
+      fitBoundsOptions: { padding: { top: 140, bottom: 220, left: 60, right: 60 } },
+    });
+    // paint takes a real colour, not var(): read the token from the page
+    const accent = getComputedStyle(box.current).getPropertyValue('--color-accent').trim();
+    map.on('load', () => {
+      map.addSource('route', { type: 'geojson', data: { type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: route } } });
+      map.addLayer({ id: 'route', type: 'line', source: 'route', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': accent, 'line-width': 4 } });
+    });
+    new mapboxgl.Marker({ element: marker(s.home) }).setLngLat(route[route.length - 1]).addTo(map);
+    drone.current = new mapboxgl.Marker({ element: marker(s.drone) }).setLngLat(latest.current).addTo(map);
+    return () => map.remove();
+  }, [route, theme]);
+
+  if (!token) return <div className={s.fallback}>Map is unavailable</div>;
+  return <div ref={box} className={s.map} role="img" aria-label="Map with the drone's route" />;
+}

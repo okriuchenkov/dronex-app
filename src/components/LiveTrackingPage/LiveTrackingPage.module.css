@@ -1,0 +1,113 @@
+.page {
+  position: relative;
+  min-height: 100dvh;
+  overflow: hidden;
+  background: var(--color-bg);
+  color: var(--color-text);
+}
+
+.top {
+  position: relative;
+  z-index: 1;
+  pointer-events: none;
+}
+
+.top > * { pointer-events: auto; }
+
+.address {
+  width: fit-content;
+  margin: 16px auto 0;
+  padding: 6px 12px;
+  border-radius: var(--radius-pill);
+  background: var(--color-bg);
+  color: var(--color-text);
+  font-size: 18px;
+}
+
+.panel {
+  position: absolute;
+  z-index: 1;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  padding: 0 12px 24px;
+  border-radius: var(--radius-l) var(--radius-l) 0 0;
+  background: var(--color-bg);
+}
+
+.handle {
+  display: block;
+  width: 100%;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+
+.handle::after {
+  content: '';
+  display: block;
+  width: 48px;
+  height: 4px;
+  margin: 0 auto;
+  border-radius: var(--radius-pill);
+  background: var(--color-text);
+}
+
+.handle:focus-visible { outline: 2px solid var(--color-link); outline-offset: -2px; }
+
+.eta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 16px;
+}
+
+.etaLabel { font: 400 20px var(--font-heading), sans-serif; }
+.etaTime { font: 400 32px var(--font-heading), sans-serif; }
+
+.steps {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* Collapsed: only the current step. */
+.steps:not(.open) .step:not(.current) { display: none; }
+
+.step {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 8px 12px;
+  border-radius: var(--radius-m);
+  font-size: 18px;
+}
+
+.stepIcon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  background: var(--color-border);
+}
+
+.stepName { flex: 1; }
+
+.current {
+  background: var(--color-border);
+  font-weight: 700;
+}
+
+.current .stepIcon {
+  background: var(--color-text);
+  color: var(--color-bg);
+}
+
+.pending { color: var(--color-text-secondary); }
