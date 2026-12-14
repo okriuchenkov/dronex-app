@@ -8,6 +8,7 @@ import { ApiError, listCards, payOrder, quote, useApi, type Order, type Promo } 
 import { BottomSheet } from '../BottomSheet/BottomSheet';
 import { Button } from '../Button/Button';
 import { Icon } from '../Icon/Icon';
+import { Spinner } from '../Spinner/Spinner';
 import { TextField } from '../TextField/TextField';
 
 import s from './PaymentSheet.module.css';
@@ -60,7 +61,7 @@ const PaymentForm = ({ order, promo, onPaid, busy, setBusy }: FormProps) => {
     <form className={s.form} onSubmit={submit} noValidate>
       <div className={s.cvv}>
         <p className={s.card}>
-          {card ? `Credit card: **** **** **** ${card.last4}` : <Link href="/profile/cards/new">Add a credit card</Link>}
+          {!cards ? <Spinner /> : card ? `Credit card: **** **** **** ${card.last4}` : <Link href="/profile/cards/new">Add a credit card</Link>}
         </p>
         <TextField
           value={cvv}

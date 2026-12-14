@@ -86,3 +86,20 @@ test('Load more error keeps the loaded cards; Try again recovers', async ({ page
   await expect(cards(page)).toHaveCount(20);
   await expect(page.locator('main').getByRole('alert')).toHaveCount(0);
 });
+
+test('Shift+Tab up the list keeps the focused card below the sticky month heading', async ({ page }) => {
+  await page.goto('/history');
+  await expect(cards(page)).toHaveCount(10);
+  await page.getByRole('button', { name: 'Load more' }).click();
+  await expect(cards(page)).toHaveCount(20);
+  await cards(page).nth(19).getByRole('button').focus();
+  for (let i = 0; i < 12; i++) {
+    await page.keyboard.press('Shift+Tab');
+    const gap = await page.evaluate(() => {
+      const top = document.activeElement!.getBoundingClientRect().top;
+      const heads = [...document.querySelectorAll('h2')].map((h) => h.getBoundingClientRect()).filter((r) => r.top <= 1);
+      return top - Math.max(0, ...heads.map((r) => r.bottom)); // sticky heading = the last one scrolled to the top
+    });
+    expect(gap).toBeGreaterThanOrEqual(0);
+  }
+});

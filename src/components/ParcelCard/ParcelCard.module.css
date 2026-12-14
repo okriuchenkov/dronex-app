@@ -51,7 +51,7 @@
 
 .time {
   padding: 2px 8px;
-  background: var(--color-bg);
+  background: var(--color-chip);
   border-radius: var(--radius-pill);
   font-size: 14px;
 }

@@ -88,7 +88,9 @@ export const HistoryPage = () => {
     <div className={s.page}>
       <AppHeader title="Tracking history" back="/home" />
       <main className={s.main}>
-        <TextField value={query} onChange={search} placeholder="Search by number or store" type="search" variant="pill" inputMode="search" />
+        <div className={s.search}>
+          <TextField value={query} onChange={search} placeholder="Search by number or store" type="search" variant="pill" inputMode="search" />
+        </div>
         <p className={s.sr} role="status">{note}</p>
         {total === undefined && busy && <div className={s.center}><Spinner /></div>}
         {total === undefined && failed && (
@@ -99,10 +101,10 @@ export const HistoryPage = () => {
         )}
         {total === 0 && !searching && <EmptyState title="No deliveries yet" text="Delivered orders show up here" />}
         {total === 0 && searching && (
-          <>
+          <div className={s.empty}>
             <EmptyState title="Nothing found" text="Check the number or store name" />
             <button type="button" className={`${s.btn} ${s.clear}`} onClick={() => search('')}>Clear search</button>
-          </>
+          </div>
         )}
         <div ref={list}>
           {groups.map((g) => (

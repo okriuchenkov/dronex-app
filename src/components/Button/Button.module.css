@@ -35,7 +35,12 @@
 }
 
 .primary:disabled {
-  background-color: var(--color-accent-pressed);
+  background-color: var(--color-surface);
+  color: var(--color-text-secondary);
+}
+
+.primary[aria-busy='true']:disabled {
+  background-color: var(--color-accent);
   color: var(--color-on-accent);
 }
 

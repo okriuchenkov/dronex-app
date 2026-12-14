@@ -38,6 +38,7 @@ export function matchesQuery(order: Order, query: string): boolean {
 }
 
 // Delivery history: newest first, searched over ALL delivered orders (number or shop), then paged.
+// ponytail: remove the localStorage switches when the real backend arrives (M2).
 // Dev/e2e switches in localStorage: `dronex.mock.history` = "empty" (no deliveries) or "fail-more" (the next
 // page request, offset > 0, fails once).
 export async function listHistory({ query = '', offset = 0, limit = 10 }: { query?: string; offset?: number; limit?: number } = {}): Promise<{ items: Order[]; total: number }> {

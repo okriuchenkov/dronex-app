@@ -1,5 +1,10 @@
 @import './tokens.css';
 
+/* No page scroll behind an open sheet (<dialog>.showModal). */
+html:has(dialog[open]) {
+  overflow: hidden;
+}
+
 body {
   margin: 0;
   background: var(--color-bg);

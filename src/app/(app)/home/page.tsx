@@ -39,7 +39,9 @@ export default function Home() {
         {!orders && <Spinner />}
         {orders && searching && !found.length && <EmptyState title="Nothing found" text="Check the tracking number" />}
         {orders && sections.map(({ status, title, action, empty, text }) => {
-          const list = found.filter((o) => o.status === status).slice(0, status === 'delivered' ? 3 : undefined); // the rest is on /history
+          const byStatus = found.filter((o) => o.status === status);
+          // delivered: the 3 newest by date, the rest is on /history
+          const list = status === 'delivered' ? byStatus.sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 3) : byStatus;
           if (searching && !list.length) return null;
           return (
             <Section key={status} title={title} action={status === 'delivered' ? { label: 'Show all', href: '/history' } : undefined}>

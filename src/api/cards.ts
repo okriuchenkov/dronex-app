@@ -62,3 +62,16 @@ export async function setDefaultCard(id: string): Promise<void> {
   if (!db.cards.some((c) => c.id === id)) throw new ApiError(404, 'Card not found');
   commit({ cards: db.cards.map((c) => ({ ...c, isDefault: c.id === id })) });
 }
+
+// Applies the edit-cards screen on "Save changes". A card that is already gone (404, e.g. removed by an earlier
+// partially failed save) counts as removed, so a retry can finish the job.
+export async function saveCardChanges(removeIds: string[], defaultId?: string): Promise<void> {
+  for (const id of removeIds) {
+    try {
+      await removeCard(id);
+    } catch (e) {
+      if (!(e instanceof ApiError && e.status === 404)) throw e;
+    }
+  }
+  if (defaultId) await setDefaultCard(defaultId);
+}
