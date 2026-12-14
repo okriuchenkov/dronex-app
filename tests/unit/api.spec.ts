@@ -43,18 +43,29 @@ test('matchesQuery trims and ignores case', () => {
 });
 
 test('tracking runs stages to delivered', async () => {
-  process.env.NEXT_PUBLIC_TRACKING_DURATION_MS = '2000';
   const [o] = await listOrders('in_progress');
+  // Manual clock and interval: no real waiting, so machine load cannot change the result.
+  const real = { now: Date.now, setInterval, clearInterval };
+  let now = 1_000_000;
+  let tick = () => {};
+  Date.now = () => now;
+  globalThis.setInterval = ((fn: () => void) => ((tick = fn), 0)) as unknown as typeof setInterval;
+  globalThis.clearInterval = (() => (tick = () => {})) as typeof clearInterval;
+  process.env.NEXT_PUBLIC_TRACKING_DURATION_MS = '2000';
   const updates: TrackingUpdate[] = [];
-  let done: () => void;
-  const finished = new Promise<void>((r) => (done = r));
-  const stop = subscribeTracking(o.id, (u) => { updates.push(u); if (u.stage === 'delivered') done(); });
-  await finished;
-  stop();
-  delete process.env.NEXT_PUBLIC_TRACKING_DURATION_MS;
-  expect(updates[0]).toMatchObject({ stage: 'accepted', progress: 0 });
-  expect(updates.at(-1)).toMatchObject({ stage: 'delivered', progress: 1 });
+  try {
+    const stop = subscribeTracking(o.id, (u) => updates.push(u));
+    for (let i = 0; i < 3; i++) { now += 1000; tick(); } // the 3rd tick comes after the stop: no-op
+    stop();
+  } finally {
+    Object.assign(globalThis, { setInterval: real.setInterval, clearInterval: real.clearInterval });
+    Date.now = real.now;
+    delete process.env.NEXT_PUBLIC_TRACKING_DURATION_MS;
+  }
+  expect(updates.map((u) => [u.stage, u.progress])).toEqual([['accepted', 0], ['sent', 0.5], ['delivered', 1]]);
   expect(updates.at(-1)!.stages.every((s) => s.at)).toBe(true);
+  expect(updates[0].route.length).toBeGreaterThan(1);
+  expect(updates.at(-1)!.position).toEqual(updates[0].route.at(-1));
   expect((await getOrder(o.id)).status).toBe('delivered');
 });
 

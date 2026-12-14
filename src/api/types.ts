@@ -9,6 +9,6 @@ export interface Card { id: string; brand: 'visa' | 'mastercard'; last4: string;
 export interface NewCardInput { holder: string; number: string; exp: string; cvv: string }
 export interface Promo { id: string; shop: string; title: string; discountPercent: number; validFrom: string; validTo: string; logo: string }
 export interface Notice { id: string; title: string; body: string; createdAt: string; read: boolean; orderId?: string }
-export interface TrackingUpdate { orderId: string; position: [number, number]; progress: number; stage: Stage;
+export interface TrackingUpdate { orderId: string; route: [number, number][]; position: [number, number]; progress: number; stage: Stage;
   eta: string; stages: { stage: Stage; at?: string }[] }
 export interface Session { email: string }

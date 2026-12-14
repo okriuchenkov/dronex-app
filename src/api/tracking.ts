@@ -22,6 +22,7 @@ function update(orderId: string, progress: number, start: number, duration: numb
   const iso = (p: number) => new Date(start + p * duration).toISOString();
   return {
     orderId,
+    route,
     position: pointAt(progress),
     progress,
     stage: stageStarts.filter(([, from]) => progress >= from).at(-1)![0],
