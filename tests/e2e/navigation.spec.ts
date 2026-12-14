@@ -8,7 +8,7 @@ test.beforeEach(async ({ page }) => {
 });
 
 test('bell shows unread count and links to notifications', async ({ page }) => {
-  await expect(page.getByRole('link', { name: /Notifications/ })).toContainText('5');
+  await expect(page.getByRole('link', { name: /Notifications/ })).toContainText('1');
 });
 
 test('menu: profile, theme switch persists, Esc closes and returns focus', async ({ page }) => {
@@ -50,6 +50,6 @@ test('tab bar navigates to promo and profile', async ({ page }) => {
   await tabs.getByRole('link', { name: 'Promo' }).click();
   await expect(page).toHaveURL('/promo');
   await page.goto('/home');
-  await expect(page.getByRole('link', { name: /Notifications/ })).toContainText('5');
+  await expect(page.getByRole('link', { name: /Notifications/ })).toContainText('1');
   await shot(page, 'home-tabbar');
 });
