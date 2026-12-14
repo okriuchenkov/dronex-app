@@ -2,7 +2,7 @@ export * from './types';
 export { ApiError } from './errors';
 export { resetStore } from './store';
 export { login, register, requestPasswordReset, getSession, logout } from './auth';
-export { listOrders, getOrder, payOrder, quote, matchesQuery } from './orders';
+export { listOrders, listHistory, getOrder, payOrder, quote, matchesQuery } from './orders';
 export { subscribeTracking } from './tracking';
 export { getMe, updateMe } from './profile';
 export { listCards, addCard, removeCard, setDefaultCard, isValidCardNumber, detectBrand } from './cards';

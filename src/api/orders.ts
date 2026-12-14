@@ -36,3 +36,20 @@ export function quote(order: Order, promo?: Promo): Quote {
 export function matchesQuery(order: Order, query: string): boolean {
   return order.trackingNumber.toLowerCase().includes(query.trim().toLowerCase());
 }
+
+// Delivery history: newest first, searched over ALL delivered orders (number or shop), then paged.
+// Dev/e2e switches in localStorage: `dronex.mock.history` = "empty" (no deliveries) or "fail-more" (the next
+// page request, offset > 0, fails once).
+export async function listHistory({ query = '', offset = 0, limit = 10 }: { query?: string; offset?: number; limit?: number } = {}): Promise<{ items: Order[]; total: number }> {
+  await delay();
+  const mode = typeof window === 'undefined' ? null : localStorage.getItem('dronex.mock.history');
+  if (mode === 'fail-more' && offset > 0) {
+    localStorage.removeItem('dronex.mock.history');
+    throw new ApiError(503, 'Couldn’t load more deliveries.');
+  }
+  const q = query.trim().toLowerCase();
+  const all = mode === 'empty' ? [] : db.orders
+    .filter((o) => o.status === 'delivered' && (!q || o.trackingNumber.toLowerCase().includes(q) || o.shop.toLowerCase().includes(q)))
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  return { items: all.slice(offset, offset + limit), total: all.length };
+}

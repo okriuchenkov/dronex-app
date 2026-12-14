@@ -39,7 +39,7 @@ export default function Home() {
         {!orders && <Spinner />}
         {orders && searching && !found.length && <EmptyState title="Nothing found" text="Check the tracking number" />}
         {orders && sections.map(({ status, title, action, empty, text }) => {
-          const list = found.filter((o) => o.status === status);
+          const list = found.filter((o) => o.status === status).slice(0, status === 'delivered' ? 3 : undefined); // the rest is on /history
           if (searching && !list.length) return null;
           return (
             <Section key={status} title={title} action={status === 'delivered' ? { label: 'Show all', href: '/history' } : undefined}>
