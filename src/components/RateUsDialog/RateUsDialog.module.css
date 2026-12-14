@@ -42,4 +42,4 @@
 
 .label { margin: 0; min-height: 22px; font-weight: 600; }
 
-.check { display: grid; place-items: center; width: 56px; height: 56px; border-radius: 50%; background: var(--color-success); color: #fff; font-size: 28px; }
+.check { display: grid; place-items: center; width: 56px; height: 56px; border-radius: 50%; background: var(--color-success); color: var(--color-on-accent); font-size: 28px; }

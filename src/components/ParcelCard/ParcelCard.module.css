@@ -23,7 +23,7 @@
   flex: none;
   width: 48px;
   height: 48px;
-  background: #fff; /* category icons are drawn for a white disc in both themes */
+  background: var(--color-on-accent); /* white in both themes: category icons are drawn for a white disc */
   border-radius: 50%;
 }
 

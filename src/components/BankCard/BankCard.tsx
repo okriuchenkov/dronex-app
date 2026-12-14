@@ -1,3 +1,5 @@
+import Image from 'next/image';
+
 import { Icon } from '../Icon/Icon';
 import s from './BankCard.module.css';
 
@@ -14,7 +16,7 @@ export const BankCard = ({ brand, last4, holder, exp, tone = 'surface' }: BankCa
     {brand === 'visa' ? (
       <Icon src="/visa_logo_icon.svg" size={54} label="Visa" />
     ) : (
-      <span className={s.mc} role="img" aria-label="Mastercard" />
+      <Image src="/mastercard_logo.svg" width={40} height={24} alt="Mastercard" />
     )}
     <p className={s.number}>
       <span>****</span><span>****</span><span>****</span><span>{last4}</span>
