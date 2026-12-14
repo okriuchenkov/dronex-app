@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 
 import {
-  addCard, saveCardChanges, getOrder, listCards, listOrders, matchesQuery, payOrder, quote, resetStore, subscribeTracking,
+  addCard, saveCardChanges, getOrder, listCards, listHistory, listOrders, matchesQuery, payOrder, quote, resetStore, subscribeTracking,
   type Order, type Promo, type TrackingUpdate,
 } from '@/api';
 
@@ -63,4 +63,16 @@ test('saveCardChanges can be retried after a partial failure (already removed ca
   await saveCardChanges([a.id]); // first save removed `a`, then failed on the next step
   await saveCardChanges([a.id, b.id]); // retry must not throw 404
   expect(await listCards()).toEqual([]);
+});
+
+test('listHistory: delivered only, newest first, search over all, paged', async () => {
+  resetStore();
+  const p1 = await listHistory({ limit: 10 });
+  expect(p1.total).toBe(21);
+  expect(p1.items).toHaveLength(10);
+  const dates = p1.items.map((o) => o.createdAt);
+  expect(dates).toEqual([...dates].sort().reverse());
+  expect((await listHistory({ offset: 20 })).items).toHaveLength(1);
+  expect((await listHistory({ query: ' colson ' })).total).toBe(5);
+  expect((await listHistory({ query: 'zzz' })).items).toEqual([]);
 });

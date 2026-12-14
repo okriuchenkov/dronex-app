@@ -9,7 +9,7 @@ test('UI kit showcase', async ({ page }) => {
   await expect(disabled).toBeDisabled();
   const dark = test.info().project.name === 'dark';
   await expect(disabled).toHaveCSS('background-color', dark ? 'rgb(50, 51, 52)' : 'rgb(241, 241, 241)'); // --color-surface
-  await expect(disabled).toHaveCSS('color', dark ? 'rgb(169, 169, 169)' : 'rgb(89, 89, 89)'); // --color-text-secondary
+  await expect(disabled).toHaveCSS('color', dark ? 'rgb(179, 179, 179)' : 'rgb(89, 89, 89)'); // --color-text-secondary
   await expect(page.getByPlaceholder('Enter CVV')).toHaveAttribute('aria-invalid', 'true');
   await expect(page.getByText('Nothing found')).toBeVisible();
 
