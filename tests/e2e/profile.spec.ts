@@ -43,20 +43,37 @@ test('edit profile: empty name is an error at the field, new name shows in profi
   await expect.poll(() => menu.locator('img').evaluate((i: HTMLImageElement) => i.complete && i.naturalWidth)).toBeGreaterThan(0);
 });
 
-test('remove all cards with confirmation shows "Add credit card"', async ({ page }) => {
+test('remove card is only marked until "Save changes"; leaving without saving removes nothing', async ({ page }) => {
   await page.goto('/profile');
   await page.getByRole('link', { name: 'Edit credit cards' }).click();
   await expect(page).toHaveURL('/profile/cards');
   await expect(page.getByRole('radio', { name: /0055/ })).toBeChecked();
   await shot(page, 'edit-cards');
 
+  await page.getByRole('button', { name: 'Remove card ending 8668' }).click();
+  const confirm = page.getByRole('dialog', { name: 'Remove card?' });
+  await expect(confirm).toContainText('**** 8668');
+  await confirm.getByRole('button', { name: 'Remove' }).click();
+  await expect(page.getByText('Will be removed on save')).toBeVisible();
+  await expect(page.getByRole('radio', { name: /8668/ })).toBeDisabled();
+
+  await page.goBack(); // leave without saving
+  await expect(page).toHaveURL('/profile');
+  await expect(page.getByRole('group', { name: 'visa card ending 8668' })).toBeVisible();
+});
+
+test('remove all cards, saved with "Save changes", shows "Add credit card"', async ({ page }) => {
+  await page.goto('/profile');
+  await page.getByRole('link', { name: 'Edit credit cards' }).click();
   for (const last4 of ['0055', '8668']) {
     await page.getByRole('button', { name: `Remove card ending ${last4}` }).click();
-    const confirm = page.getByRole('dialog', { name: 'Remove card?' });
-    await expect(confirm).toContainText(`**** ${last4}`);
-    await confirm.getByRole('button', { name: 'Remove' }).click();
-    await expect(page.getByRole('radio', { name: new RegExp(last4) })).toBeHidden();
+    await page.getByRole('dialog', { name: 'Remove card?' }).getByRole('button', { name: 'Remove' }).click();
+    await expect(page.getByRole('button', { name: `Keep card ending ${last4}` })).toBeVisible();
   }
+  await page.getByRole('button', { name: 'Keep card ending 0055' }).click(); // undo works
+  await expect(page.getByRole('button', { name: 'Remove card ending 0055' })).toBeVisible();
+  await page.getByRole('button', { name: 'Remove card ending 0055' }).click();
+  await page.getByRole('dialog', { name: 'Remove card?' }).getByRole('button', { name: 'Remove' }).click();
   await page.getByRole('button', { name: 'Save changes' }).click();
   await expect(page).toHaveURL('/profile');
   await expect(page.getByRole('link', { name: 'Add credit card' })).toBeVisible();

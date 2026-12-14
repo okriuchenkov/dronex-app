@@ -10,6 +10,7 @@
 
 .accent { background: var(--color-accent); color: var(--color-on-accent); }
 .surface { background: var(--color-surface-2); color: var(--color-text); border: 1px solid var(--color-border); }
+:global([data-theme='light']) .surface { background: var(--color-surface); border: 0; }
 
 .number {
   display: flex;

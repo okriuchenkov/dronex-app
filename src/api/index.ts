@@ -5,7 +5,7 @@ export { login, register, requestPasswordReset, getSession, logout } from './aut
 export { listOrders, getOrder, payOrder, quote, matchesQuery } from './orders';
 export { subscribeTracking } from './tracking';
 export { getMe, updateMe } from './profile';
-export { listCards, addCard, removeCard, setDefaultCard, isValidCardNumber, detectBrand } from './cards';
+export { listCards, addCard, removeCard, setDefaultCard, saveCardChanges, isValidCardNumber, detectBrand } from './cards';
 export { listPromos, getPromo } from './promos';
 export { listNotices, unreadCount, clearNotices } from './notifications';
 export { useApi } from './useApi';

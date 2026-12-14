@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 
-import { listCards, removeCard, setDefaultCard, useApi, type Card } from '@/api';
+import { listCards, saveCardChanges, useApi, type Card } from '@/api';
 
 import { AppHeader } from '../AppHeader/AppHeader';
 import { BankCard } from '../BankCard/BankCard';
@@ -16,15 +16,17 @@ import s from './Profile.module.css';
 
 const brandName = { visa: 'Visa', mastercard: 'Mastercard' };
 
-// 33-edit-cards: pick the default card (applied on "Save changes"), remove a card (immediately, after confirmation).
+// 33-edit-cards: default card and removals (after confirmation) are only marked here and applied on "Save changes".
 export const EditCardsPage = () => {
   const router = useRouter();
   const { data: cards = [] } = useApi(listCards, []);
   const [picked, setPicked] = useState<string>();
   const [removing, setRemoving] = useState<Card>();
+  const [removed, setRemoved] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
-  const selected = cards.find((c) => c.id === picked) ?? cards.find((c) => c.isDefault);
+  const kept = cards.filter((c) => !removed.includes(c.id));
+  const selected = kept.find((c) => c.id === picked) ?? kept.find((c) => c.isDefault) ?? kept[0];
 
   const run = async (action: () => Promise<void>, fallback: string) => {
     setBusy(true);
@@ -40,14 +42,13 @@ export const EditCardsPage = () => {
     }
   };
 
-  const confirmRemove = async () => {
-    const card = removing!;
+  const confirmRemove = () => {
+    setRemoved((r) => [...r, removing!.id]);
     setRemoving(undefined);
-    await run(() => removeCard(card.id), 'Could not remove the card');
   };
 
   const save = async () => {
-    const ok = !selected || selected.isDefault || (await run(() => setDefaultCard(selected.id), 'Could not save changes'));
+    const ok = await run(() => saveCardChanges(removed, selected && !selected.isDefault ? selected.id : undefined), 'Could not save changes');
     if (ok) router.push('/profile');
   };
 
@@ -64,18 +65,37 @@ export const EditCardsPage = () => {
         )}
         <ul className={s.rows}>
           {cards.map((c) => (
-            <li key={c.id} className={s.row}>
+            <li key={c.id} className={`${s.row} ${removed.includes(c.id) ? s.marked : ''}`}>
               <label className={s.pick}>
                 {c.brand === 'visa' ? <Icon src="/visa_logo_icon.svg" size={44} /> : <span className={s.brand}>MC</span>}
                 <span>
                   {brandName[c.brand]}
-                  <span className={s.muted}>**** {c.last4}</span>
+                  <span className={`${s.muted} ${s.last4}`}>**** {c.last4}</span>
+                  {removed.includes(c.id) && <span className={s.muted}>Will be removed on save</span>}
                 </span>
-                <input type="radio" name="default-card" className={s.radio} checked={selected?.id === c.id} onChange={() => setPicked(c.id)} />
+                <input
+                  type="radio"
+                  name="default-card"
+                  className={s.radio}
+                  checked={selected?.id === c.id}
+                  disabled={removed.includes(c.id)}
+                  onChange={() => setPicked(c.id)}
+                />
               </label>
-              <button type="button" className={s.remove} aria-label={`Remove card ending ${c.last4}`} onClick={() => setRemoving(c)}>
-                <Icon src="/close_menu_icon.svg" size={16} />
-              </button>
+              {removed.includes(c.id) ? (
+                <button
+                  type="button"
+                  className={s.undo}
+                  aria-label={`Keep card ending ${c.last4}`}
+                  onClick={() => setRemoved((r) => r.filter((id) => id !== c.id))}
+                >
+                  Undo
+                </button>
+              ) : (
+                <button type="button" className={s.remove} aria-label={`Remove card ending ${c.last4}`} onClick={() => setRemoving(c)}>
+                  <Icon src="/close_menu_icon.svg" size={16} />
+                </button>
+              )}
             </li>
           ))}
         </ul>
@@ -85,7 +105,7 @@ export const EditCardsPage = () => {
         </div>
       </main>
       <BottomSheet open={!!removing} onClose={() => setRemoving(undefined)} title="Remove card?">
-        <p className={s.confirm}>The card **** {removing?.last4} will be removed from your profile.</p>
+        <p className={s.confirm}>The card **** {removing?.last4} will be removed from your profile after you save.</p>
         <div className={s.actions}>
           <Button onClick={confirmRemove}>Remove</Button>
           <Button variant="ghost" onClick={() => setRemoving(undefined)}>Cancel</Button>
