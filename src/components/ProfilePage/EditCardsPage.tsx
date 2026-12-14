@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 
-import { listCards, removeCard, setDefaultCard, useApi, type Card } from '@/api';
+import { listCards, saveCardChanges, useApi, type Card } from '@/api';
 
 import { AppHeader } from '../AppHeader/AppHeader';
 import { BankCard } from '../BankCard/BankCard';
@@ -48,10 +48,7 @@ export const EditCardsPage = () => {
   };
 
   const save = async () => {
-    const ok = await run(async () => {
-      for (const id of removed) await removeCard(id);
-      if (selected && !selected.isDefault) await setDefaultCard(selected.id);
-    }, 'Could not save changes');
+    const ok = await run(() => saveCardChanges(removed, selected && !selected.isDefault ? selected.id : undefined), 'Could not save changes');
     if (ok) router.push('/profile');
   };
 
@@ -73,7 +70,7 @@ export const EditCardsPage = () => {
                 {c.brand === 'visa' ? <Icon src="/visa_logo_icon.svg" size={44} /> : <span className={s.brand}>MC</span>}
                 <span>
                   {brandName[c.brand]}
-                  <span className={s.muted}>**** {c.last4}</span>
+                  <span className={`${s.muted} ${s.last4}`}>**** {c.last4}</span>
                   {removed.includes(c.id) && <span className={s.muted}>Will be removed on save</span>}
                 </span>
                 <input

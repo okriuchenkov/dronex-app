@@ -17,7 +17,7 @@ import styles from './page.module.css';
 
 const colors = [
   'accent', 'accent-pressed', 'on-accent', 'bg', 'surface', 'surface-2',
-  'text', 'text-secondary', 'link', 'border', 'success', 'overlay',
+  'text', 'text-secondary', 'link', 'border', 'success', 'chip', 'overlay',
 ];
 
 const icons = ['tab-home', 'tab-promo', 'tab-profile', 'ticket', 'user', 'step-accepted', 'step-sent', 'step-arriving', 'step-delivered'];

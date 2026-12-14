@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 
 import {
-  addCard, getOrder, listCards, listOrders, matchesQuery, payOrder, quote, resetStore, subscribeTracking,
+  addCard, saveCardChanges, getOrder, listCards, listOrders, matchesQuery, payOrder, quote, resetStore, subscribeTracking,
   type Order, type Promo, type TrackingUpdate,
 } from '@/api';
 
@@ -56,4 +56,11 @@ test('tracking runs stages to delivered', async () => {
   expect(updates.at(-1)).toMatchObject({ stage: 'delivered', progress: 1 });
   expect(updates.at(-1)!.stages.every((s) => s.at)).toBe(true);
   expect((await getOrder(o.id)).status).toBe('delivered');
+});
+
+test('saveCardChanges can be retried after a partial failure (already removed card = 404 = ok)', async () => {
+  const [a, b] = await listCards();
+  await saveCardChanges([a.id]); // first save removed `a`, then failed on the next step
+  await saveCardChanges([a.id, b.id]); // retry must not throw 404
+  expect(await listCards()).toEqual([]);
 });

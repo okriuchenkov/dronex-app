@@ -7,8 +7,9 @@ test('UI kit showcase', async ({ page }) => {
   await expect(page.getByRole('button', { name: 'Pay $24.84' })).toBeVisible();
   const disabled = page.getByRole('button', { name: 'Disabled' });
   await expect(disabled).toBeDisabled();
-  await expect(disabled).not.toHaveCSS('background-color', 'rgb(125, 18, 19)'); // grey (surface), not dark red
-  await expect(disabled).not.toHaveCSS('color', 'rgb(255, 255, 255)');
+  const dark = test.info().project.name === 'dark';
+  await expect(disabled).toHaveCSS('background-color', dark ? 'rgb(50, 51, 52)' : 'rgb(241, 241, 241)'); // --color-surface
+  await expect(disabled).toHaveCSS('color', dark ? 'rgb(169, 169, 169)' : 'rgb(89, 89, 89)'); // --color-text-secondary
   await expect(page.getByPlaceholder('Enter CVV')).toHaveAttribute('aria-invalid', 'true');
   await expect(page.getByText('Nothing found')).toBeVisible();
 
