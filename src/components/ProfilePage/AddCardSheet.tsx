@@ -1,0 +1,59 @@
+'use client';
+
+import { useRouter } from 'next/navigation';
+import { useState, type FormEvent } from 'react';
+
+import { addCard, ApiError } from '@/api';
+
+import { BottomSheet } from '../BottomSheet/BottomSheet';
+import { Button } from '../Button/Button';
+import { TextField } from '../TextField/TextField';
+
+import s from './Profile.module.css';
+
+type Field = 'holder' | 'number' | 'exp' | 'cvv';
+
+// Card data rule: the full number and CVV live only in this form's state and go straight to addCard().
+// CVV is dropped after every submit, the number on success (the sheet unmounts). Error texts never echo input.
+export const AddCardSheet = () => {
+  const router = useRouter();
+  const [form, setForm] = useState<Record<Field, string>>({ holder: '', number: '', exp: '', cvv: '' });
+  const [error, setError] = useState<{ field?: string; message: string }>();
+  const [busy, setBusy] = useState(false);
+  const close = () => router.replace('/profile');
+  const set = (k: Field) => (v: string) => setForm((f) => ({ ...f, [k]: v }));
+  const fieldError = (k: Field) => (error?.field === k ? error.message : undefined);
+
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    setBusy(true);
+    setError(undefined);
+    try {
+      await addCard(form);
+      setForm({ holder: '', number: '', exp: '', cvv: '' });
+      close();
+    } catch (err) {
+      setForm((f) => ({ ...f, cvv: '' }));
+      setError(err instanceof ApiError ? { field: err.field, message: err.message } : { message: 'Could not add the card' });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <BottomSheet open onClose={close} title="Add card">
+      <form className={s.form} onSubmit={submit} noValidate>
+        <TextField placeholder="Name" name="cc-name" autoComplete="cc-name" value={form.holder} onChange={set('holder')} error={fieldError('holder')} />
+        <TextField placeholder="Card number" name="cc-number" autoComplete="cc-number" inputMode="numeric" value={form.number} onChange={set('number')} error={fieldError('number')} />
+        <div className={s.pair}>
+          <TextField placeholder="MM/YY" name="cc-exp" autoComplete="cc-exp" inputMode="numeric" value={form.exp} onChange={set('exp')} error={fieldError('exp')} />
+          <TextField placeholder="CVV" name="cc-csc" autoComplete="cc-csc" inputMode="numeric" value={form.cvv} onChange={set('cvv')} error={fieldError('cvv')} />
+        </div>
+        {error && !error.field && <p role="alert" className={s.alert}>{error.message}</p>}
+        <div className={s.submit}>
+          <Button type="submit" loading={busy}>Add card</Button>
+        </div>
+      </form>
+    </BottomSheet>
+  );
+};
