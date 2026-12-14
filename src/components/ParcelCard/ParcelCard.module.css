@@ -1,0 +1,86 @@
+.card {
+  --ring: var(--color-bg);
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  box-sizing: border-box;
+  min-height: 80px;
+  padding: 16px 44px 16px 16px;
+  background: var(--color-surface);
+  border-radius: var(--radius-l);
+  color: var(--color-text);
+}
+
+:global(:root[data-theme='dark']) .card {
+  --ring: var(--color-surface);
+  background: var(--color-surface-2);
+}
+
+.category {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 48px;
+  height: 48px;
+  background: #fff; /* category icons are drawn for a white disc in both themes */
+  border-radius: 50%;
+}
+
+.info { min-width: 0; }
+
+.shop {
+  margin: 0 0 4px;
+  font-size: 16px;
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+}
+
+.number {
+  font: 700 15px var(--font-body), sans-serif;
+  overflow-wrap: anywhere;
+}
+
+.date { color: var(--color-text-secondary); font-size: 14px; }
+
+.time {
+  padding: 2px 8px;
+  background: var(--color-bg);
+  border-radius: var(--radius-pill);
+  font-size: 14px;
+}
+
+/* Round button in the card corner; the ring colour of the page background makes a notch. */
+.action {
+  position: absolute;
+  top: 0;
+  right: 0;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  background: transparent;
+  border: 1.5px solid currentColor;
+  border-radius: 50%;
+  box-shadow: 0 0 0 6px var(--ring);
+  color: var(--color-text);
+  cursor: pointer;
+}
+
+.pay {
+  background: var(--color-accent);
+  border-color: var(--color-accent);
+  color: var(--color-on-accent);
+}
+
+.action:focus-visible {
+  outline: 2px solid var(--color-link);
+  outline-offset: 8px;
+}

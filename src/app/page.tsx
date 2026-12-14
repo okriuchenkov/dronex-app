@@ -1,41 +1,18 @@
-'use client';
-
 import Image from 'next/image';
-import { useRouter } from 'next/navigation';
+import Link from 'next/link';
 
-import { Button } from '../components/Button/Button';
+import { FooterLink } from '@/components/AuthScreen/AuthScreen';
+import s from '@/components/AuthScreen/AuthScreen.module.css';
 
-import Logo from '../../public/logo.png';
-import s from './page.module.css';
+import logo from '../../public/logo.png';
 
-const Home = () => {
-  const router = useRouter();
-  const onSignUp = () => {
-    router.push('/register');
-  };
-
+export default function Onboarding() {
   return (
-    <div className={s.HomeBackground}>
-      <div className={s.HomeContainer}>
-        <div className={s.Logo}>
-          <Image src={Logo} alt="dronex logo" />
-        </div>
-        <div className={s.HomeForm}>
-          <div className={s.ParagraphText}>
-            Delivering your mail <br /> with the power <br />
-            of flight
-          </div>
-          <div className={s.HomeBody}>
-            <Button onClick={onSignUp} text="Get started" />
-            <div className={s.NoAccount}>
-              <div className={s.NoAccountText}>Have no account?</div>
-              <div className={s.HomeText} onClick={onSignUp}>Sign up</div>
-            </div>
-          </div>
-        </div>
-      </div>
-    </div>
+    <main className={s.onboarding} data-theme="dark">
+      <Image src={logo} alt="DRONEX" className={s.logo} priority />
+      <h1 className={s.tagline}>Delivering your mail with the power <br />of flight</h1>
+      <Link href="/sign" className={s.cta}>Get started</Link>
+      <FooterLink text="Have no account?" label="Sign up" href="/register" />
+    </main>
   );
-};
-
-export default Home;
+}

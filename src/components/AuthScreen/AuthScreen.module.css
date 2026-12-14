@@ -1,0 +1,189 @@
+.screen {
+  box-sizing: border-box;
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  padding: 100px 12px 32px;
+}
+
+.title {
+  margin: 0 0 32px;
+  font: 700 32px/1.15 var(--font-heading), sans-serif;
+}
+
+.intro {
+  margin: -16px 0 32px;
+  color: var(--color-text-secondary);
+  font-size: 16px;
+  line-height: 1.4;
+}
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+/* Inline link (Forgot password?) on the right, under the password field. */
+.aside {
+  align-self: flex-end;
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  margin: -16px 0 -4px;
+  color: var(--color-text-secondary);
+  font-size: 12px;
+  text-decoration: none;
+}
+
+.error {
+  margin: 0;
+  color: var(--color-link);
+  font-size: 14px;
+}
+
+.status {
+  margin: 0 0 8px;
+  font: 700 20px var(--font-heading), sans-serif;
+}
+
+.note {
+  margin: 0;
+  color: var(--color-text-secondary);
+  font-size: 16px;
+  line-height: 1.4;
+}
+
+.policy {
+  margin: 8px 0 0;
+  text-align: center;
+  color: var(--color-text-secondary);
+  font-size: 16px;
+  line-height: 26px;
+}
+
+.underline {
+  display: inline-block;
+  padding-bottom: 4px;
+  border-bottom: 1px solid currentColor;
+  color: var(--color-link);
+  font-weight: 500;
+}
+
+.social {
+  margin-top: 56px;
+  text-align: center;
+}
+
+.socialTitle {
+  margin: 0 0 12px;
+  font: 700 14px var(--font-heading), sans-serif;
+}
+
+.socialRow {
+  display: flex;
+  justify-content: space-around;
+}
+
+.socialButton {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-height: 44px;
+  padding: 0 12px;
+  border: none;
+  background: none;
+  color: var(--color-text);
+  font: 500 18px var(--font-body), sans-serif;
+  cursor: default;
+}
+
+.eye {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  width: 44px;
+  height: 44px;
+  margin-right: -10px;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--color-text-secondary);
+  cursor: pointer;
+}
+
+.footer {
+  margin: auto 0 0;
+  padding-top: 32px;
+  text-align: center;
+  color: var(--color-text-secondary);
+  font-size: 16px;
+}
+
+.link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  margin-left: 8px;
+  color: var(--color-link);
+  font-weight: 500;
+  text-decoration: underline;
+  text-underline-offset: 8px;
+}
+
+.link:focus-visible,
+.aside:focus-visible,
+.socialButton:focus-visible,
+.eye:focus-visible,
+.cta:focus-visible {
+  outline: 2px solid var(--color-link);
+  outline-offset: 2px;
+  border-radius: var(--radius-s);
+}
+
+/* Onboarding (01): one look in both themes — the page pins data-theme="dark". */
+.onboarding {
+  box-sizing: border-box;
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 80px 12px 48px;
+  background: var(--color-bg) url('/signIn_background.png') center / cover no-repeat;
+  color: var(--color-text);
+}
+
+.logo {
+  width: 264px;
+  max-width: 100%;
+  height: auto;
+}
+
+.tagline {
+  margin: auto 0 32px;
+  text-align: center;
+  font: 700 32px/1.2 var(--font-heading), sans-serif;
+}
+
+.cta {
+  box-sizing: border-box;
+  width: 100%;
+  height: 54px;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  border-radius: var(--radius-s);
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+  font: 700 18px var(--font-heading), sans-serif;
+  text-decoration: none;
+}
+
+.cta:active {
+  background: var(--color-accent-pressed);
+}
+
+.onboarding .footer {
+  padding-top: 12px;
+  margin: 0;
+}

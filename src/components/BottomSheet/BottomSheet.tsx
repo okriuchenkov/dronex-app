@@ -1,0 +1,46 @@
+'use client';
+
+import { useEffect, useId, useRef, type ReactNode } from 'react';
+
+import s from './BottomSheet.module.css';
+
+interface BottomSheetProps {
+  open: boolean;
+  onClose: () => void;
+  title?: string;
+  children: ReactNode;
+}
+
+// Native <dialog>: showModal() gives focus trap, focus restore, Esc (cancel) and ::backdrop.
+export const BottomSheet = ({ open, onClose, title, children }: BottomSheetProps) => {
+  const titleId = useId();
+  const ref = useRef<HTMLDialogElement>(null);
+
+  useEffect(() => {
+    const d = ref.current;
+    if (!d) return;
+    if (open && !d.open) d.showModal();
+    if (!open && d.open) d.close();
+  }, [open]);
+
+  return (
+    <dialog
+      ref={ref}
+      className={s.sheet}
+      aria-labelledby={title ? titleId : undefined}
+      onCancel={(e) => {
+        e.preventDefault();
+        onClose();
+      }}
+      onClick={(e) => e.target === e.currentTarget && onClose()}
+    >
+      {open && (
+        <div className={s.content}>
+          <span className={s.handle} aria-hidden="true" />
+          {title && <h2 id={titleId} className={s.title}>{title}</h2>}
+          {children}
+        </div>
+      )}
+    </dialog>
+  );
+};

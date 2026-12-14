@@ -1,15 +1,25 @@
+import type { ReactNode } from 'react';
+
+import { Spinner } from '../Spinner/Spinner';
 import s from './Button.module.css';
 
 interface ButtonProps {
-  text: string;
-  onClick: () => void;
+  children: ReactNode;
+  onClick?: () => void;
+  type?: 'button' | 'submit';
   disabled?: boolean;
+  loading?: boolean;
+  variant?: 'primary' | 'ghost';
 }
 
-export const Button = ({ text, onClick, disabled }: ButtonProps) => {
-  return (
-    <button className={s.ButtonStyled} disabled={disabled} onClick={onClick}>
-      {text}
-    </button>
-  );
-};
+export const Button = ({ children, onClick, type = 'button', disabled, loading, variant = 'primary' }: ButtonProps) => (
+  <button
+    className={`${s.button} ${s[variant]}`}
+    type={type}
+    disabled={disabled || loading}
+    aria-busy={loading || undefined}
+    onClick={onClick}
+  >
+    {loading ? <Spinner /> : children}
+  </button>
+);
