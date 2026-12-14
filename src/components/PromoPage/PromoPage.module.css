@@ -1,0 +1,89 @@
+/* 50-promo: light — white page, grey cards; dark — grey page (surface), lighter cards (as ParcelCard). */
+.page {
+  --ring: var(--color-bg);
+  min-height: 100dvh;
+  background: var(--color-bg);
+  color: var(--color-text);
+}
+
+:global(:root[data-theme='dark']) .page {
+  --ring: var(--color-surface);
+  background: var(--color-surface);
+}
+
+.main {
+  padding: 32px 12px calc(100px + env(safe-area-inset-bottom));
+}
+
+.list {
+  display: grid;
+  gap: 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.card {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  width: 100%;
+  min-height: 104px;
+  padding: 16px 52px 16px 20px;
+  box-sizing: border-box;
+  border: 0;
+  border-radius: var(--radius-m);
+  background: var(--color-surface);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+:global(:root[data-theme='dark']) .card {
+  background: var(--color-surface-2);
+}
+
+.card:focus-visible {
+  outline: 2px solid var(--color-link);
+  outline-offset: 3px;
+}
+
+.logo {
+  flex: none;
+  border-radius: 50%;
+}
+
+.info {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+
+.shop { font-size: 14px; }
+.title { font-size: 16px; font-weight: 700; }
+.dates { color: var(--color-text-secondary); font-size: 14px; }
+
+/* Round mark in the card corner; the ring in the page colour makes the notch (as ParcelCard). */
+.go {
+  position: absolute;
+  top: 0;
+  right: 0;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  box-sizing: border-box;
+  border: 1.5px solid currentColor;
+  border-radius: 50%;
+  box-shadow: 0 0 0 6px var(--ring);
+}
+
+.status {
+  margin: 24px 0 0;
+  text-align: center;
+  font-size: 16px;
+}
+
+.status:empty { display: none; }
