@@ -13,6 +13,9 @@ test('bell leads to notifications; clear all empties the list and the badge; bac
   await expect(cards).toHaveCount(5);
   await expect(cards.first()).toContainText('Your Shipping Delivered');
   await expect(cards.first()).toContainText('1:15 PM');
+  await expect(page.getByRole('img', { name: 'Unread' })).toHaveCount(1);
+  // title fits one line (a wrapped one would be ~2x taller)
+  expect((await cards.first().locator('p').first().boundingBox())!.height).toBeLessThan(25);
   await shot(page, 'notifications');
 
   await page.getByRole('button', { name: 'Clear all' }).click();
