@@ -78,5 +78,11 @@ export default function TrackingMap({ route, position, theme }: TrackingMapProps
   }, [route, theme]);
 
   if (!token || failed) return <div className={s.fallback}>Map is unavailable</div>;
-  return <div ref={box} className={s.map} role="img" aria-label="Map with the drone's route" />;
+  // mapbox-gl.css arrives later and sets `.mapboxgl-map { position: relative }`, so the container sits inside the
+  // absolutely positioned box instead of being it.
+  return (
+    <div className={s.map}>
+      <div ref={box} className={s.canvas} role="img" aria-label="Map with the drone's route" />
+    </div>
+  );
 }
