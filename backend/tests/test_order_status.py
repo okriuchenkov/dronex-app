@@ -1,9 +1,16 @@
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 
-from app import orders
+from sqlalchemy import select
 
-T0 = __import__("datetime").datetime(2026, 1, 1, tzinfo=__import__("datetime").UTC)
+from app import clock as c
+from app import orders
+from app.db import session_factory
+from app.models import Order
+from test_auth import post
+from test_orders import WORTH, a_shop, signed_in
+
+T0 = datetime(2026, 1, 1, tzinfo=UTC)
 
 
 def order(paid):
@@ -29,14 +36,6 @@ def test_stages_appear_by_fraction():
 
 
 async def test_api_status_follows_clock(client, clock):
-    from datetime import timedelta as td
-    from sqlalchemy import select
-    from app import clock as c
-    from app.db import session_factory
-    from app.models import Order
-    from test_orders import WORTH, a_shop, signed_in
-    from test_auth import post
-
     await signed_in(client)
     r = await post(client, "/api/orders", {"shopId": await a_shop(), "address": WORTH})
     oid = r.json()["id"]
@@ -46,8 +45,8 @@ async def test_api_status_follows_clock(client, clock):
         o = (await s.scalars(select(Order).where(Order.id == oid))).one()
         o.paid_at, dur = now, o.duration_s
         await s.commit()
-    clock.set(now + td(seconds=1))
+    clock.set(now + timedelta(seconds=1))
     o = (await client.get(f"/api/orders/{oid}")).json()
     assert o["status"] == "in_progress" and o["eta"] is not None
-    clock.set(now + td(seconds=dur))
+    clock.set(now + timedelta(seconds=dur))
     assert (await client.get(f"/api/orders/{oid}")).json()["status"] == "delivered"

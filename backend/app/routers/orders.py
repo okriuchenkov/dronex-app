@@ -6,7 +6,7 @@ from datetime import datetime
 from typing import Annotated
 
 from fastapi import APIRouter, Query
-from pydantic import Field
+from pydantic import AfterValidator, Field
 from sqlalchemy import select
 
 from app import clock, orders
@@ -21,8 +21,14 @@ from app.settings import settings
 router = APIRouter(prefix="/api/orders", tags=["orders"])
 
 
+def _label(v: str) -> str:
+    if not v.strip():
+        raise ValueError("Enter an address")
+    return v
+
+
 class AddressIn(Api):
-    label: Annotated[Text, Field(min_length=1, max_length=200)]
+    label: Annotated[Text, Field(min_length=1, max_length=200), AfterValidator(_label)]
     lng: Annotated[float, Field(allow_inf_nan=False)]
     lat: Annotated[float, Field(allow_inf_nan=False)]
 
@@ -122,3 +128,26 @@ async def get_order(order_id: str, user: CurrentUser, db: SessionDep) -> OrderOu
     if not row:
         raise ApiError(404, "Order not found")
     return out(*row)
+
+
+class TrackingOut(Api):
+    order_id: str
+    route: list[list[float]]
+    paid_at: datetime
+    duration_s: int
+    stage: str
+    stages: list[dict]
+    eta: datetime
+
+
+@router.get("/{order_id}/tracking")
+async def tracking(order_id: str, user: CurrentUser, db: SessionDep) -> TrackingOut:
+    oid = parse_id(order_id)
+    o = oid and (await db.scalars(select(Order).where(Order.id == oid, Order.user_id == user.id))).first()
+    if not o:
+        raise ApiError(404, "Order not found")
+    if o.paid_at is None:
+        raise ApiError(409, "Order is not paid yet")
+    done = orders.stages(o, clock.now())
+    return TrackingOut(order_id=str(o.id), route=o.route, paid_at=o.paid_at, duration_s=o.duration_s,
+                       stage=done[-1]["stage"], stages=done, eta=orders.eta(o))
