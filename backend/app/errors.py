@@ -1,10 +1,16 @@
+from urllib.parse import urlsplit
+
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from pydantic.alias_generators import to_camel
+from starlette.datastructures import Headers, MutableHeaders
 from starlette.exceptions import HTTPException
 
+from app.settings import settings
+
 BODY_METHODS = {"POST", "PATCH", "PUT", "DELETE"}
+MAX_BODY = 16 * 1024
 
 
 class ApiError(Exception):
@@ -32,10 +38,64 @@ def install(app: FastAPI) -> None:
         field = to_camel(str(loc[-1])) if loc else None
         return _err(422, first["msg"].removeprefix("Value error, "), field)
 
-    @app.middleware("http")
-    async def _json_only(request: Request, call_next):
-        h = request.headers
-        has_body = int(h.get("content-length", 0) or 0) > 0 or "transfer-encoding" in h
-        if request.method in BODY_METHODS and has_body and not h.get("content-type", "").startswith("application/json"):
-            return _err(415, "Content-Type must be application/json")
-        return await call_next(request)
+    app.add_middleware(_Boundaries)
+
+
+def _allowed_origins() -> set[str]:
+    if settings.allowed_origins.strip():
+        return {o.strip().rstrip("/").lower() for o in settings.allowed_origins.split(",") if o.strip()}
+    u = urlsplit(settings.app_url)
+    return {f"{u.scheme}://{u.netloc}".lower()}  # browsers send Origin in lower case
+
+
+class _Boundaries:
+    """Pure ASGI middleware (BaseHTTPMiddleware would wrap errors from `receive` in an ExceptionGroup):
+    no-store/nosniff on every response, Origin check, JSON-only bodies, 16 KB body cap.
+
+    The body is counted chunk by chunk as the app pulls it from `receive`, so a streamed body without
+    Content-Length is cut off at the limit instead of being read into memory.
+    """
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http":
+            return await self.app(scope, receive, send)
+
+        async def send_with_headers(message):
+            if message["type"] == "http.response.start":
+                h = MutableHeaders(scope=message)
+                h["cache-control"] = "no-store"
+                h["x-content-type-options"] = "nosniff"
+            await send(message)
+
+        h = Headers(scope=scope)
+        try:
+            length = int(h.get("content-length") or 0)
+        except ValueError:
+            length = -1
+        if length < 0:  # uvicorn/h11 already rejects these; this guards other servers and test transports
+            return await _err(400, "Invalid Content-Length")(scope, receive, send_with_headers)
+        if scope["method"] in BODY_METHODS:
+            origin = h.get("origin")
+            if origin is not None and origin not in _allowed_origins():  # no Origin = not a browser, no CSRF
+                return await _err(403, "Forbidden origin")(scope, receive, send_with_headers)
+            has_body = length > 0 or "transfer-encoding" in h
+            if has_body and not h.get("content-type", "").startswith("application/json"):
+                return await _err(415, "Content-Type must be application/json")(scope, receive, send_with_headers)
+        if length > MAX_BODY:
+            return await _err(413, "Request is too large")(scope, receive, send_with_headers)
+
+        received = 0
+
+        async def capped_receive():
+            nonlocal received
+            message = await receive()
+            if message["type"] == "http.request":
+                received += len(message.get("body", b""))
+                if received > MAX_BODY:  # FastAPI re-raises HTTPException from body reading; _http renders it
+                    raise HTTPException(413, "Request is too large")
+            return message
+
+        await self.app(scope, capped_receive, send_with_headers)
