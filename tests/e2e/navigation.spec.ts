@@ -11,6 +11,16 @@ test('bell shows unread count and links to notifications', async ({ page }) => {
   await expect(page.getByRole('link', { name: /Notifications/ })).toContainText('1');
 });
 
+test('bell shows no count until the answer arrives', async ({ page }) => {
+  let release = () => {};
+  const held = new Promise<void>((r) => (release = r));
+  await page.route('**/api/notices/unread-count', async (route) => (await held, route.continue()));
+  await page.reload();
+  await expect(page.getByRole('link', { name: 'Notifications', exact: true })).toBeVisible(); // not "0 unread"
+  release();
+  await expect(page.getByRole('link', { name: 'Notifications, 1 unread' })).toBeVisible();
+});
+
 test('menu: profile, theme switch persists, Esc closes and returns focus', async ({ page }) => {
   const menuButton = page.getByRole('button', { name: 'Menu' });
   await menuButton.click();

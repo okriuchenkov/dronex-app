@@ -16,7 +16,7 @@ import s from './LiveTrackingPage.module.css';
 
 const labels: Record<Stage, string> = { accepted: 'Accepted', sent: 'Sent', arriving: 'Arriving', delivered: 'Delivered' };
 const order: Stage[] = ['delivered', 'arriving', 'sent', 'accepted']; // newest on top, as in the mockup
-// Times only: the fixtures carry 2023 dates, a re-opened delivered order must not show them.
+// Times only: a re-opened delivered order must not show its (old) date.
 const time = (iso: string) => new Date(iso).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
 
 export const LiveTrackingPage = ({ orderId }: { orderId: string }) => {
@@ -31,7 +31,9 @@ export const LiveTrackingPage = ({ orderId }: { orderId: string }) => {
     return (
       <div className={s.page}>
         <AppHeader title="Live tracking" back="/home" />
-        <EmptyState title={error.status === 404 ? 'Order not found' : error.message} text="Check the link or go back" />
+        <div className={s.empty}>
+          <EmptyState title={error.status === 404 ? 'Order not found' : error.message} text="Check the link or go back" />
+        </div>
       </div>
     );
   }
@@ -39,7 +41,9 @@ export const LiveTrackingPage = ({ orderId }: { orderId: string }) => {
     return (
       <div className={s.page}>
         <AppHeader title="Live tracking" back="/home" />
-        <EmptyState title="Not paid yet" text="Pay for the order on the home screen to track it" />
+        <div className={s.empty}>
+          <EmptyState title="Not paid yet" text="Pay for the order on the home screen to track it" />
+        </div>
       </div>
     );
   }

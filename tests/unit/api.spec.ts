@@ -1,12 +1,10 @@
 import { expect, test } from '@playwright/test';
 
 import {
-  addCard, saveCardChanges, matchesQuery, payOrder, quote, resetStore, subscribeTracking,
+  addCard, saveCardChanges, matchesQuery, payOrder, quote, subscribeTracking,
   type Order, type Promo, type TrackingUpdate,
 } from '@/api';
 import { detectBrand, isValidCardNumber } from '@/api/cards';
-
-test.beforeEach(resetStore);
 
 // fetch stub: answers each call with the next reply (a number = that error status; the last reply repeats),
 // records what was sent. Answers without a macrotask, like the fastest possible network.

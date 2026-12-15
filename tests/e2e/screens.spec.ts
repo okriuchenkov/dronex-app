@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 
 import { DEMO_EMAIL, DEMO_PASSWORD, demoOrderId, loginAs, shot } from '../helpers';
 
-// Smoke: every M1 route renders its data (texts below appear only after loading) without page errors; screenshots go to test-results/screens/route-*.png
+// Smoke: every route renders its data (from the real API, as Julia) (texts below appear only after loading) without page errors; screenshots go to test-results/screens/route-*.png
 // for comparing with docs/design/.
 const screens = [
   { path: '/', text: 'Delivering your mail' },
@@ -18,6 +18,7 @@ const screens = [
   { path: '/profile/edit', text: 'Personal information', session: true },
   { path: '/profile/cards', text: '**** 0055', session: true },
   { path: '/profile/cards/new', text: 'julia_mayer@gmail.com', session: true },
+  { path: '/order', text: 'Choose a store', session: true },
   { path: '/settings', text: 'Dark theme', session: true },
   { path: '/language', text: 'English', session: true },
   { path: '/support', text: 'Support', session: true },

@@ -120,3 +120,7 @@
 }
 
 .pending { color: var(--color-text-secondary); }
+
+.empty {
+  padding: 28px 12px;
+}
