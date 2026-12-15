@@ -38,6 +38,12 @@ def install(app: FastAPI) -> None:
         field = to_camel(str(loc[-1])) if loc else None
         return _err(422, first["msg"].removeprefix("Value error, "), field)
 
+    @app.exception_handler(Exception)
+    async def _crash(_: Request, __: Exception):
+        # Sent by ServerErrorMiddleware, outside _Boundaries: set its headers here. The error is still logged.
+        return _err(500, "Internal server error",
+                    headers={"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"})
+
     app.add_middleware(_Boundaries)
 
 
