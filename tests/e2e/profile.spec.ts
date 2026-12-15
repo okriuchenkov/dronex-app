@@ -49,7 +49,7 @@ test('profile, edit profile and edit cards: a failed load says so and "Try again
   }
 });
 
-test('edit profile: errors at the field (empty name, e-mail taken), new name kept after reload', async ({ page }) => {
+test('edit profile: errors (empty name, e-mail change without password), new name kept after reload', async ({ page }) => {
   await signUp(page);
   await page.goto('/profile');
   await page.getByRole('link', { name: 'Edit personal information' }).click();
@@ -66,10 +66,12 @@ test('edit profile: errors at the field (empty name, e-mail taken), new name kep
 
   const mine = await email.inputValue();
   await name.fill('Julia Smith');
-  await email.fill(DEMO_EMAIL); // the server's 409 lands at the e-mail field
+  // a new e-mail needs the current password; the password is checked before "taken", so no 409 leaks out.
+  // There is no "Current password" field yet (#87 API, field comes with the profile screen task): the error is an alert.
+  await email.fill(DEMO_EMAIL);
   await page.getByRole('button', { name: 'Save changes' }).click();
-  await expect(email).toHaveAttribute('aria-invalid', 'true');
-  await expect(page.getByText('This e-mail is already registered')).toBeVisible();
+  await expect(page.getByRole('alert').filter({ hasText: 'Wrong password' })).toBeVisible();
+  await expect(email).not.toHaveAttribute('aria-invalid');
   await expect(name).not.toHaveAttribute('aria-invalid');
 
   await email.fill(mine);
