@@ -68,6 +68,12 @@ def _no_proxy_secret(monkeypatch):
     monkeypatch.setattr(settings, "proxy_secret", "")
 
 
+@pytest.fixture(autouse=True)
+def _no_resend_key(monkeypatch):
+    """A RESEND_API_KEY in backend/.env must not send tests to the real Resend instead of the outbox/Mailpit."""
+    monkeypatch.setattr(settings, "resend_api_key", "")
+
+
 @pytest.fixture
 def clock(monkeypatch):
     c, real = Clock(), clock_module.now

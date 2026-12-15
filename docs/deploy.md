@@ -8,6 +8,19 @@ API принимает запросы только с общим `PROXY_SECRET`;
 
 `openssl rand -hex 32` — одно значение. Его вписывают в Render и в Vercel под именем `PROXY_SECRET` (должны совпадать).
 
+## Порядок (адреса зависят друг от друга)
+
+1. Neon (шаг 2) → строка `DATABASE_URL`.
+2. Vercel: создать проект (шаг 5), **не** вписывая `API_URL` пока нет Render. Взять точный адрес сайта: Project → Settings → Domains
+   (например `https://<проект>.vercel.app`; если имя проекта занято, Vercel добавит суффикс, `https://<проект>-<суффикс>.vercel.app`).
+   Нужен именно тот адрес, что показан в Domains, без `/` в конце и без порта.
+3. Resend (шаг 3) → ключ.
+4. Render (шаг 4): `APP_URL` и `ALLOWED_ORIGINS` = `https://<точный-адрес>` из шага 2. Дождаться деплоя, взять адрес Render.
+5. Vercel: вписать `API_URL` = адрес Render, `PROXY_SECRET`, `NEXT_PUBLIC_MAPBOX_TOKEN` → **Redeploy**.
+   `NEXT_PUBLIC_MAPBOX_TOKEN` встраивается в сайт при сборке, поэтому после **любого** изменения переменных Vercel нужен Redeploy
+   (Deployments → последний → ⋯ → Redeploy).
+6. Mapbox (шаг 6): ограничить токен адресом сайта. Затем проверка (шаг 8).
+
 ## 2. Neon (база)
 
 1. Создать проект (регион ближе к Render).
@@ -19,20 +32,22 @@ API принимает запросы только с общим `PROXY_SECRET`;
 
 ## 3. Resend (почта)
 
-Создать API-ключ → `RESEND_API_KEY`. Без своего домена `MAIL_FROM` = `Dronex <onboarding@resend.dev>`, и письма уходят
-только на адрес владельца аккаунта Resend (посетителям не придут). Render Free блокирует SMTP, поэтому API шлёт письма по HTTP.
+Создать API-ключ → `RESEND_API_KEY`. **Задаётся только в Render**, не в локальном `backend/.env`: иначе локальные запуски и e2e
+пойдут в настоящий Resend мимо Mailpit. Без своего домена `MAIL_FROM` = `Dronex <onboarding@resend.dev>`, и письма уходят
+только на адрес владельца аккаунта Resend (посетителям не придут). Render Free блокирует SMTP, поэтому API шлёт письма по HTTP
+(с собственным `User-Agent`: Cloudflare перед Resend блокирует `Python-urllib`).
 
 ## 4. Render (API)
 
 New → Web Service из репозитория, Runtime **Docker**, Dockerfile `backend/Dockerfile`, контекст `backend`, ветка `main`, автодеплой.
 
 - **Docker Command**: `./start-prod.sh` (миграции, сид магазинов и промо без демо-пользователя, uvicorn на `$PORT`).
-- **Health Check Path**: `/api/health`. Render ходит на него методом `GET` (HTTP-проверки — GET-запросы; документация
-  Render, «Health checks»), поэтому `HEAD` (он вернёт 403 без секрета) не нужен.
+- **Health Check Path**: `/api/health`. Render ходит на него методом `GET` (документация Render, «Health checks»), поэтому
+  `HEAD` (он вернёт 403 без секрета) не нужен.
 - Переменные окружения:
   - `DATABASE_URL` — из шага 2
   - `PROXY_SECRET` — из шага 1
-  - `APP_URL` и `ALLOWED_ORIGINS` — `https://<проект>.vercel.app`
+  - `APP_URL` и `ALLOWED_ORIGINS` — `https://<точный-адрес из Vercel → Domains>`, без `/` в конце и без порта
   - `SESSION_COOKIE_SECURE` — `true`
   - `RESEND_API_KEY`, `MAIL_FROM` — из шага 3
   - `DEMO_PASSWORD` **не задавать** (демо-пользователь Julia на проде не создаётся)
@@ -40,16 +55,20 @@ New → Web Service из репозитория, Runtime **Docker**, Dockerfile 
 
 ## 5. Vercel (сайт)
 
-New Project из репозитория, ветка `main`. Settings → Git: **выключить превью-деплои** (только Production; у превью другой
-адрес — проверка Origin отклонит вход, а с общими переменными они ходили бы в прод). Переменные (Production):
+New Project из репозитория, ветка `main`. Превью-деплои **выключить** (только Production; у превью другой адрес — проверка
+Origin отклонит вход, а с общими переменными они ходили бы в прод): Settings → Git. Если переключателя нет — Settings → Git →
+**Ignored Build Step**, команда `[ "$VERCEL_ENV" != "production" ]` (exit 0 пропускает сборку не-production деплоев).
+Переменные (Production):
 
 - `API_URL` — адрес Render (`https://<сервис>.onrender.com`)
 - `PROXY_SECRET` — тот же, что в Render
 - `NEXT_PUBLIC_MAPBOX_TOKEN` — публичный токен Mapbox
 
+После любого изменения переменных — **Redeploy**.
+
 ## 6. Mapbox
 
-В кабинете Mapbox у токена задать **URL restrictions**: адрес сайта `https://<проект>.vercel.app`. Токен виден в браузере,
+В кабинете Mapbox у токена задать **URL restrictions**: адрес сайта `https://<точный-адрес>`. Токен виден в браузере,
 ограничение по URL — его защита.
 
 ## 7. Откат
@@ -60,6 +79,7 @@ New Project из репозитория, ветка `main`. Settings → Git: **
 
 ## 8. Проверка на проде
 
+- Health Check в Render зелёный.
 - HTTPS, редирект с http; заголовки страниц (CSP с nonce, HSTS, nosniff, Referrer-Policy, Permissions-Policy) и API (`no-store`, `nosniff`).
 - Cookie сессии: `Secure`, `HttpOnly`, `SameSite=Lax`.
 - `curl` на адрес Render без секрета → `403`; `GET /api/health` без секрета → `200`. Через сайт поддельный `X-Client-IP` IP не меняет.

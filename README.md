@@ -59,7 +59,7 @@ e2e сам поднимает API и отдельную базу `dronex_e2e_<h>
   `'unsafe-eval'` для скриптов), `frame-ancestors 'none'`, HSTS (production), `nosniff`, `Referrer-Policy`, `Permissions-Policy`.
 - **Сброс пароля**: ссылка `/restore/new#token=…`, токен во фрагменте не попадает в журналы и `Referer`.
 - **Чистка** (`backend/app/cleanup.py`): при старте API удаляются истёкшие сессии, ссылки сброса и попытки старше суток.
-- Выкладка (Vercel + Render + Neon): пошагово, со списком переменных (`DATABASE_URL`, `PROXY_SECRET`, `API_URL`, `APP_URL`, `ALLOWED_ORIGINS`, `SESSION_COOKIE_SECURE`, `RESEND_API_KEY`, `MAIL_FROM`, `NEXT_PUBLIC_MAPBOX_TOKEN`) — `docs/deploy.md`. Если задан `RESEND_API_KEY`, письма идут через HTTP API Resend, иначе по SMTP.
+- Выкладка (Vercel + Render + Neon): пошагово, со списком переменных (`DATABASE_URL`, `PROXY_SECRET`, `API_URL`, `APP_URL`, `ALLOWED_ORIGINS`, `SESSION_COOKIE_SECURE`, `RESEND_API_KEY`, `MAIL_FROM`, `NEXT_PUBLIC_MAPBOX_TOKEN`) — `docs/deploy.md`. Если задан `RESEND_API_KEY`, письма идут через HTTP API Resend, иначе по SMTP. `RESEND_API_KEY` задаётся только в Render, не в локальном `backend/.env` (иначе e2e уйдут мимо Mailpit).
 - Секреты — только в `backend/.env` и `.env.local` (в git не попадают); данные карт — только brand, last4, exp, holder.
 
 Что проверяется только на живом HTTPS-адресе (`client_ip` за прокси, HSTS, `Secure`-cookie, CSP с картой Mapbox,

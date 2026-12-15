@@ -87,7 +87,7 @@ class FakeResp:
 
 
 @pytest.fixture
-def resend(monkeypatch):
+def resend(monkeypatch, fake_smtp):  # after fake_smtp: its mail_from must not win
     monkeypatch.setattr(settings, "resend_api_key", "k-secret")
     monkeypatch.setattr(settings, "mail_from", "Dronex <onboarding@resend.dev>")
     sent = []
@@ -106,7 +106,8 @@ def test_resend_http_request(resend, fake_smtp):
     assert req.get_method() == "POST" and req.full_url == "https://api.resend.com/emails" and timeout == 10
     assert req.get_header("Authorization") == "Bearer k-secret"
     assert req.get_header("Content-type") == "application/json"
-    assert json.loads(req.data) == {"from": "Dronex <a@b.c>", "to": ["u@example.com"], "subject": "Hi", "text": "body text"}
+    assert req.get_header("User-agent") == "dronex/1.0"  # Cloudflare in front of Resend blocks Python-urllib
+    assert json.loads(req.data) == {"from": "Dronex <onboarding@resend.dev>", "to": ["u@example.com"], "subject": "Hi", "text": "body text"}
     assert fake_smtp.instances == []
 
 
@@ -122,6 +123,5 @@ def test_resend_failure_logs_domain_only(resend, monkeypatch, caplog):
 
 
 def test_smtp_when_no_key(fake_smtp, monkeypatch):
-    monkeypatch.setattr(settings, "resend_api_key", "")
     mail.send("u@example.com", "Hi", "x")
     assert len(fake_smtp.instances) == 1

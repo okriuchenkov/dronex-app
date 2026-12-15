@@ -19,7 +19,7 @@ def send(to: str, subject: str, text: str) -> None:
             req = urllib.request.Request(
                 "https://api.resend.com/emails",
                 json.dumps({"from": settings.mail_from, "to": [to], "subject": subject, "text": text}).encode(),
-                {"Authorization": f"Bearer {settings.resend_api_key}", "Content-Type": "application/json"},
+                {"Authorization": f"Bearer {settings.resend_api_key}", "Content-Type": "application/json", "User-Agent": "dronex/1.0"},
             )
             urllib.request.urlopen(req, timeout=10).close()
             return
