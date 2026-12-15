@@ -20,11 +20,26 @@ export default function NewPassword() {
   const [expired, setExpired] = useState(false);
   const read = useRef(false); // Strict Mode runs the effect twice: the second time the URL is already clean
   useEffect(() => {
-    if (read.current) return;
-    read.current = true;
     // #token= (the fragment never reaches the server or Referer); ?token= — letters sent before M3.
-    setToken(new URLSearchParams(location.hash.slice(1)).get('token') ?? new URLSearchParams(location.search).get('token') ?? '');
-    history.replaceState(null, '', location.pathname); // both leave the address bar (history, shoulder surfing)
+    // Both leave the address bar (history, shoulder surfing); history.state is Next's, keep it for Back.
+    const take = () => {
+      const t = new URLSearchParams(location.hash.slice(1)).get('token') ?? new URLSearchParams(location.search).get('token');
+      history.replaceState(history.state, '', location.pathname);
+      return t;
+    };
+    if (!read.current) {
+      read.current = true;
+      setToken(take() ?? '');
+    }
+    // A second link pasted into this tab changes only the fragment: no reload, so pick its token up here.
+    const onHash = () => {
+      const t = take();
+      if (t === null) return;
+      setToken(t);
+      setExpired(false);
+    };
+    addEventListener('hashchange', onHash);
+    return () => removeEventListener('hashchange', onHash);
   }, []);
   const { errors, loading, submit } = useSubmit(async () => {
     try {
