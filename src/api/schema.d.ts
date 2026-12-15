@@ -81,11 +81,25 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /**
-         * Password Reset
-         * @description Stub as in M1: the same answer for any e-mail, no letter is sent.
-         */
-        post: operations["password_reset_api_auth_password_reset_post"];
+        /** Request Reset */
+        post: operations["request_reset_api_auth_password_reset_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/auth/password-reset/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Confirm Reset */
+        post: operations["confirm_reset_api_auth_password_reset_confirm_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -586,6 +600,13 @@ export interface components {
             /** Password */
             password: string;
         };
+        /** ResetConfirmIn */
+        ResetConfirmIn: {
+            /** Token */
+            token: string;
+            /** Password */
+            password: string;
+        };
         /** ResetIn */
         ResetIn: {
             /** Email */
@@ -785,7 +806,7 @@ export interface operations {
             };
         };
     };
-    password_reset_api_auth_password_reset_post: {
+    request_reset_api_auth_password_reset_post: {
         parameters: {
             query?: never;
             header?: never;
@@ -805,6 +826,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    confirm_reset_api_auth_password_reset_confirm_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ResetConfirmIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Session"];
                 };
             };
             /** @description Validation Error */

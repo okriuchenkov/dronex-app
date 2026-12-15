@@ -1,6 +1,7 @@
 """Passwords (Argon2id) and cookie sessions (random token, only its sha256 in the DB)."""
 import hashlib
 import secrets
+import uuid
 from datetime import timedelta
 from typing import Annotated
 
@@ -36,21 +37,29 @@ async def verify_password(password_hash: str | None, password: str) -> bool:
     return await run_in_threadpool(check)
 
 
-def _token_hash(token: str) -> str:
+def hash_token(token: str) -> str:
     return hashlib.sha256(token.encode()).hexdigest()
 
 
 async def start_session(db: SessionDep, user: User, response: Response) -> None:
     token = secrets.token_urlsafe(32)
-    db.add(AuthSession(user_id=user.id, token_hash=_token_hash(token), expires_at=clock.now() + TTL))
+    db.add(AuthSession(user_id=user.id, token_hash=hash_token(token), expires_at=clock.now() + TTL))
     await db.commit()
     response.set_cookie(COOKIE, token, max_age=int(TTL.total_seconds()), path="/", httponly=True, samesite="lax",
                         secure=settings.session_cookie_secure)
 
 
+async def drop_sessions(db: SessionDep, user_id: uuid.UUID, keep: Request | None = None) -> None:
+    """Delete the user's sessions except the one in `keep`'s cookie. Does not commit."""
+    q = delete(AuthSession).where(AuthSession.user_id == user_id)
+    if keep and (token := keep.cookies.get(COOKIE)):
+        q = q.where(AuthSession.token_hash != hash_token(token))
+    await db.execute(q)
+
+
 async def end_session(db: SessionDep, request: Request, response: Response) -> None:
     if token := request.cookies.get(COOKIE):
-        await db.execute(delete(AuthSession).where(AuthSession.token_hash == _token_hash(token)))
+        await db.execute(delete(AuthSession).where(AuthSession.token_hash == hash_token(token)))
         await db.commit()
     response.delete_cookie(COOKIE, path="/", httponly=True, samesite="lax", secure=settings.session_cookie_secure)
 
@@ -58,7 +67,7 @@ async def end_session(db: SessionDep, request: Request, response: Response) -> N
 async def current_user(db: SessionDep, request: Request) -> User:
     token = request.cookies.get(COOKIE)
     row = token and (await db.execute(
-        select(AuthSession, User).join(User).where(AuthSession.token_hash == _token_hash(token)))).first()
+        select(AuthSession, User).join(User).where(AuthSession.token_hash == hash_token(token)))).first()
     if not row:
         raise ApiError(401, "Sign in again")
     session, user = row

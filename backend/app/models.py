@@ -35,6 +35,16 @@ class AuthSession(Base):
     expires_at: Mapped[datetime] = _ts()
 
 
+class PasswordReset(Base):
+    __tablename__ = "password_resets"
+    id: Mapped[uuid.UUID] = _id()
+    user_id: Mapped[uuid.UUID] = _fk("users.id", index=True)
+    token_hash: Mapped[str] = mapped_column(String, unique=True)  # sha256
+    created_at: Mapped[datetime] = _ts()
+    expires_at: Mapped[datetime] = _ts()
+    used_at: Mapped[datetime | None] = _ts(nullable=True)
+
+
 class Shop(Base):
     __tablename__ = "shops"
     __table_args__ = (CheckConstraint("category in ('clothes','food','animals','medicine','electronics')"),)
