@@ -58,12 +58,13 @@ def _login(v: str) -> str:
 
 Text = Annotated[str, AfterValidator(_text)]
 Email = Annotated[Text, AfterValidator(_norm_email), AfterValidator(_email)]
+Name = Annotated[str, Field(max_length=100), AfterValidator(_text), AfterValidator(_name)]
 # Cap length: Argon2 is deliberately slow, a megabyte "password" is a cheap DoS.
 Password = Annotated[str, Field(max_length=1024)]
 
 
 class RegisterIn(Api):
-    name: Annotated[str, Field(max_length=100), AfterValidator(_text), AfterValidator(_name)]
+    name: Name
     email: Email
     password: Annotated[Password, AfterValidator(_text), AfterValidator(_min_password)]
 
