@@ -9,14 +9,14 @@ from pathlib import Path
 import asyncpg
 import httpx
 import pytest
+from dotenv import dotenv_values
 from sqlalchemy.engine import make_url
-
-from app.settings import Settings
 
 BACKEND = Path(__file__).resolve().parent.parent
 # Parallel worktrees share one Postgres but each gets its own database.
 TEST_DB = f"dronex_test_{hashlib.md5(str(BACKEND.parent).encode()).hexdigest()[:8]}"
-_url = make_url(Settings().database_url)
+# Read .env directly: importing app.* before the override would bind settings/engine to the working DB.
+_url = make_url(os.environ.get("DATABASE_URL") or dotenv_values(BACKEND / ".env")["DATABASE_URL"])
 os.environ["DATABASE_URL"] = _url.set(database=TEST_DB).render_as_string(hide_password=False)
 
 from app import clock as clock_module  # noqa: E402
@@ -40,6 +40,7 @@ def _database():
 
 @pytest.fixture(autouse=True)
 async def _clean_tables():
+    assert engine.url.database == TEST_DB, f"tests must run on {TEST_DB}, got {engine.url.database}"
     yield
     tables = ", ".join(f'"{t.name}"' for t in Base.metadata.sorted_tables)
     if tables:
