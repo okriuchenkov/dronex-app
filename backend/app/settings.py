@@ -19,6 +19,7 @@ class Settings(BaseSettings):
     smtp_starttls: bool = False
     mail_from: str = "Dronex <onboarding@resend.dev>"
     app_url: str = "http://localhost:3000"
+    allowed_origins: str = ""  # comma-separated; empty = the origin of app_url
 
 
 settings = Settings()
