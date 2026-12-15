@@ -24,6 +24,8 @@ npm run dev                            # http://localhost:3000
 
 Вход: `julia_mayer@gmail.com` и `DEMO_PASSWORD` из `backend/.env`. Письма (сброс пароля) ловит Mailpit: ящик — http://localhost:8025. Для карты в трекинге — `NEXT_PUBLIC_MAPBOX_TOKEN` в `.env.local` (см. `.env.example`); без него показывается заглушка.
 
+API отклоняет изменяющие запросы (`POST/PATCH/PUT/DELETE`) с чужим заголовком `Origin` (`403 Forbidden origin`). Свой origin берётся из `APP_URL` (по умолчанию `http://localhost:3000`). Если открываете приложение по другому адресу (например, с телефона по адресу в сети), перечислите все адреса через запятую в `ALLOWED_ORIGINS` в `backend/.env`: `ALLOWED_ORIGINS=http://localhost:3000,http://192.168.1.10:3000`, затем `docker compose up -d api`. Тело запроса — не больше 16 КБ (`413`).
+
 ## Проверки (локально перед PR)
 
 ```bash

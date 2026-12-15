@@ -48,6 +48,8 @@ export default defineConfig({
         APP_URL: url,
         // Every test comes from one IP (through Next): per-IP attempt limits ×1000, per-account limits stay real.
         RATE_LIMIT_IP_FACTOR: '1000',
+        // An ALLOWED_ORIGINS from backend/.env would not list this port: every POST would get 403.
+        ALLOWED_ORIGINS: url,
       },
     },
     {

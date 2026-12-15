@@ -49,6 +49,7 @@ async def test_login_limit_per_email_and_ip(client):
     r = await wrong(client)
     assert r.status_code == 429 and r.json() == TOO_MANY
     assert 0 < int(r.headers["retry-after"]) <= 15 * 60
+    assert r.headers["cache-control"] == "no-store" and r.headers["x-content-type-options"] == "nosniff"
     assert (await login(client)).status_code == 429  # the right password too, until the window ends
 
 
