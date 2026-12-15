@@ -58,7 +58,8 @@ async def test_letter_has_link_and_ttl(client, outbox):
     await ask(client)
     (letter,) = outbox
     assert letter["subject"] == "Reset your Dronex password"
-    assert "http://localhost:3000/restore/new?token=" in letter["text"] and "30 minutes" in letter["text"]
+    assert "http://localhost:3000/restore/new#token=" in letter["text"] and "30 minutes" in letter["text"]
+    assert "?token=" not in letter["text"]  # the query string reaches server logs and Referer, the fragment does not
 
 
 async def test_token_stored_hashed(client, outbox):

@@ -51,7 +51,7 @@ async def _send_link(email: str, ip: str) -> None:
         db.add(PasswordReset(user_id=user.id, token_hash=hash_token(token), created_at=now, expires_at=now + TTL))
         await db.commit()
     text = (f"Hi {user.name},\n\nTo set a new Dronex password, open this link:\n"
-            f"{settings.app_url}/restore/new?token={token}\n\n"
+            f"{settings.app_url}/restore/new#token={token}\n\n"
             "The link works once and expires in 30 minutes. "
             "If you did not ask to reset your password, ignore this letter.\n")
     # mail.send is blocking SMTP: off the event loop. Via the module so tests can swap it.
