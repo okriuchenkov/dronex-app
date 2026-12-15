@@ -25,5 +25,8 @@ export function matchesQuery(order: Order, query: string): boolean {
 }
 
 // Delivery history: newest delivery first, searched on the server (number or shop), paged by an opaque cursor.
-export const listHistory = ({ query = '', cursor, limit = 10 }: { query?: string; cursor?: string | null; limit?: number } = {}) =>
-  api<{ items: Order[]; nextCursor: string | null }>('GET', `/history?${new URLSearchParams({ query, limit: String(limit), ...(cursor && { cursor }) })}`);
+export const listHistory = ({ query = '', cursor, limit = 10 }: { query?: string; cursor?: string | null; limit?: number } = {}) => {
+  const params = new URLSearchParams({ query, limit: String(limit) });
+  if (cursor) params.set('cursor', cursor);
+  return api<{ items: Order[]; nextCursor: string | null }>('GET', `/history?${params}`);
+};

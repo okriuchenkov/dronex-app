@@ -67,6 +67,8 @@ async def seed(password: str | None = None) -> None:
 
         # exactly the newest delivery is unread: read-mark sits between the two latest deliveries
         done = sorted(p + timedelta(seconds=d) for *_, p, d in specs if p and p + timedelta(seconds=d) <= now)
+        # the notices screen shows the 3 newest (cleared-mark between the 3rd and 4th)
+        user.notices_cleared_at = done[-4] + (done[-3] - done[-4]) / 2
         user.notices_read_at = done[-2] + (done[-1] - done[-2]) / 2
 
 

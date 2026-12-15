@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 
 import { clearNotices, listNotices, markNoticesRead, useApi } from '@/api';
 
@@ -15,6 +15,7 @@ const time = (iso: string) =>
 
 export const NotificationsPage = () => {
   const { data: notices } = useApi(listNotices, []);
+  const [clearFailed, setClearFailed] = useState(false);
 
   // Opening the screen reads everything; the list on screen keeps its unread dots until the next visit.
   useEffect(() => { if (notices?.some((n) => !n.read)) markNoticesRead().catch(() => {}); }, [notices]);
@@ -26,9 +27,10 @@ export const NotificationsPage = () => {
         <div className={s.head}>
           <h2 className={s.title}>Recent</h2>
           {!!notices?.length && (
-            <button type="button" className={s.clear} onClick={() => clearNotices().catch(() => {})}>Clear all</button>
+            <button type="button" className={s.clear} onClick={() => { setClearFailed(false); clearNotices().catch((e) => e?.status !== 401 && setClearFailed(true)); }}>Clear all</button>
           )}
         </div>
+        {clearFailed && <p role="alert" className={s.error}>Couldn’t clear notifications.</p>}
         {notices && !notices.length && <EmptyState title="No notifications" text="New updates will show up here" />}
         {!!notices?.length && (
           <ul className={s.list}>

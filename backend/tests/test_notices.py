@@ -9,7 +9,7 @@ async def test_demo_seed_has_exactly_one_unread(client):
     await signed_in(client)
     assert (await client.get("/api/notices/unread-count")).json() == {"count": 1}
     ns = (await client.get("/api/notices")).json()
-    assert [n["read"] for n in ns].count(False) == 1 and ns[0]["read"] is False
+    assert len(ns) == 3 and [n["read"] for n in ns].count(False) == 1 and ns[0]["read"] is False
     assert ns[0]["title"] == "Your Shipping Delivered" and ns[0]["body"].startswith("Order ")
     assert ns[0]["id"] == ns[0]["orderId"]
 

@@ -12,8 +12,10 @@ test('bell leads to notifications; opening reads them (Julia: the request is stu
   await expect(page.getByRole('heading', { name: 'Notifications' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Recent' })).toBeVisible();
   const cards = page.getByRole('listitem');
+  await expect(cards).toHaveCount(3); // the approved mock: 3 notices, the newest unread
   await expect(cards.first()).toContainText('Your Shipping Delivered');
-  await expect(page.getByRole('img', { name: 'Unread' })).toHaveCount(1); // the one unread notice of the demo
+  await expect(cards.first().getByRole('img', { name: 'Unread' })).toBeVisible();
+  await expect(page.getByRole('img', { name: 'Unread' })).toHaveCount(1);
   // title fits one line (a wrapped one would be ~2x taller)
   expect((await cards.first().locator('p').first().boundingBox())!.height).toBeLessThan(25);
   await expect.poll(() => reads).toBe(1);
@@ -53,4 +55,20 @@ test('the session gone: Clear all leads to /sign', async ({ page }) => {
   await page.context().clearCookies();
   await page.goto('/notifications');
   await expect(page).toHaveURL('/sign');
+});
+
+test('Clear all failing (500) says so and keeps the list; a retry works', async ({ page }) => {
+  await signUp(page);
+  const order = await newOrder(page, { cardId: (await newCard(page)).id });
+  await expect.poll(async () => (await (await page.request.get(`/api/orders/${order.id}`)).json()).status, { timeout: 15_000 }).toBe('delivered');
+  let fail = true;
+  await page.route('**/api/notices/clear', (route) => (fail ? route.fulfill({ status: 500, contentType: 'application/json', body: '{"message":"Down"}' }) : route.continue()));
+  await page.goto('/notifications');
+  await page.getByRole('button', { name: 'Clear all' }).click();
+  await expect(page.locator('main').getByRole('alert')).toHaveText('Couldn’t clear notifications.');
+  await expect(page.getByRole('listitem')).toHaveCount(1);
+  fail = false;
+  await page.getByRole('button', { name: 'Clear all' }).click();
+  await expect(page.getByText('No notifications')).toBeVisible();
+  await expect(page.locator('main').getByRole('alert')).toHaveCount(0);
 });
