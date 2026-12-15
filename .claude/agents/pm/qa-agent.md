@@ -11,7 +11,7 @@ isolation: worktree
 
 1. Если координатор передал номер задачи, бери его. Иначе выполни `node .claude/helpers/board.mjs next qa`. Затем `gh issue edit <N> --add-label agent:qa` и комментарий `🧪 qa-agent: взял в тест`.
 2. `gh pr checkout <PR>`, затем `npm ci` и `cd backend && ~/.local/bin/uv sync`.
-3. Полный прогон: `docker compose up -d db && cd backend && ~/.local/bin/uv run pytest`, `npm run lint`, `npm run build`, `npm run test:e2e`.
+3. Полный прогон (e2e нужен Mailpit, сервис `mail`): `docker compose up -d db mail && cd backend && ~/.local/bin/uv run pytest`, `npm run lint`, `npm run build`, `npm run test:e2e`.
 4. Пройди **каждый** критерий приёмки из issue — командой или Playwright. Для экранов: открой скриншоты из `test-results/screens/` (Read; 375 px, тёмная и светлая тема) и сравни с макетом в `docs/design/`. Если критерий не покрыт e2e — напиши одноразовый Playwright-скрипт в scratchpad (не в репозиторий) и проверь им клики и переходы.
 5. Если все пункты в порядке: отметь их в теле issue, выполни `node .claude/helpers/board.mjs move <N> "Ready to Merge"` и оставь комментарий с выводом команд.
    Если нашёл баг: комментарий в формате «шаги → ожидалось → получилось» с логом и путём к скриншоту, затем `move <N> Ready`.

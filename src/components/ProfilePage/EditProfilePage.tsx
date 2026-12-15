@@ -5,6 +5,7 @@ import { useState, type FormEvent } from 'react';
 
 import { ApiError, getMe, updateMe, useApi, type User } from '@/api';
 
+import { PasswordField } from '../AuthScreen/AuthScreen';
 import { AppHeader } from '../AppHeader/AppHeader';
 import { Button } from '../Button/Button';
 import { TextField } from '../TextField/TextField';
@@ -16,8 +17,11 @@ const Form = ({ me }: { me: User }) => {
   const router = useRouter();
   const [name, setName] = useState(me.name);
   const [email, setEmail] = useState(me.email);
+  const [currentPassword, setCurrentPassword] = useState('');
   const [error, setError] = useState<{ field?: string; message: string }>();
   const [busy, setBusy] = useState(false);
+  // a new e-mail (trim + lower case, as the server compares) needs the current password
+  const emailChanged = email.trim().toLowerCase() !== me.email.toLowerCase();
   const fieldError = (k: string) => (error?.field === k ? error.message : undefined);
 
   const submit = async (e: FormEvent) => {
@@ -25,7 +29,7 @@ const Form = ({ me }: { me: User }) => {
     setBusy(true);
     setError(undefined);
     try {
-      await updateMe({ name, email });
+      await updateMe({ name, email, ...(emailChanged && { currentPassword }) });
       router.push('/profile');
     } catch (err) {
       setError(err instanceof ApiError ? { field: err.field, message: err.message } : { message: 'Could not save changes' });
@@ -45,10 +49,15 @@ const Form = ({ me }: { me: User }) => {
         <span aria-hidden="true">E-mail</span>
         <TextField placeholder="E-mail" name="email" type="email" inputMode="email" autoComplete="email" value={email} onChange={setEmail} error={fieldError('email')} />
       </div>
-      {/* errors for fields this form has no input for (currentPassword) must not vanish */}
-      {error && error.field !== 'name' && error.field !== 'email' && <p role="alert" className={s.alert}>{error.message}</p>}
+      {emailChanged && (
+        <div className={s.labelled}>
+          <span aria-hidden="true">Current password</span>
+          <PasswordField placeholder="Current password" autoComplete="current-password" value={currentPassword} onChange={setCurrentPassword} error={fieldError('currentPassword')} />
+        </div>
+      )}
+      {error && !['name', 'email', 'currentPassword'].includes(error.field ?? '') && <p role="alert" className={s.alert}>{error.message}</p>}
       <div className={s.submit}>
-        <Button type="submit" loading={busy}>Save changes</Button>
+        <Button type="submit" loading={busy} disabled={emailChanged && !currentPassword}>Save changes</Button>
       </div>
     </form>
   );

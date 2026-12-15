@@ -66,18 +66,19 @@ export function Social({ title }: { title: string }) {
   );
 }
 
-export function PasswordField({ value, onChange, error, autoComplete }: {
+export function PasswordField({ value, onChange, error, autoComplete, placeholder = 'Password' }: {
   value: string;
   onChange: (v: string) => void;
   error?: string;
   autoComplete: 'current-password' | 'new-password';
+  placeholder?: string;
 }) {
   const [shown, setShown] = useState(false);
   return (
     <TextField
       value={value}
       onChange={onChange}
-      placeholder="Password"
+      placeholder={placeholder}
       type={shown ? 'text' : 'password'}
       name="password"
       autoComplete={autoComplete}
