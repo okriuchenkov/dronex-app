@@ -1,6 +1,6 @@
 import base64
 import uuid
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Annotated
 
 from fastapi import APIRouter, Query
@@ -13,7 +13,7 @@ from app.errors import ApiError
 from app.models import Order, Shop
 from app.orders import delivered_at
 from app.routers.orders import OrderOut, out
-from app.schemas import Api
+from app.schemas import Api, Text
 
 router = APIRouter(prefix="/api/history", tags=["history"])
 
@@ -26,14 +26,17 @@ class HistoryOut(Api):
 def decode(cursor: str) -> tuple[datetime, uuid.UUID]:
     try:
         at, oid = base64.urlsafe_b64decode(cursor.encode()).decode().split("|")
-        return datetime.fromisoformat(at), uuid.UUID(oid)
-    except ValueError:  # also covers bad base64 and non-UTF-8 bytes
+        when = datetime.fromisoformat(at)
+        if when.tzinfo is None:
+            raise ValueError
+        return when.astimezone(UTC), uuid.UUID(oid)  # astimezone overflows near year 1 / 9999
+    except (ValueError, OverflowError):  # also covers bad base64 and non-UTF-8 bytes
         raise ApiError(422, "Invalid cursor", "cursor") from None
 
 
 @router.get("")
-async def history(user: CurrentUser, db: SessionDep, query: Annotated[str, Query(max_length=100)] = "",
-                  cursor: str | None = None, limit: Annotated[int, Query(ge=1, le=50)] = 10) -> HistoryOut:
+async def history(user: CurrentUser, db: SessionDep, query: Annotated[Text, Query(max_length=100)] = "",
+                  cursor: Annotated[str | None, Query(max_length=200)] = None, limit: Annotated[int, Query(ge=1, le=50)] = 10) -> HistoryOut:
     q = (select(Order, Shop, delivered_at).join(Shop)
          .where(Order.user_id == user.id, delivered_at <= clock.now())
          .order_by(delivered_at.desc(), Order.id.desc()).limit(limit + 1))

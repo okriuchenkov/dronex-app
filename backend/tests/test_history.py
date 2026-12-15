@@ -62,3 +62,16 @@ async def test_bad_cursor_and_login(client):
     assert (await client.get("/api/history")).status_code == 401
     await signed_in(client)
     assert (await client.get("/api/history", params={"cursor": "!!!"})).status_code == 422
+
+
+async def test_forged_cursor_and_bad_query_are_422_not_500(client):
+    import base64
+    await signed_in(client)
+    enc = lambda v: base64.urlsafe_b64encode(v.encode()).decode()  # noqa: E731
+    oid = "00000000-0000-0000-0000-000000000000"
+    for at in ("0001-01-01T00:00:00+14:00", "9999-12-31T23:59:59.999999-14:00", "2026-01-01T00:00:00", "2026-01-01"):
+        r = await client.get("/api/history", params={"cursor": enc(f"{at}|{oid}")})
+        assert r.status_code == 422, at
+    assert (await client.get("/api/history", params={"cursor": "x" * 201})).status_code == 422
+    assert (await client.get("/api/history", params={"query": "a\x00b"})).status_code == 422
+    assert (await client.get("/api/history", params={"query": "a" * 101})).status_code == 422
