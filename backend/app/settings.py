@@ -18,6 +18,7 @@ class Settings(BaseSettings):
     smtp_password: str = ""
     smtp_starttls: bool = False
     mail_from: str = "Dronex <onboarding@resend.dev>"
+    resend_api_key: str = ""  # set = letters go over Resend HTTP API instead of SMTP
     app_url: str = "http://localhost:3000"
     rate_limit_ip_factor: float = 1  # multiplies only the per-IP attempt limits (e2e: all tests share one IP)
     allowed_origins: str = ""  # comma-separated; empty = the origin of app_url

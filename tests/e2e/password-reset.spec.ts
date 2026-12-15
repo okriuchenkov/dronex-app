@@ -45,14 +45,12 @@ test('reset password by e-mail link', async ({ page }) => {
   expect((await login('brand-new-password')).status()).toBe(200);
 });
 
-test('old ?token= link still works', async ({ page }) => {
+test('old ?token= link no longer works', async ({ page }) => {
   const user = await signUp(page);
   const link = (await requestLink(page, user.email)).replace('#', '?'); // letters sent before M3
   await page.goto(link);
-  await expect(page).toHaveURL('/restore/new');
-  await page.getByPlaceholder('New password').fill('brand-new-password');
-  await page.getByRole('button', { name: 'Save' }).click();
-  await expect(page).toHaveURL('/home');
+  await expect(page.getByText('This link is invalid or expired')).toBeVisible();
+  await expect(page.getByPlaceholder('New password')).toHaveCount(0);
 });
 
 test('a second link pasted into the same tab: its token is used and leaves the address bar', async ({ page }) => {
