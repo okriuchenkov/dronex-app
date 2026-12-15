@@ -21,6 +21,7 @@ test('a user orders a delivery: price and ETA from the API, the order awaits pay
   await signUp(page);
   await page.goto('/home');
   await expect(page.getByRole('link', { name: 'Order delivery' })).toBeVisible();
+  await expect(page.getByText('All paid')).toBeVisible(); // orders loaded, not a spinner
   await shot(page, 'order-home-button');
   await page.getByRole('link', { name: 'Order delivery' }).click();
   await expect(page.getByRole('button', { name: /American Eagle/ })).toBeVisible();
