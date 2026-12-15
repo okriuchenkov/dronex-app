@@ -1,7 +1,7 @@
 'use client';
 
-import type { Map as MapboxMap, Marker } from 'mapbox-gl';
-import { useEffect, useRef, useState } from 'react';
+import type { Map as MapboxMap } from 'mapbox-gl';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 import type { Theme } from '@/lib/theme';
 
@@ -14,6 +14,7 @@ interface TrackingMapProps {
 }
 
 const token = process.env.NEXT_PUBLIC_MAPBOX_TOKEN;
+const GLIDE_MS = 1000; // = the tracking update interval
 
 const marker = (className: string) => {
   const el = document.createElement('div');
@@ -26,20 +27,42 @@ const marker = (className: string) => {
 // clone) or when the map fails to start (bad token, no network) a placeholder of the same size.
 export default function TrackingMap({ route, position, theme }: TrackingMapProps) {
   const box = useRef<HTMLDivElement>(null);
-  const drone = useRef<Marker>(null);
-  const latest = useRef(position);
+  const droneEl = useRef<HTMLDivElement>(null);
+  const mapRef = useRef<MapboxMap>(null);
+  const shown = useRef(position); // where the drone is drawn right now
+  const [ready, setReady] = useState(false);
   const [failed, setFailed] = useState(false);
 
+  // The drone is our own element over the map, not a mapboxgl.Marker: a Marker snaps to whole pixels and only
+  // moves when the (static) map repaints, which made the slow flight jerky. Here: sub-pixel, every frame.
+  const place = useCallback((ll: [number, number]) => {
+    shown.current = ll;
+    const m = mapRef.current;
+    if (!m || !droneEl.current) return;
+    const p = m.project(ll);
+    droneEl.current.style.transform = `translate(${p.x}px, ${p.y}px)`;
+  }, []);
+
+  // Positions arrive about once a second; glide between them instead of jumping.
+  // ponytail: straight line between two fixes, fine while a fix is a small step along the route.
   useEffect(() => {
-    latest.current = position;
-    drone.current?.setLngLat(position);
-  }, [position]);
+    const from = shown.current;
+    const start = performance.now();
+    let frame = 0;
+    const step = (now: number) => {
+      const t = Math.min(1, (now - start) / GLIDE_MS);
+      place([from[0] + (position[0] - from[0]) * t, from[1] + (position[1] - from[1]) * t]);
+      if (t < 1) frame = requestAnimationFrame(step);
+    };
+    frame = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(frame);
+  }, [position, place]);
 
   useEffect(() => {
     const el = box.current;
     if (!token || !el) return;
-    let map: MapboxMap | undefined;
     let alive = true;
+    let cleanup = () => {};
     Promise.all([import('mapbox-gl'), import('mapbox-gl/dist/mapbox-gl.css')]).then(([{ default: mapboxgl }]) => {
       if (!alive) return;
       mapboxgl.accessToken = token;
@@ -48,9 +71,8 @@ export default function TrackingMap({ route, position, theme }: TrackingMapProps
         style: `mapbox://styles/mapbox/${theme}-v11`,
         interactive: false,
         bounds: route.reduce((b, p) => b.extend(p), new mapboxgl.LngLatBounds(route[0], route[0])),
-        fitBoundsOptions: { padding: { top: 140, bottom: 220, left: 60, right: 60 } },
+        fitBoundsOptions: { padding: { top: 200, bottom: 230, left: 60, right: 60 } },
       });
-      map = m;
       // paint takes a real colour, not var(): read the token from the page
       const accent = getComputedStyle(el).getPropertyValue('--color-accent').trim();
       let loaded = false;
@@ -58,24 +80,30 @@ export default function TrackingMap({ route, position, theme }: TrackingMapProps
         loaded = true;
         m.addSource('route', { type: 'geojson', data: { type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: route } } });
         m.addLayer({ id: 'route', type: 'line', source: 'route', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': accent, 'line-width': 4 } });
+        mapRef.current = m;
+        place(shown.current);
+        setReady(true);
       });
+      m.on('resize', () => place(shown.current));
       // Before 'load' an error means no map at all (401 token, style unreachable); later ones are single tiles.
       m.on('error', () => {
-        if (loaded || !map) return;
-        map = undefined;
-        drone.current = null;
+        if (loaded || !alive) return;
+        alive = false;
+        cleanup = () => {};
         m.remove();
         setFailed(true);
       });
+      new mapboxgl.Marker({ element: marker(s.origin) }).setLngLat(route[0]).addTo(m);
       new mapboxgl.Marker({ element: marker(s.home) }).setLngLat(route[route.length - 1]).addTo(m);
-      drone.current = new mapboxgl.Marker({ element: marker(s.drone) }).setLngLat(latest.current).addTo(m);
+      cleanup = () => m.remove();
     }, () => alive && setFailed(true));
     return () => {
       alive = false;
-      drone.current = null;
-      map?.remove();
+      mapRef.current = null;
+      setReady(false);
+      cleanup();
     };
-  }, [route, theme]);
+  }, [route, theme, place]);
 
   if (!token || failed) return <div className={s.fallback}>Map is unavailable</div>;
   // mapbox-gl.css arrives later and sets `.mapboxgl-map { position: relative }`, so the container sits inside the
@@ -83,6 +111,7 @@ export default function TrackingMap({ route, position, theme }: TrackingMapProps
   return (
     <div className={s.map}>
       <div ref={box} className={s.canvas} role="img" aria-label="Map with the drone's route" />
+      <div ref={droneEl} className={s.drone} hidden={!ready} aria-hidden="true" />
     </div>
   );
 }

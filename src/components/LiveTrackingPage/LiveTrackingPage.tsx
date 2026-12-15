@@ -41,8 +41,10 @@ export const LiveTrackingPage = ({ orderId }: { orderId: string }) => {
     <div className={s.page}>
       <TrackingMap route={update.route} position={update.position} theme={theme} />
       <div className={s.top}>
+        {/* dark like the header in both themes; not on .top itself, the side menu inside follows the page theme */}
+        <div className={s.fade} data-theme="dark" aria-hidden="true" />
         <AppHeader title="Live tracking" back="/home" />
-        <p className={s.address}>{found.address}</p>
+        <p className={s.address} data-theme="dark">{found.address}</p>
       </div>
       <section className={s.panel} aria-label="Delivery status">
         <button type="button" className={s.handle} aria-expanded={open} aria-label="Delivery steps" onClick={() => setOpen(!open)} />

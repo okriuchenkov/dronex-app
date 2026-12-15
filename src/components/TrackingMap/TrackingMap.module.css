@@ -27,29 +27,74 @@
   background-color: var(--color-on-accent);
 }
 
+/* Positioned by TrackingMap (translate to the point); the margin puts the centre on it. */
 .drone {
-  box-shadow: 0 0 0 12px var(--color-overlay);
+  position: absolute;
+  top: 0;
+  left: 0;
+  margin: -22px 0 0 -22px;
+  will-change: transform;
+  --halo: color-mix(in srgb, var(--color-on-accent) 25%, transparent);
+  box-shadow: 0 0 0 14px var(--halo);
+  animation: pulse 2s ease-in-out infinite alternate;
 }
 
-/* Glyphs are masks so they take theme tokens instead of baked-in colours. */
+/* The design is dark-only: on the pale map a white halo and white circles vanish, so they get a dark tint. */
+:global([data-theme='light']) .drone {
+  --halo: color-mix(in srgb, var(--color-text) 15%, transparent);
+}
+
+:global([data-theme='light']) .home {
+  box-shadow: 0 1px 6px color-mix(in srgb, var(--color-text) 30%, transparent);
+}
+
+/* Glyphs: the home is a mask so it takes the theme accent; the drone is drawn as in the design, black on white. */
 .home::after,
 .drone::after {
   content: '';
   display: block;
   width: 100%;
   height: 100%;
-  mask: center / 26px no-repeat;
-  -webkit-mask: center / 26px no-repeat;
 }
 
 .home::after {
   background: var(--color-accent);
-  mask-image: url(/home_icon.svg);
-  -webkit-mask-image: url(/home_icon.svg);
+  mask: url(/home_icon.svg) center / 26px no-repeat;
+  -webkit-mask: url(/home_icon.svg) center / 26px no-repeat;
 }
 
 .drone::after {
-  background: var(--color-accent-pressed);
-  mask-image: url(/icons/drone.svg);
-  -webkit-mask-image: url(/icons/drone.svg);
+  background: url(/drone_marker.svg) center / 32px no-repeat;
+  animation: spin 5s linear infinite;
+}
+
+/* Where the drone took off: a plain dot, ringed in the light theme so it shows on the pale map. */
+.origin {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--color-on-accent);
+}
+
+:global([data-theme='light']) .origin {
+  box-shadow: 0 0 0 3px var(--color-accent);
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(1turn);
+  }
+}
+
+@keyframes pulse {
+  to {
+    box-shadow: 0 0 0 10px var(--halo);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .drone,
+  .drone::after {
+    animation: none;
+  }
 }
