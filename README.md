@@ -24,7 +24,11 @@ npm run dev                            # http://localhost:3000
 
 Вход: `julia_mayer@gmail.com` и `DEMO_PASSWORD` из `backend/.env`. Письма (сброс пароля) ловит Mailpit: ящик — http://localhost:8025. Для карты в трекинге — `NEXT_PUBLIC_MAPBOX_TOKEN` в `.env.local` (см. `.env.example`); без него показывается заглушка.
 
-API отклоняет изменяющие запросы (`POST/PATCH/PUT/DELETE`) с чужим заголовком `Origin` (`403 Forbidden origin`). Свой origin берётся из `APP_URL` (по умолчанию `http://localhost:3000`). Если открываете приложение по другому адресу (например, с телефона по адресу в сети), перечислите все адреса через запятую в `ALLOWED_ORIGINS` в `backend/.env`: `ALLOWED_ORIGINS=http://localhost:3000,http://192.168.1.10:3000`, затем `docker compose up -d api`. Тело запроса — не больше 16 КБ (`413`).
+API отклоняет изменяющие запросы (`POST/PATCH/PUT/DELETE`) с чужим заголовком `Origin` (`403 Forbidden origin`). Свой origin берётся из `APP_URL` (по умолчанию `http://localhost:3000`). Если dev-сервер открыт не по `APP_URL` (другой порт, адрес в сети, телефон), вход и любые изменения получат 403. Тогда перечислите все адреса через запятую в `ALLOWED_ORIGINS` в `backend/.env`: `ALLOWED_ORIGINS=http://localhost:3000,http://192.168.1.10:3000`, затем `docker compose up -d api`. Тело запроса — не больше 16 КБ (`413`).
+
+После обновления до M3 перезапустите API: `docker compose up -d api`. При старте применится миграция `0003` (таблица попыток `attempts`), а uvicorn запустится с `--no-proxy-headers`.
+
+Ручная проверка production-сборки: `API_URL` для `/api/*` фиксируется при `next build`, поэтому задавайте его при сборке: `API_URL=http://localhost:8000 npm run build && npx next start` (на :3000 вместо `npm run dev`; другой порт `-p` добавьте в `ALLOWED_ORIGINS`). Строгая CSP (без `'unsafe-eval'`) и HSTS включены только в такой сборке.
 
 ## Проверки (локально перед PR)
 
@@ -40,3 +44,22 @@ e2e сам поднимает API и отдельную базу `dronex_e2e_<h>
 ### Письма: Mailpit и Resend
 
 По умолчанию письма уходят в Mailpit (`docker compose up -d db mail`, ящик http://localhost:8025). Чтобы слать настоящие через Resend, задайте в `backend/.env` ключи `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_STARTTLS`, `MAIL_FROM`, `APP_URL` (имена и пример — в `backend/.env.example`; значения и ключ API в репозиторий не попадают). После правки compose пересоздайте API: `docker compose up -d api`.
+
+## Безопасность
+
+Модель угроз — [`docs/security/threat-model.md`](docs/security/threat-model.md): активы, точки входа, угрозы STRIDE со
+ссылками на код и тесты, секреты, аудит зависимостей, остаточные риски. Коротко:
+
+- **Лимиты попыток** (`backend/app/limits.py`): вход, текущий пароль в профиле, регистрация, сброс пароля. Сверх лимита —
+  `429 Too many attempts. Try again in N minutes.` и `Retry-After`. В таблице `attempts` только sha256 ключей. IP — адрес
+  соединения (uvicorn с `--no-proxy-headers`), `X-Forwarded-For` не читается.
+- **Границы API** (`backend/app/errors.py`): тело больше 16 КБ — `413`, чужой `Origin` — `403`, только JSON — `415`,
+  на всех ответах `Cache-Control: no-store` и `X-Content-Type-Options: nosniff`, 500 без деталей.
+- **Страницы** (`src/proxy.ts`, `src/lib/csp.ts`): CSP с nonce на каждый запрос (в production без `'unsafe-inline'` и
+  `'unsafe-eval'` для скриптов), `frame-ancestors 'none'`, HSTS (production), `nosniff`, `Referrer-Policy`, `Permissions-Policy`.
+- **Сброс пароля**: ссылка `/restore/new#token=…`, токен во фрагменте не попадает в журналы и `Referer`.
+- **Чистка** (`backend/app/cleanup.py`): при старте API удаляются истёкшие сессии, ссылки сброса и попытки старше суток.
+- Секреты — только в `backend/.env` и `.env.local` (в git не попадают); данные карт — только brand, last4, exp, holder.
+
+Что проверяется только на живом HTTPS-адресе (`client_ip` за прокси, HSTS, `Secure`-cookie, CSP с картой Mapbox,
+расписание чистки), передано вехе «Деплой» — см. [`docs/handover/m3.md`](docs/handover/m3.md).
