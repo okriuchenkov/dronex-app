@@ -38,8 +38,9 @@ test('log out clears the session and leads to /sign', async ({ page }) => {
   await page.getByRole('button', { name: 'Menu' }).click();
   await page.getByRole('button', { name: 'Log out' }).click();
   await expect(page).toHaveURL('/sign');
-  // loginAs re-seeds the session on every load, so check the storage; redirect is covered in session.spec.ts.
-  expect(await page.evaluate(() => localStorage.getItem('dronex.session'))).toBeNull();
+  expect(await page.context().cookies()).toEqual([]); // the server cleared the session cookie
+  await page.goto('/home');
+  await expect(page).toHaveURL('/sign');
 });
 
 test('tab bar navigates to promo and profile', async ({ page }) => {

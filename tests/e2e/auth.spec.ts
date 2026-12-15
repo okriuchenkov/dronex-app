@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-import { shot } from '../helpers';
+import { DEMO_EMAIL, DEMO_PASSWORD, shot } from '../helpers';
 
 test('onboarding: logo, Get started → /sign, Sign up → /register', async ({ page }) => {
   await page.goto('/');
@@ -14,7 +14,7 @@ test('onboarding: logo, Get started → /sign, Sign up → /register', async ({ 
   await expect(page).toHaveURL('/register');
 });
 
-test('sign in: Next disabled until filled, password toggle, then /home', async ({ page }) => {
+test('sign in as demo: Next disabled until filled, password toggle, then /home with orders', async ({ page }) => {
   await page.goto('/sign');
   const next = page.getByRole('button', { name: 'Next' });
   const email = page.getByPlaceholder('E-mail');
@@ -24,7 +24,7 @@ test('sign in: Next disabled until filled, password toggle, then /home', async (
   await expect(password).toHaveAttribute('autocomplete', 'current-password');
   await shot(page, 'sign-in');
 
-  await password.fill('test-password');
+  await password.fill(DEMO_PASSWORD);
   await expect(next).toBeDisabled();
   await expect(password).toHaveAttribute('type', 'password');
   await page.getByRole('button', { name: 'Show password' }).click();
@@ -32,13 +32,23 @@ test('sign in: Next disabled until filled, password toggle, then /home', async (
   await page.getByRole('button', { name: 'Hide password' }).click();
   await expect(password).toHaveAttribute('type', 'password');
 
-  await email.fill('julia@example.com');
+  await email.fill(DEMO_EMAIL);
   await next.click();
   await expect(page).toHaveURL('/home');
-  expect(JSON.stringify(await page.evaluate(() => ({ ...localStorage })))).not.toContain('test-password');
+  await expect(page.getByRole('article').first()).toBeVisible();
+  expect(JSON.stringify(await page.evaluate(() => ({ ...localStorage })))).not.toContain(DEMO_PASSWORD);
 });
 
-test('register: API field error shown at the field, then /home', async ({ page }) => {
+test('sign in with a wrong password: one message at the form, stays on /sign', async ({ page }) => {
+  await page.goto('/sign');
+  await page.getByPlaceholder('E-mail').fill(DEMO_EMAIL);
+  await page.getByPlaceholder('Password').fill('wrong-password');
+  await page.getByRole('button', { name: 'Next' }).click();
+  await expect(page.locator('form').getByRole('alert')).toHaveText('Wrong e-mail or password');
+  await expect(page).toHaveURL('/sign');
+});
+
+test('register: API field error shown at the field, then /home with the empty state', async ({ page }) => {
   const pageErrors: string[] = [];
   page.on('pageerror', (e) => pageErrors.push(e.message));
   await page.goto('/register');
@@ -47,7 +57,7 @@ test('register: API field error shown at the field, then /home', async ({ page }
   await shot(page, 'create-account');
   const next = page.getByRole('button', { name: 'Next' });
   await page.getByPlaceholder('Name').fill('Julia');
-  await page.getByPlaceholder('E-mail').fill('julia@example.com');
+  await page.getByPlaceholder('E-mail').fill(`e2e-${crypto.randomUUID()}@example.com`);
   await expect(next).toBeDisabled();
   await page.getByPlaceholder('Password').fill('test-password');
   const name = page.getByPlaceholder('Name');
@@ -59,6 +69,9 @@ test('register: API field error shown at the field, then /home', async ({ page }
   await name.fill('Julia');
   await next.click();
   await expect(page).toHaveURL('/home');
+  for (const empty of ['All paid', 'No active deliveries', 'No deliveries yet']) await expect(page.getByText(empty)).toBeVisible();
+  await expect(page.getByRole('article')).toHaveCount(0);
+  await shot(page, 'home-new-user');
 });
 
 test('Log in / Sign up switch screens, Forgot password → restore → Return', async ({ page }) => {

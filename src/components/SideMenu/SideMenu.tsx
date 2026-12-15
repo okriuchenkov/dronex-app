@@ -90,8 +90,8 @@ export const SideMenu = ({ open, onClose }: { open: boolean; onClose: () => void
             <button
               type="button"
               className={s.item}
-              onClick={() => {
-                logout();
+              onClick={async () => {
+                await logout().catch(() => {}); // a session that is already gone is still a log out
                 router.push('/sign');
               }}
             >

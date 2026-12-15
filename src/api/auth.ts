@@ -1,46 +1,32 @@
 import { ApiError } from './errors';
-import { commit, delay } from './store';
+import { api } from './http';
+import { setAccount } from './store';
 import type { Session } from './types';
 
-// Mock auth: any non-empty e-mail and password. Only the e-mail is stored — never the password.
-const KEY = 'dronex.session';
-
-function start(email: string, password: string): Session {
-  if (!email.trim()) throw new ApiError(400, 'Enter your e-mail', 'email');
-  if (!password) throw new ApiError(400, 'Enter your password', 'password');
-  const session = { email: email.trim() };
-  localStorage.setItem(KEY, JSON.stringify(session));
-  commit({});
-  return session;
-}
+// The session is the server's HttpOnly cookie; nothing about it is kept in the browser.
+const signedIn = (s: Session) => (setAccount(s), s);
 
 export async function login(email: string, password: string): Promise<Session> {
-  await delay();
-  return start(email, password);
+  return signedIn(await api<Session>('POST', '/auth/login', { email, password }));
 }
 
 export async function register(name: string, email: string, password: string): Promise<Session> {
-  await delay();
-  if (!name.trim()) throw new ApiError(400, 'Enter your name', 'name');
-  return start(email, password);
+  return signedIn(await api<Session>('POST', '/auth/register', { name, email, password }));
 }
 
 export async function requestPasswordReset(email: string): Promise<void> {
-  await delay();
-  if (!email.includes('@')) throw new ApiError(400, 'Enter a valid e-mail', 'email');
+  await api('POST', '/auth/password-reset', { email });
 }
 
-export function getSession(): Session | null {
-  if (typeof window === 'undefined') return null;
+export async function getSession(): Promise<Session | null> {
   try {
-    const s = JSON.parse(localStorage.getItem(KEY) ?? 'null');
-    return typeof s?.email === 'string' ? { email: s.email } : null;
-  } catch {
-    return null;
+    return signedIn(await api<Session>('GET', '/auth/session'));
+  } catch (e) {
+    if (e instanceof ApiError && e.status === 401) return null;
+    throw e;
   }
 }
 
-export function logout(): void {
-  localStorage.removeItem(KEY);
-  commit({});
+export async function logout(): Promise<void> {
+  await api('POST', '/auth/logout');
 }

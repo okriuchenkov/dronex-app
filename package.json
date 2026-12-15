@@ -7,7 +7,8 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint .",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "gen:api": "DATABASE_URL=postgresql+asyncpg://unused/unused uv run --quiet --directory backend python -c \"import json; from app.main import app; print(json.dumps(app.openapi()))\" | openapi-typescript -o src/api/schema.d.ts"
   },
   "dependencies": {
     "mapbox-gl": "^3.37.0",
@@ -22,6 +23,7 @@
     "@types/react-dom": "^19.3.0",
     "eslint": "^9.39.5",
     "eslint-config-next": "^16.5.1",
+    "openapi-typescript": "^7.13.0",
     "typescript": "^5.9.3"
   },
   "engines": {
