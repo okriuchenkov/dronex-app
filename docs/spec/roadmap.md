@@ -13,8 +13,8 @@ Dronex — портфолио-проект под вакансии AI Full-Stack
 
 | Веха | Что | Ключевые технологии |
 |---|---|---|
-| **M1** | Весь интерфейс из Figma, кликабельный, обе темы, моки в форме будущего API ([спецификация](2026-12-14-m1-figma-ui-design.md)) | Next 16, CSS Modules, Mapbox, Playwright, GitHub Actions |
-| **M2** | Python-бэкенд: пользователи, магазины, заказы, статусы. Фронтенд на настоящих данных. Каталог и оформление заказа (новые экраны — design-agent) | FastAPI, Pydantic, SQLAlchemy, PostgreSQL, pytest, Docker |
+| **M1** ✅ | Весь интерфейс из Figma, кликабельный, обе темы, моки в форме будущего API ([спецификация](2026-12-14-m1-figma-ui-design.md)) | Next 16, CSS Modules, Mapbox, Playwright |
+| **M2** ✅ | Python-бэкенд: пользователи, магазины, заказы, статусы. Фронтенд на настоящих данных. Каталог и оформление заказа (новые экраны — design-agent) | FastAPI, Pydantic, SQLAlchemy, PostgreSQL, Alembic, pytest, Docker ([ADR 0002](../adr/0002-backend-fastapi-same-origin.md), [handover](../handover/m2.md)) |
 | **M3** | Безопасность: модель угроз, настоящая аутентификация и сессии, валидация на границах, rate limiting, секреты, заголовки (CSP и др.) | — |
 | **M4** | Real-time и интеграции: симулятор GPS на бэкенде, координаты по WebSocket, автоматические статусы и ETA, Stripe test mode + webhooks, история транзакций, тестовый возврат | async Python, WebSockets, Stripe |
 | **M5** | AI Delivery Assistant: чат (экран — design-agent), определение намерения, tool calling к API заказов, structured outputs, streaming. ETA считает бэкенд, не модель | OpenAI / Anthropic API |
@@ -24,3 +24,5 @@ Dronex — портфолио-проект под вакансии AI Full-Stack
 Безопасность — сквозная тема: базовые правила действуют с M1 (нет секретов в коде, нет хранения номеров карт),
 а в M3 она продумывается целиком, до появления денег и AI-агента. Защита от prompt injection и ограничения
 инструментов агента — дополнительно в M5–M6.
+
+CI в GitHub Actions не используется (решение владельца 2026-12-15): все проверки запускаются локально перед PR.
