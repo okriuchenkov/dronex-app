@@ -27,7 +27,7 @@ const eta = (min: number) => (min < 60 ? `About ${min} min` : `About ${Math.floo
 
 const ShopSummary = ({ shop, onChange }: { shop: Shop; onChange: () => void }) => (
   <div className={s.card}>
-    <span className={s.disc}><Icon src={categoryIcon[shop.category] ?? '/clothes_icon.svg'} size={26} /></span>
+    <span className={s.disc} data-theme="dark"><Icon src={categoryIcon[shop.category] ?? '/clothes_icon.svg'} size={26} /></span>
     <span className={s.grow}>
       <span className={s.name}>{shop.name}</span>
       <span className={s.sub}>{categoryName[shop.category] ?? shop.category} · {shop.address}</span>
@@ -84,7 +84,7 @@ export const OrderDeliveryPage = () => {
               {shops.data.map((sh) => (
                 <li key={sh.id}>
                   <button type="button" className={`${s.card} ${s.row}`} onClick={() => setShop(sh)}>
-                    <span className={s.disc}><Icon src={categoryIcon[sh.category] ?? '/clothes_icon.svg'} size={26} /></span>
+                    <span className={s.disc} data-theme="dark"><Icon src={categoryIcon[sh.category] ?? '/clothes_icon.svg'} size={26} /></span>
                     <span className={s.grow}>
                       <span className={s.name}>{sh.name}</span>
                       <span className={s.sub}>{categoryName[sh.category] ?? sh.category} · {sh.address}</span>
@@ -111,7 +111,7 @@ export const OrderDeliveryPage = () => {
           <>
             <ShopSummary shop={shop} onChange={() => setShop(undefined)} />
             <div className={s.card}>
-              <span className={s.disc}><Icon src="/icons/pin.svg" size={22} /></span>
+              <span className={s.disc} data-theme="dark"><Icon src="/icons/pin.svg" size={22} /></span>
               <span className={s.grow}>
                 <span className={s.sub}>Deliver to</span>
                 <span className={s.name}>{address.label}</span>
@@ -127,7 +127,7 @@ export const OrderDeliveryPage = () => {
             )}
             {quote.data && (
               <div className={s.card}>
-                <span className={s.disc}><Icon src="/icons/drone.svg" size={24} /></span>
+                <span className={s.disc} data-theme="dark"><Icon src="/icons/drone.svg" size={24} /></span>
                 <span className={s.grow}>
                   <span className={s.name}>{eta(quote.data.etaMinutes)}</span>
                   <span className={s.sub}>Estimated flight time</span>
@@ -135,7 +135,7 @@ export const OrderDeliveryPage = () => {
               </div>
             )}
             {createError && <Problem title={createError.message} onRetry={confirm} />}
-            <Button onClick={confirm} loading={creating} disabled={!quote.data}>Confirm</Button>
+            <Button onClick={confirm} loading={creating} disabled={!quote.data || quote.loading}>Confirm</Button>
             <p className={s.note}>{quote.data ? "You'll pay for the delivery on the next step." : quote.error ? '' : 'Calculating price…'}</p>
           </>
         )}

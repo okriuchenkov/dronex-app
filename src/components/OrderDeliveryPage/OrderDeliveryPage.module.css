@@ -68,7 +68,7 @@
   height: 44px;
   border-radius: 50%;
   background: var(--color-on-accent); /* category icons are drawn for a white disc */
-  color: #101010;
+  color: var(--color-bg); /* the disc is data-theme="dark": --color-bg = #101010 in both themes */
 }
 
 .grow { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
