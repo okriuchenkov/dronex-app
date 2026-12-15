@@ -137,7 +137,7 @@ test('tracking: a clock ahead of the server or failing requests never ask more t
   });
   expect(ahead.sent).toBeLessThanOrEqual(1 + 10);
   // after the first answer the server fails: one request, then a pause of 3 s
-  const failing = await track(60, [tracking('accepted', [0]), 503], async (tickAt) => {
+  const failing = await track(60, [tracking('accepted', [0]), 500], async (tickAt) => {
     for (let s = 61; s <= 70; s++) await tickAt(s);
   });
   expect(failing.sent).toBeLessThanOrEqual(1 + Math.ceil(10 / 3));
@@ -145,8 +145,8 @@ test('tracking: a clock ahead of the server or failing requests never ask more t
 });
 
 test('tracking: a failed first request is retried by the timer; not found stops', async () => {
-  const retried = await track(0, [503, tracking('accepted', [0])], async (tickAt) => {
-    for (let s = 1; s <= 4; s++) await tickAt(s); // 503 at 0 s → quiet until 3 s → asked → drawn
+  const retried = await track(0, [500, tracking('accepted', [0])], async (tickAt) => {
+    for (let s = 1; s <= 4; s++) await tickAt(s); // 500 at 0 s → quiet until 3 s → asked → drawn
   });
   expect(retried.sent).toBe(2);
   expect(retried.updates.at(-1)).toMatchObject({ stage: 'accepted', progress: 0.04 });

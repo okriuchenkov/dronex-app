@@ -1,5 +1,5 @@
 import { ApiError } from './errors';
-import { api } from './http';
+import { api, GIVE_UP } from './http';
 import type { Session } from './types';
 
 export async function login(email: string, password: string): Promise<Session> {
@@ -8,6 +8,22 @@ export async function login(email: string, password: string): Promise<Session> {
 
 export async function register(name: string, email: string, password: string): Promise<Session> {
   return api<Session>('POST', '/auth/register', { name, email, password });
+}
+
+export const DEMO_TIMEOUT = 'The server is not responding.';
+
+// One POST, never repeated. If it hangs longer than GIVE_UP the screen shows an error, but the request is not aborted
+// (it may still create the account; then the guest guard opens /home).
+export async function startDemo(): Promise<Session> {
+  let timer: ReturnType<typeof setTimeout>;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new ApiError(504, DEMO_TIMEOUT)), GIVE_UP);
+  });
+  try {
+    return await Promise.race([api<Session>('POST', '/auth/demo'), timeout]);
+  } finally {
+    clearTimeout(timer!);
+  }
 }
 
 export async function requestPasswordReset(email: string): Promise<void> {

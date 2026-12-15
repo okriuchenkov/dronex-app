@@ -6,6 +6,7 @@ import { useState } from 'react';
 import { listOrders, matchesQuery, useApi, type Order } from '@/api';
 import { AppHeader } from '@/components/AppHeader/AppHeader';
 import { EmptyState } from '@/components/EmptyState/EmptyState';
+import { LoadError } from '@/components/LoadError/LoadError';
 import { ParcelCard } from '@/components/ParcelCard/ParcelCard';
 import { PaymentSheet } from '@/components/PaymentSheet/PaymentSheet';
 import { Section } from '@/components/Section/Section';
@@ -27,7 +28,7 @@ export default function Home() {
   const router = useRouter();
   const [query, setQuery] = useState('');
   const [paying, setPaying] = useState<Order>();
-  const { data: orders, loading } = useApi(() => listOrders(), []);
+  const { data: orders, loading, error, reload } = useApi(() => listOrders(), []);
   const found = orders?.filter((o) => matchesQuery(o, query)) ?? [];
   const searching = query.trim() !== '';
 
@@ -35,7 +36,7 @@ export default function Home() {
     <div className={s.page}>
       <AppHeader search={{ value: query, onChange: setQuery }} />
       <main className={s.main}>
-        {!orders && <Spinner />}
+        {!orders && (error ? <LoadError what="orders" onRetry={reload} /> : <Spinner />)}
         {orders && searching && !found.length && <EmptyState title="Nothing found" text="Check the tracking number" />}
         {orders && sections.map(({ status, title, action, empty, text }) => {
           const byStatus = found.filter((o) => o.status === status);

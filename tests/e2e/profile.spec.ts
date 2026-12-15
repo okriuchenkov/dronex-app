@@ -31,7 +31,7 @@ test('profile, edit profile and edit cards: a failed load says so and "Try again
   await signUp(page);
   await addCards(page, twoVisas);
   // The API is down until "Try again" (the side menu asks for the profile too, so failing one request is not enough).
-  const fail = (url: string) => page.route(url, (r) => r.fulfill({ status: 503, json: { message: 'Unavailable', field: null } }));
+  const fail = (url: string) => page.route(url, (r) => r.fulfill({ status: 500, json: { message: 'Unavailable', field: null } }));
   for (const [path, url, text, loaded] of [
     ['/profile', '**/api/me', 'Couldn’t load your profile.', page.getByText('E2E User')],
     ['/profile', '**/api/cards', 'Couldn’t load your cards.', page.getByRole('group', { name: 'visa card ending 0055' })],
