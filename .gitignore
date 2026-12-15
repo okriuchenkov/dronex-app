@@ -41,3 +41,9 @@ next-env.d.ts
 # playwright
 /test-results/
 /playwright-report/
+
+# backend
+/backend/.venv
+/backend/.env
+__pycache__/
+.pytest_cache/

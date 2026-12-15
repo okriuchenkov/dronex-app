@@ -1,0 +1,25 @@
+from collections.abc import AsyncIterator
+from typing import Annotated
+
+from fastapi import Depends
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
+from sqlalchemy.orm import DeclarativeBase
+from sqlalchemy.pool import NullPool
+
+from app.settings import settings
+
+# ponytail: NullPool — one connection per request; switch to a pool when load matters.
+engine = create_async_engine(settings.database_url, poolclass=NullPool)
+_session = async_sessionmaker(engine, expire_on_commit=False)
+
+
+class Base(DeclarativeBase):
+    pass
+
+
+async def get_session() -> AsyncIterator[AsyncSession]:
+    async with _session() as s:
+        yield s
+
+
+SessionDep = Annotated[AsyncSession, Depends(get_session)]

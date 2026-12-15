@@ -1,0 +1,71 @@
+import asyncio
+import hashlib
+import os
+import subprocess
+import sys
+from datetime import timedelta
+from pathlib import Path
+
+import asyncpg
+import httpx
+import pytest
+from dotenv import dotenv_values
+from sqlalchemy.engine import make_url
+
+BACKEND = Path(__file__).resolve().parent.parent
+# Parallel worktrees share one Postgres but each gets its own database.
+TEST_DB = f"dronex_test_{hashlib.md5(str(BACKEND.parent).encode()).hexdigest()[:8]}"
+# Read .env directly: importing app.* before the override would bind settings/engine to the working DB.
+_url = make_url(os.environ.get("DATABASE_URL") or dotenv_values(BACKEND / ".env")["DATABASE_URL"])
+os.environ["DATABASE_URL"] = _url.set(database=TEST_DB).render_as_string(hide_password=False)
+
+from app import clock as clock_module  # noqa: E402
+from app.db import Base, engine  # noqa: E402
+from app.main import app  # noqa: E402
+
+
+@pytest.fixture(scope="session", autouse=True)
+def _database():
+    dsn = _url.set(drivername="postgresql", database="postgres").render_as_string(hide_password=False)
+
+    async def recreate():
+        c = await asyncpg.connect(dsn)
+        await c.execute(f'DROP DATABASE IF EXISTS "{TEST_DB}" WITH (FORCE)')
+        await c.execute(f'CREATE DATABASE "{TEST_DB}"')
+        await c.close()
+
+    asyncio.run(recreate())
+    subprocess.run([sys.executable, "-m", "alembic", "upgrade", "head"], cwd=BACKEND, check=True)
+
+
+@pytest.fixture(autouse=True)
+async def _clean_tables():
+    assert engine.url.database == TEST_DB, f"tests must run on {TEST_DB}, got {engine.url.database}"
+    yield
+    tables = ", ".join(f'"{t.name}"' for t in Base.metadata.sorted_tables)
+    if tables:
+        async with engine.begin() as conn:
+            await conn.exec_driver_sql(f"TRUNCATE {tables} RESTART IDENTITY CASCADE")
+
+
+class Clock:
+    value = None
+
+    def set(self, dt):
+        self.value = dt
+
+    def advance(self, seconds):
+        self.value += timedelta(seconds=seconds)
+
+
+@pytest.fixture
+def clock(monkeypatch):
+    c, real = Clock(), clock_module.now
+    monkeypatch.setattr(clock_module, "now", lambda: c.value or real())
+    return c
+
+
+@pytest.fixture
+async def client():
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as c:
+        yield c
