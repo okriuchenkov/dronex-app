@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 
-import { loginAs, shot } from '../helpers';
+import { loginAs, shot, signUp } from '../helpers';
 
 test.beforeEach(async ({ page }) => {
   await loginAs(page);
@@ -15,7 +15,10 @@ async function pickStore(page: Page, name: string) {
   await expect(page.getByRole('heading', { name: 'Delivery address' })).toBeVisible();
 }
 
-test('Julia orders a delivery: price and ETA from the API, the order awaits payment', async ({ page }) => {
+// Tests that create orders use a fresh user: the demo is shared by every test, and the home, promo and payment
+// tests count and pay its orders.
+test('a user orders a delivery: price and ETA from the API, the order awaits payment', async ({ page }) => {
+  await signUp(page);
   await page.goto('/home');
   await expect(page.getByRole('link', { name: 'Order delivery' })).toBeVisible();
   await shot(page, 'order-home-button');
@@ -52,8 +55,8 @@ test('Julia orders a delivery: price and ETA from the API, the order awaits paym
   expect(`$${(created.amount + created.taxes).toFixed(2)}`).toBe(shown.total);
 });
 
-// The home screen reads orders from the API in #58; until it lands it shows mocks and cannot see the new order.
-test.fixme('the new order waits for payment on the home screen', async ({ page }) => {
+test('the new order waits for payment on the home screen', async ({ page }) => {
+  await signUp(page);
   await pickStore(page, 'American Eagle');
   await page.getByPlaceholder('Enter delivery address').fill('worth');
   await page.getByRole('button', { name: /34 Worth St/ }).click();
