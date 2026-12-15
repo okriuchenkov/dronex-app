@@ -24,11 +24,11 @@
       "Bash(gh pr comment:*)",
       "Bash(gh pr checks:*)",
       "Bash(gh pr edit:*)",
-      "Bash(gh run:*)"
+      "Bash(gh run:*)",
+      "Bash(gh pr merge:*)"
     ],
     "ask": [
-      "Bash(npm install:*)",
-      "Bash(gh pr merge:*)"
+      "Bash(npm install:*)"
     ],
     "deny": [
       "Read(./.env)",

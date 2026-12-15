@@ -12,7 +12,7 @@
 - Бэкенд — `backend/`: FastAPI, SQLAlchemy 2 async + asyncpg, Alembic, Pydantic 2, Python 3.13, `uv`; PostgreSQL 17 в `docker compose`.
   Браузер ходит на тот же адрес `/api/*`, Next перенаправляет его в FastAPI (`API_URL`, по умолчанию `http://localhost:8000`); сессия — HttpOnly-cookie. Все экраны на API, моков нет.
 - Структура `backend/`: `app/routers/` (эндпоинты), `app/models.py`, `app/seed.py` (демо-данные), `app/clock.py` (время), `app/envfile.py` (поиск `backend/.env` в worktree), `migrations/` — Alembic, `tests/` — pytest.
-- Проверки (локально, GitHub Actions не используем): `docker compose up -d db mail && cd backend && uv run pytest` (e2e тоже требует `mail`: Mailpit) (агенты вызывают `uv` как `~/.local/bin/uv`); `npm run lint`, `npm run build`, `npm run test:e2e` (Playwright, 375 px, на настоящем бэкенде; скриншоты — `test-results/screens/`).
+- Проверки (локально, GitHub Actions не используем): `docker compose up -d db mail && cd backend && uv run pytest` (`mail` — Mailpit, нужен и для e2e; агенты вызывают `uv` как `~/.local/bin/uv`); `npm run lint`, `npm run build`, `npm run test:e2e` (Playwright, 375 px, на настоящем бэкенде; скриншоты — `test-results/screens/`).
 - Решения о стеке — в `docs/adr/` (`0001-stack-next16-css-modules.md`, `0002-backend-fastapi-same-origin.md`). Запуск — `README.md`, состояние вехи — `docs/handover/m2.md`.
 
 ## Рабочий процесс
