@@ -34,7 +34,17 @@ export default defineConfig({
       url: `${apiUrl}/api/health`,
       reuseExistingServer: !process.env.CI,
       // Test-only values, not secrets: flights take seconds, the demo password is known to tests/helpers.ts.
-      env: { FLIGHT_SCALE: '0.002', DEMO_PASSWORD },
+      // Mail goes to Mailpit (nothing is sent in this task's tests), never to a real provider.
+      env: {
+        FLIGHT_SCALE: '0.002',
+        DEMO_PASSWORD,
+        SMTP_HOST: 'localhost',
+        SMTP_PORT: '1025',
+        SMTP_USER: '',
+        SMTP_PASSWORD: '',
+        SMTP_STARTTLS: 'false',
+        APP_URL: url,
+      },
     },
     {
       command: `npm run dev -- --port ${port}`,

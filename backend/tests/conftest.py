@@ -22,6 +22,7 @@ _url = make_url(os.environ.get("DATABASE_URL") or dotenv_values(env_path(BACKEND
 os.environ["DATABASE_URL"] = _url.set(database=TEST_DB).render_as_string(hide_password=False)
 
 from app import clock as clock_module  # noqa: E402
+from app import mail  # noqa: E402
 from app.db import Base, engine  # noqa: E402
 from app.main import app  # noqa: E402
 
@@ -71,3 +72,18 @@ def clock(monkeypatch):
 async def client():
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as c:
         yield c
+
+
+@pytest.fixture
+def outbox(monkeypatch):
+    """Letters the app tried to send; app.mail.send is replaced, nothing leaves the process."""
+    sent = []
+    monkeypatch.setattr(mail, "send", lambda to, subject, text: sent.append({"to": to, "subject": subject, "text": text}))
+    return sent
+
+
+@pytest.fixture(autouse=True)
+def _no_real_mail(request):
+    # Whatever backend/.env says, tests never reach an SMTP server (test_mail.py fakes smtplib itself).
+    if request.module.__name__ != "test_mail":
+        request.getfixturevalue("outbox")
