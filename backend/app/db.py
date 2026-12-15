@@ -9,7 +9,8 @@ from sqlalchemy.pool import NullPool
 from app.settings import settings
 
 # ponytail: NullPool — one connection per request; switch to a pool when load matters.
-engine = create_async_engine(settings.database_url, poolclass=NullPool)
+# hide_parameters: e-mails and password hashes stay out of DB error texts, hence out of logs.
+engine = create_async_engine(settings.database_url, poolclass=NullPool, hide_parameters=True)
 session_factory = async_sessionmaker(engine, expire_on_commit=False)
 
 

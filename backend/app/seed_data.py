@@ -35,15 +35,3 @@ ORDERS = [
 PAST_SHOPS = ["American Eagle", "Colson Patisserie", "Meds Pharmacy", "DXL", "Pet Supplies Plus",
               "Samsung Service Center", "Colson Patisserie"]
 
-
-def smooth(points, steps=16):
-    """Catmull-Rom through the points (port of smoothRoute from the M1 mocks)."""
-    out = []
-    for i in range(len(points) - 1):
-        p0, p1, p2, p3 = points[max(i - 1, 0)], points[i], points[i + 1], points[min(i + 2, len(points) - 1)]
-        for s in range(steps):
-            t = s / steps
-            out.append([0.5 * (2 * p1[k] + (p2[k] - p0[k]) * t + (2 * p0[k] - 5 * p1[k] + 4 * p2[k] - p3[k]) * t**2
-                               + (3 * p1[k] - p0[k] - 3 * p2[k] + p3[k]) * t**3) for k in (0, 1)])
-    out.append(list(points[-1]))
-    return out

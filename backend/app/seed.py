@@ -2,13 +2,14 @@
 import asyncio
 from datetime import timedelta
 
-from argon2 import PasswordHasher
 from sqlalchemy import delete, select
 
 from app import clock
+from app.auth import hasher
 from app.db import session_factory, engine
 from app.models import Card, Order, Promo, Shop, User
-from app.seed_data import ADDRESS, CARDS, ORDERS, PAST_SHOPS, PROMOS, SHOPS, smooth
+from app.geo import build_route
+from app.seed_data import ADDRESS, CARDS, ORDERS, PAST_SHOPS, PROMOS, SHOPS
 from app.settings import settings
 
 DEMO_EMAIL = "julia_mayer@gmail.com"
@@ -36,7 +37,7 @@ async def seed(password: str | None = None) -> None:
             s.add(promo)
 
         await s.execute(delete(User).where(User.email == DEMO_EMAIL))  # FKs cascade to orders, cards, sessions
-        user = User(name="Julia Mayer", email=DEMO_EMAIL, password_hash=PasswordHasher().hash(password),
+        user = User(name="Julia Mayer", email=DEMO_EMAIL, password_hash=hasher.hash(password),
                     city="New York City", avatar_url="/avatar.png")
         s.add(user)
         await s.flush()
@@ -61,7 +62,7 @@ async def seed(password: str | None = None) -> None:
         for track, shop, amount, taxes, created, paid, dur in specs:
             sh = shops[shop]
             s.add(Order(user_id=user.id, shop_id=sh.id, tracking_number=track, address=label, lng=lng, lat=lat,
-                        amount=amount, taxes=taxes, discount=0, route=smooth([(sh.lng, sh.lat), (lng, lat)]),
+                        amount=amount, taxes=taxes, discount=0, route=build_route((sh.lng, sh.lat), (lng, lat)),
                         duration_s=dur, created_at=created, paid_at=paid))
 
         # exactly the newest delivery is unread: read-mark sits between the two latest deliveries

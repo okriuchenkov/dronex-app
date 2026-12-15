@@ -39,3 +39,8 @@ async def test_api_error_shape(client):
 
     r = await client.get("/api/_t_err")
     assert r.status_code == 409 and r.json() == {"message": "Taken", "field": "email"}
+
+
+async def test_broken_json_has_no_numeric_field(client):
+    r = await client.post("/api/auth/login", content='{"email":', headers={"content-type": "application/json"})
+    assert r.status_code == 422 and r.json()["field"] is None
