@@ -4,6 +4,7 @@ import {
   addCard, saveCardChanges, getOrder, listCards, listHistory, listOrders, matchesQuery, payOrder, quote, resetStore, subscribeTracking,
   type Order, type Promo, type TrackingUpdate,
 } from '@/api';
+import { smoothRoute } from '@/api/fixtures/route';
 
 test.beforeEach(resetStore);
 
@@ -86,4 +87,18 @@ test('listHistory: delivered only, newest first, search over all, paged', async 
   expect((await listHistory({ offset: 20 })).items).toHaveLength(1);
   expect((await listHistory({ query: ' colson ' })).total).toBe(5);
   expect((await listHistory({ query: 'zzz' })).items).toEqual([]);
+});
+
+test('smoothRoute passes through every control point and has no sharp turns', () => {
+  const controls: [number, number][] = [[0, 0], [1, 2], [3, 3], [4, 5]];
+  const r = smoothRoute(controls, 8);
+  expect(r).toHaveLength(3 * 8 + 1);
+  controls.forEach((c, i) => expect(r[i * 8]).toEqual(c));
+  // Max heading change between neighbouring segments stays small (a polyline through the controls turns ~30–60°).
+  const heading = (a: number[], b: number[]) => Math.atan2(b[1] - a[1], b[0] - a[0]);
+  for (let i = 1; i < r.length - 1; i++) {
+    let d = Math.abs(heading(r[i], r[i + 1]) - heading(r[i - 1], r[i]));
+    d = Math.min(d, 2 * Math.PI - d);
+    expect(d).toBeLessThan((15 * Math.PI) / 180);
+  }
 });

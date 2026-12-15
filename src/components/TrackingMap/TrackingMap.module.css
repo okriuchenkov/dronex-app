@@ -29,6 +29,42 @@
 
 .drone {
   box-shadow: 0 0 0 12px var(--color-overlay);
+  animation: pulse 2s ease-in-out infinite alternate;
+}
+
+.drone::after {
+  animation: spin 5s linear infinite;
+}
+
+/* Where the drone took off: a plain dot, ringed in the light theme so it shows on the pale map. */
+.origin {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--color-on-accent);
+}
+
+:global([data-theme='light']) .origin {
+  box-shadow: 0 0 0 3px var(--color-accent);
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(1turn);
+  }
+}
+
+@keyframes pulse {
+  to {
+    box-shadow: 0 0 0 8px var(--color-overlay);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .drone,
+  .drone::after {
+    animation: none;
+  }
 }
 
 /* Glyphs are masks so they take theme tokens instead of baked-in colours. */

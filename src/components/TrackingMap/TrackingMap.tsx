@@ -14,6 +14,7 @@ interface TrackingMapProps {
 }
 
 const token = process.env.NEXT_PUBLIC_MAPBOX_TOKEN;
+const GLIDE_MS = 1000; // = the tracking update interval
 
 const marker = (className: string) => {
   const el = document.createElement('div');
@@ -30,9 +31,20 @@ export default function TrackingMap({ route, position, theme }: TrackingMapProps
   const latest = useRef(position);
   const [failed, setFailed] = useState(false);
 
+  // Positions arrive about once a second; glide the marker between them instead of jumping.
+  // ponytail: straight line between two fixes, fine while a fix is a small step along the route.
   useEffect(() => {
+    const from = latest.current;
     latest.current = position;
-    drone.current?.setLngLat(position);
+    const start = performance.now();
+    let frame = 0;
+    const step = (now: number) => {
+      const t = Math.min(1, (now - start) / GLIDE_MS);
+      drone.current?.setLngLat([from[0] + (position[0] - from[0]) * t, from[1] + (position[1] - from[1]) * t]);
+      if (t < 1) frame = requestAnimationFrame(step);
+    };
+    frame = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(frame);
   }, [position]);
 
   useEffect(() => {
@@ -67,6 +79,7 @@ export default function TrackingMap({ route, position, theme }: TrackingMapProps
         m.remove();
         setFailed(true);
       });
+      new mapboxgl.Marker({ element: marker(s.origin) }).setLngLat(route[0]).addTo(m);
       new mapboxgl.Marker({ element: marker(s.home) }).setLngLat(route[route.length - 1]).addTo(m);
       drone.current = new mapboxgl.Marker({ element: marker(s.drone) }).setLngLat(latest.current).addTo(m);
     }, () => alive && setFailed(true));
