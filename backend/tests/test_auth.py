@@ -105,6 +105,16 @@ async def test_expired_session_is_401_and_deleted(client, clock):
         assert await s.scalar(select(func.count()).select_from(AuthSession)) == 0
 
 
+async def test_login_drops_expired_sessions(client, clock):
+    clock.set(auth.clock.now())
+    await register(client)
+    clock.advance(timedelta(days=31).total_seconds())
+    assert (await login(client)).status_code == 200
+    async with session_factory() as s:
+        assert await s.scalar(select(func.count()).select_from(AuthSession)) == 1
+        assert await s.scalar(select(AuthSession.expires_at)) > auth.clock.now()
+
+
 async def test_forged_cookie_is_401(client):
     client.cookies.set("dronex_session", "forged")
     assert (await client.get("/api/auth/session")).status_code == 401

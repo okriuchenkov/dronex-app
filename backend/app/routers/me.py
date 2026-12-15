@@ -1,13 +1,13 @@
 import uuid
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Request
 from sqlalchemy.exc import IntegrityError
 
-from app.auth import CurrentUser
+from app.auth import CurrentUser, drop_sessions, verify_password
 from app.db import SessionDep
 from app.errors import ApiError
 from app.models import User
-from app.schemas import Api, Email, Name
+from app.schemas import Api, Email, Name, Password
 
 router = APIRouter(prefix="/api/me", tags=["me"])
 
@@ -23,6 +23,7 @@ class UserOut(Api):
 class MeIn(Api):  # other fields (city, avatar, id) are server-owned and ignored
     name: Name | None = None
     email: Email | None = None
+    current_password: Password | None = None  # required only when the e-mail really changes
 
 
 def _out(user: User) -> UserOut:
@@ -35,12 +36,18 @@ async def me(user: CurrentUser) -> UserOut:
 
 
 @router.patch("")
-async def update_me(body: MeIn, user: CurrentUser, db: SessionDep) -> UserOut:
+async def update_me(body: MeIn, user: CurrentUser, db: SessionDep, request: Request) -> UserOut:
+    # body.email is normalized like sign-up (NFC, trimmed, lower case), so another case of the same address is no change
+    new_email = body.email is not None and body.email != user.email
+    # the password goes first: a wrong one must not reveal whether the new address is taken
+    if new_email and not await verify_password(user.password_hash, body.current_password or ""):
+        raise ApiError(400, "Wrong password", "currentPassword")
     if body.name is not None:
         user.name = body.name
-    if body.email is not None:
-        user.email = body.email  # normalized like sign-up: NFC, trimmed, lower case
     try:
+        if new_email:
+            user.email = body.email
+            await drop_sessions(db, user.id, keep=request)  # a stolen session must not outlive the address change
         await db.commit()  # unique e-mail settles the race with a concurrent sign-up too
     except IntegrityError:
         raise ApiError(409, "This e-mail is already registered", "email") from None
