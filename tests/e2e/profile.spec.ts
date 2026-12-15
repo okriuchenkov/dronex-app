@@ -159,6 +159,20 @@ test('remove all cards, saved with "Save changes", shows "Add credit card" after
   await shot(page, 'profile-no-cards');
 });
 
+test('add card: the number from the hint adds a card', async ({ page }) => {
+  await signUp(page);
+  await page.goto('/profile/cards/new');
+  const sheet = page.getByRole('dialog', { name: 'Add card' });
+  const hint = await sheet.getByText(/^Test card: /).innerText();
+  await sheet.getByRole('textbox', { name: 'Name' }).fill('Jane Doe');
+  await sheet.getByRole('textbox', { name: 'Card number' }).fill(hint.replace('Test card: ', ''));
+  await sheet.getByRole('textbox', { name: 'MM/YY' }).fill('12/30');
+  await sheet.getByRole('textbox', { name: 'CVV' }).fill('987');
+  await sheet.getByRole('button', { name: 'Add card' }).click();
+  await expect(page).toHaveURL('/profile');
+  await expect(page.getByText('4242')).toBeVisible();
+});
+
 test('add card: errors at the fields, only {holder, brand, last4, exp} leave the browser', async ({ page }) => {
   // Every request of the whole scenario: neither the number nor the CVV may appear in a URL or a body.
   const sent: { method: string; url: string; body: string }[] = [];
@@ -177,6 +191,9 @@ test('add card: errors at the fields, only {holder, brand, last4, exp} leave the
   const exp = sheet.getByRole('textbox', { name: 'MM/YY' });
   const cvv = sheet.getByRole('textbox', { name: 'CVV' });
   const submit = sheet.getByRole('button', { name: 'Add card' });
+  const hint = sheet.getByText('Test card: 4242 4242 4242 4242');
+  await expect(hint).toBeVisible();
+  await expect(number).toHaveAccessibleDescription('Test card: 4242 4242 4242 4242');
   await expect(number).toHaveAttribute('autocomplete', 'cc-number');
   await expect(number).not.toHaveAttribute('name');
   await expect(cvv).not.toHaveAttribute('name');
@@ -190,6 +207,8 @@ test('add card: errors at the fields, only {holder, brand, last4, exp} leave the
   await submit.click();
   await expect(number).toHaveAttribute('aria-invalid', 'true');
   await expect(sheet.getByText('Check the card number')).toBeVisible();
+  await expect(hint).toBeVisible(); // hint stays next to the error
+  await shot(page, 'add-card-error');
   await expect(cvv).toHaveValue(''); // CVV is dropped after every submit
 
   await number.fill('5555 5555 5555 4444');

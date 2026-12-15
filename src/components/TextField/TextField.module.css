@@ -41,6 +41,12 @@
   color: var(--color-text-secondary);
 }
 
+.hint {
+  margin: 6px 0 0;
+  color: var(--color-text-secondary);
+  font-size: 14px;
+}
+
 .error {
   margin: 6px 0 0;
   color: var(--color-link);

@@ -48,7 +48,7 @@ export const AddCardSheet = () => {
       {/* method="post" and no `name` on card inputs: a native (pre-hydration) submit can never put the number or CVV in the URL */}
       <form className={s.form} method="post" onSubmit={submit} noValidate>
         <TextField placeholder="Name" autoComplete="cc-name" value={form.holder} onChange={set('holder')} error={fieldError('holder')} />
-        <TextField placeholder="Card number" autoComplete="cc-number" inputMode="numeric" value={form.number} onChange={set('number')} error={fieldError('number')} />
+        <TextField placeholder="Card number" hint="Test card: 4242 4242 4242 4242" autoComplete="cc-number" inputMode="numeric" value={form.number} onChange={set('number')} error={fieldError('number')} />
         <div className={s.pair}>
           <TextField placeholder="MM/YY" autoComplete="cc-exp" inputMode="numeric" value={form.exp} onChange={set('exp')} error={fieldError('exp')} />
           <TextField placeholder="CVV" autoComplete="cc-csc" inputMode="numeric" value={form.cvv} onChange={set('cvv')} error={fieldError('cvv')} />
