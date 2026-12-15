@@ -67,6 +67,8 @@ Text = Annotated[str, AfterValidator(_text)]
 Email = Annotated[Text, AfterValidator(_norm_email), AfterValidator(_email)]
 Line = Annotated[str, Field(max_length=100), AfterValidator(_text), AfterValidator(_line)]
 Name = Annotated[Line, AfterValidator(_name)]
+# Ids from the client (uuid strings): the length check comes first, so a long value gets the length message.
+Id = Annotated[str, Field(max_length=100), AfterValidator(_text)]
 # Cap length: Argon2 is deliberately slow, a megabyte "password" is a cheap DoS.
 Password = Annotated[str, Field(max_length=1024)]
 
