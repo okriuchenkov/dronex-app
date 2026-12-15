@@ -2,8 +2,6 @@ import { ApiError } from './errors';
 import { api } from './http';
 import type { Session } from './types';
 
-// The session is the server's HttpOnly cookie; nothing about it is kept in the browser.
-
 export async function login(email: string, password: string): Promise<Session> {
   return api<Session>('POST', '/auth/login', { email, password });
 }

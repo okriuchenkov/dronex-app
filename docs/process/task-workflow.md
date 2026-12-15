@@ -15,7 +15,7 @@
 | In Review → Ready | review-agent | нужны правки, замечания оставлены в PR |
 | Testing → Ready to Merge | qa-agent | все критерии приёмки проверены |
 | Testing → Ready | qa-agent | найден баг, шаги воспроизведения в issue |
-| Ready to Merge → Done | координатор | `gh pr merge --squash --delete-branch` с разрешения владельца |
+| Ready to Merge → Done | координатор | `gh pr merge --squash --delete-branch` сам, после ревью и QA, без вопроса владельцу; затем отчитывается (решение владельца 2026-12-15) |
 | любой → Blocked | любой агент | нужен владелец, секрет или внешний шаг (причину написать в комментарии) |
 
 ## Команды хелпера
@@ -73,6 +73,7 @@ task-planner ставит метку `needs-design`; пока она есть, d
    и метку `m<N>`, если их ещё нет.
 3. Цикл: координатор (основная сессия) запускает `dev-agent`, до 3 параллельно на независимых задачах.
    `dev-agent`, `qa-agent` и `design-agent` объявлены с `isolation: worktree` — каждый запуск получает свой worktree
-   в `.claude/worktrees/` и не трогает чужие ветки. `review-agent` читает только `gh pr diff`, ему worktree не нужен.
+   в `.claude/worktrees/` и не трогает чужие ветки. `review-agent` тоже работает в своей копии: `uv sync`, свои базы `dronex_test_<h>` и `dronex_e2e_<h>`, как в его инструкции.
    Затем по мере появления задач в очередях запускаются `review-agent` и `qa-agent`.
-4. Задачи в Ready to Merge координатор вливает после подтверждения владельца.
+4. Задачи в Ready to Merge координатор вливает сам (без вопроса владельцу) и отчитывается. Спрашивать владельца — только про новые пакеты, удаление данных, секреты и изменения вне задачи.
+5. Проверки перед PR — локально (GitHub Actions не используем): `docker compose up -d db && cd backend && uv run pytest`, затем `npm run lint && npm run build && npm run test:e2e`.
