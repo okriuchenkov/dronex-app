@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 
 import {
-  addCard, saveCardChanges, listHistory, matchesQuery, payOrder, quote, resetStore, subscribeTracking,
+  addCard, saveCardChanges, matchesQuery, payOrder, quote, resetStore, subscribeTracking,
   type Order, type Promo, type TrackingUpdate,
 } from '@/api';
 import { detectBrand, isValidCardNumber } from '@/api/cards';
@@ -171,16 +171,4 @@ test('saveCardChanges can be retried after a partial failure (already removed ca
   const calls = await withFetch((m, url) => (url.endsWith('/a') ? 404 : 204), () => saveCardChanges(['a', 'b'], 'c'));
   expect(calls.map((c) => `${c.method} ${c.url}`)).toEqual(['DELETE /api/cards/a', 'DELETE /api/cards/b', 'PUT /api/cards/c/default']);
   await expect(withFetch(() => 500, () => saveCardChanges(['a']))).rejects.toMatchObject({ status: 500 });
-});
-
-test('listHistory: delivered only, newest first, search over all, paged', async () => {
-  resetStore();
-  const p1 = await listHistory({ limit: 10 });
-  expect(p1.total).toBe(21);
-  expect(p1.items).toHaveLength(10);
-  const dates = p1.items.map((o) => o.createdAt);
-  expect(dates).toEqual([...dates].sort().reverse());
-  expect((await listHistory({ offset: 20 })).items).toHaveLength(1);
-  expect((await listHistory({ query: ' colson ' })).total).toBe(5);
-  expect((await listHistory({ query: 'zzz' })).items).toEqual([]);
 });

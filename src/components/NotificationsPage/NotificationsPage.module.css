@@ -63,3 +63,4 @@
   background: var(--color-surface-2);
   font-size: 13px;
 }
+.error { margin: 0 0 16px; text-align: center; color: var(--color-text); font-size: 15px; }

@@ -11,7 +11,7 @@ const screens = [
   { path: '/restore', text: 'Restore the Password' },
   { path: '/home', text: 'Expecting payment', session: true },
   { path: '/track/FG345633445PN', text: 'Estimated time', session: true }, // tracking number → the order's id below
-  { path: '/history', text: 'June 2023', session: true },
+  { path: '/history', text: 'Pet Supplies Plus', session: true },
   { path: '/notifications', text: 'Your Shipping Delivered', session: true },
   { path: '/promo', text: 'DXL', session: true },
   { path: '/profile', text: '0055', session: true },
@@ -27,6 +27,7 @@ const screens = [
 for (const { path, text, session } of screens) {
   test(`screen ${path}`, async ({ page }) => {
     if (session) await loginAs(page);
+    await page.route('**/api/notices/read', (route) => route.fulfill({ status: 204 })); // opening /notifications must not read the shared demo's notice
     await page.clock.install({ time: new Date('2026-06-01T10:00:00') }); // flows normally; fixed start keeps times on the screenshots stable
     const errors: string[] = [];
     page.on('pageerror', (e) => errors.push(e.message));

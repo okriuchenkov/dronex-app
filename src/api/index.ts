@@ -9,5 +9,5 @@ export { subscribeTracking } from './tracking';
 export { getMe, updateMe } from './profile';
 export { listCards, addCard, saveCardChanges } from './cards';
 export { listPromos } from './promos';
-export { listNotices, unreadCount, clearNotices } from './notifications';
+export { listNotices, unreadCount, markNoticesRead, clearNotices } from './notifications';
 export { useApi } from './useApi';
