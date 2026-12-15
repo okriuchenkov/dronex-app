@@ -101,5 +101,7 @@ test('demo pays FD554385773PW with a promo: in flight, after a reload too; only 
   await page.getByRole('button', { name: 'Track FD554385773PW' }).click();
   await expect(page).toHaveURL(`/track/${await demoOrderId(page, 'FD554385773PW')}`);
   await expect(page.locator('[aria-current="step"]')).toContainText('Accepted');
+  // runs after every other test: nothing else changed Julia's cards (journey adds its card to a fresh user)
+  expect(await (await page.request.get('/api/cards')).json()).toHaveLength(2);
   expect(errors).toEqual([]);
 });
