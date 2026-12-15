@@ -19,7 +19,7 @@ export async function payOrder(id: string, { cardId, cvv, promoId }: { cardId: s
   const order = await getOrder(id); // awaits delay(), so the status check below sees any payment that won the race
   if (order.status !== 'awaiting_payment') throw new ApiError(409, 'This order has already been paid');
   if (!/^\d{3,4}$/.test(cvv)) throw new ApiError(400, 'CVV must be 3 or 4 digits', 'cvv');
-  if (!db.cards.some((c) => c.id === cardId)) throw new ApiError(400, 'Choose a card', 'cardId');
+  if (!cardId) throw new ApiError(400, 'Choose a card', 'cardId'); // which card: the server checks it from Task 11
   if (promoId && !db.promos.some((p) => p.id === promoId)) throw new ApiError(400, 'Promo not found', 'promoId');
   const paid: Order = { ...order, status: 'in_progress' };
   commit({ orders: db.orders.map((o) => (o.id === id ? paid : o)) });

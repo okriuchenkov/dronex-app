@@ -77,7 +77,8 @@ test('journey: onboarding → sign in → search → pay → track to Delivered 
   await shot(page, 'journey-10-add-card');
   await add.getByRole('button', { name: 'Add card' }).click();
   await expect(page).toHaveURL('/profile');
-  await expect(page.getByRole('group', { name: 'mastercard card ending 4444' })).toBeVisible();
+  // cards are on the API now: the demo is shared by both projects, so the other run may have added its 4444 too
+  await expect(page.getByRole('group', { name: 'mastercard card ending 4444' }).first()).toBeVisible();
   await shot(page, 'journey-11-card-added');
 
   const html = page.locator('html');

@@ -1,4 +1,3 @@
-import { cards } from './fixtures/cards';
 import { notices } from './fixtures/notifications';
 import { orders } from './fixtures/orders';
 import { promos } from './fixtures/promos';
@@ -7,7 +6,7 @@ import { invalidate } from './http';
 import type { Session } from './types';
 
 // In-memory mock DB. Mutations go through commit() so React (useApi) refetches. Reload resets it (spec).
-const initial = () => structuredClone({ orders, user, cards, promos, notices, trackingStart: {} as Record<string, number> });
+const initial = () => structuredClone({ orders, promos, notices, trackingStart: {} as Record<string, number> });
 export type Db = ReturnType<typeof initial>;
 
 export let db: Db = initial();
@@ -23,13 +22,13 @@ export function resetStore(): void {
 }
 
 // ponytail: the fixtures are the demo account's data; any other signed-in account starts empty
-// (no orders, cards, notices; its own name and e-mail). Goes away with the mocks (Tasks 10–12, 15).
+// (no orders, notices). Goes away with the mocks (Tasks 11–12, 15).
 let account = user.email;
-export function setAccount({ email, name }: Session): void {
+export function setAccount({ email }: Session): void {
   if (email === account) return;
   account = email;
   const fresh = initial();
-  db = email === user.email ? fresh : { ...fresh, orders: [], cards: [], notices: [], user: { ...fresh.user, name, email } };
+  db = email === user.email ? fresh : { ...fresh, orders: [], notices: [] };
   invalidate();
 }
 

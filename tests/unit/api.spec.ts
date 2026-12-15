@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 
 import {
-  addCard, saveCardChanges, getOrder, listCards, listHistory, listOrders, matchesQuery, payOrder, quote, resetStore, subscribeTracking,
+  addCard, saveCardChanges, getOrder, listHistory, listOrders, matchesQuery, payOrder, quote, resetStore, subscribeTracking,
   type Order, type Promo, type TrackingUpdate,
 } from '@/api';
 import { smoothRoute } from '@/api/fixtures/route';
@@ -30,13 +30,37 @@ test('quote applies promo to amount only', async () => {
   expect(quote(o, { discountPercent: 20 } as Promo).total).toBe(20.44);
 });
 
-test('addCard keeps only last4', async () => {
-  const card = await addCard({ holder: 'Julia Mayer', number: '4242 4242 4242 4242', exp: '12/30', cvv: '123' });
-  expect(card).toMatchObject({ brand: 'visa', last4: '4242' });
-  expect(JSON.stringify(await listCards())).not.toContain('4242424242424242');
-  await expect(addCard({ holder: 'J', number: '4242 4242 4242 4241', exp: '12/30', cvv: '123' })).rejects.toMatchObject({ status: 400 });
-  await expect(addCard({ holder: 'J', number: '4242424242424242', exp: '01/20', cvv: '123' })).rejects.toMatchObject({ status: 400 });
-  await expect(addCard({ holder: 'J', number: '4242424242424242', exp: '12/30', cvv: '12' })).rejects.toMatchObject({ status: 400 });
+// Card calls go to the API: fetch is replaced and records what would leave the browser.
+async function withFetch(reply: (method: string, url: string) => number, run: () => Promise<void>) {
+  const calls: { method: string; url: string; body?: string }[] = [];
+  const real = globalThis.fetch;
+  globalThis.fetch = (async (url: string, init: RequestInit = {}) => {
+    const method = init.method ?? 'GET';
+    calls.push({ method, url, body: init.body as string | undefined });
+    const status = reply(method, url);
+    return new Response(status === 204 ? null : JSON.stringify({ id: 'c1', message: 'Card not found' }), { status });
+  }) as typeof fetch;
+  try {
+    await run();
+  } finally {
+    globalThis.fetch = real;
+  }
+  return calls;
+}
+
+test('addCard checks the number, expiry, CVV and name in the browser and sends only holder, brand, last4, exp', async () => {
+  const calls = await withFetch(() => 201, async () => {
+    const bad = [
+      { number: '4242 4242 4242 4241' }, { exp: '01/20' }, { cvv: '12' }, { holder: ' ' }, { holder: '4242 4242 4242 4242' },
+    ];
+    for (const b of bad) {
+      await expect(addCard({ holder: 'Julia Mayer', number: '4242424242424242', exp: '12/30', cvv: '123', ...b })).rejects.toMatchObject({ status: 400 });
+    }
+    await addCard({ holder: ' Julia Mayer ', number: '5555 5555 5555 4444', exp: '12/30', cvv: '123' });
+  });
+  expect(calls).toHaveLength(1); // nothing leaves the browser while a check fails
+  expect(calls[0]).toMatchObject({ method: 'POST', url: '/api/cards' });
+  expect(JSON.parse(calls[0].body!)).toEqual({ holder: 'Julia Mayer', brand: 'mastercard', last4: '4444', exp: '12/30' });
 });
 
 test('matchesQuery trims and ignores case', () => {
@@ -71,10 +95,9 @@ test('tracking runs stages to delivered', async () => {
 });
 
 test('saveCardChanges can be retried after a partial failure (already removed card = 404 = ok)', async () => {
-  const [a, b] = await listCards();
-  await saveCardChanges([a.id]); // first save removed `a`, then failed on the next step
-  await saveCardChanges([a.id, b.id]); // retry must not throw 404
-  expect(await listCards()).toEqual([]);
+  const calls = await withFetch((m, url) => (url.endsWith('/a') ? 404 : 204), () => saveCardChanges(['a', 'b'], 'c'));
+  expect(calls.map((c) => `${c.method} ${c.url}`)).toEqual(['DELETE /api/cards/a', 'DELETE /api/cards/b', 'PUT /api/cards/c/default']);
+  await expect(withFetch(() => 500, () => saveCardChanges(['a']))).rejects.toMatchObject({ status: 500 });
 });
 
 test('listHistory: delivered only, newest first, search over all, paged', async () => {
