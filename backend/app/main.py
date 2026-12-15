@@ -1,10 +1,28 @@
+import logging
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI
 
-from app import errors
+from app import cleanup, errors
 from app.routers import auth, cards, history, me, notices, password_reset, promos, shops
 from app.routers import orders as orders_router
 
-app = FastAPI(title="Dronex API")
+# uvicorn configures only its own loggers; give ours (app.*) INFO and a handler, other loggers keep their levels.
+_log = logging.getLogger("app")
+if not _log.handlers:
+    _log.setLevel(logging.INFO)
+    _h = logging.StreamHandler()
+    _h.setFormatter(logging.Formatter("%(levelname)s:     %(name)s: %(message)s"))
+    _log.addHandler(_h)
+
+
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    await cleanup.run_safely()  # schedule on the host: the Deploy milestone
+    yield
+
+
+app = FastAPI(title="Dronex API", lifespan=lifespan)
 errors.install(app)
 app.include_router(auth.router)
 app.include_router(password_reset.router)
