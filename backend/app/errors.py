@@ -43,9 +43,9 @@ def install(app: FastAPI) -> None:
 
 def _allowed_origins() -> set[str]:
     if settings.allowed_origins.strip():
-        return {o.strip().rstrip("/") for o in settings.allowed_origins.split(",") if o.strip()}
+        return {o.strip().rstrip("/").lower() for o in settings.allowed_origins.split(",") if o.strip()}
     u = urlsplit(settings.app_url)
-    return {f"{u.scheme}://{u.netloc}"}
+    return {f"{u.scheme}://{u.netloc}".lower()}  # browsers send Origin in lower case
 
 
 class _Boundaries:
@@ -71,7 +71,12 @@ class _Boundaries:
             await send(message)
 
         h = Headers(scope=scope)
-        length = int(h.get("content-length") or 0)
+        try:
+            length = int(h.get("content-length") or 0)
+        except ValueError:
+            length = -1
+        if length < 0:  # uvicorn/h11 already rejects these; this guards other servers and test transports
+            return await _err(400, "Invalid Content-Length")(scope, receive, send_with_headers)
         if scope["method"] in BODY_METHODS:
             origin = h.get("origin")
             if origin is not None and origin not in _allowed_origins():  # no Origin = not a browser, no CSRF

@@ -85,3 +85,18 @@ async def test_api_headers(client):
         await client.post("/api/auth/login", content="x", headers={"content-type": "text/plain"}),  # 415
     ):
         assert_api_headers(r)
+
+
+async def test_bad_content_length(client):
+    for value in ("abc", "-1"):
+        r = await client.post("/api/auth/logout", headers={"content-length": value})
+        assert r.request.headers["content-length"] == value
+        assert r.status_code == 400 and r.json() == {"message": "Invalid Content-Length", "field": None}
+        assert_api_headers(r)
+
+
+async def test_origins_case_insensitive(client, monkeypatch):
+    monkeypatch.setattr(settings, "app_url", "http://MyHost:3000/path")
+    assert (await client.post("/api/auth/logout", headers={"origin": "http://myhost:3000"})).status_code == 204
+    monkeypatch.setattr(settings, "allowed_origins", "HTTP://Phone.Local:3000")
+    assert (await client.post("/api/auth/logout", headers={"origin": "http://phone.local:3000"})).status_code == 204

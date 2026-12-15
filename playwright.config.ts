@@ -44,6 +44,8 @@ export default defineConfig({
         SMTP_PASSWORD: '',
         SMTP_STARTTLS: 'false',
         APP_URL: url,
+        // An ALLOWED_ORIGINS from backend/.env would not list this port: every POST would get 403.
+        ALLOWED_ORIGINS: url,
       },
     },
     {
