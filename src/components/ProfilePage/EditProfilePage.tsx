@@ -8,6 +8,7 @@ import { ApiError, getMe, updateMe, useApi, type User } from '@/api';
 import { AppHeader } from '../AppHeader/AppHeader';
 import { Button } from '../Button/Button';
 import { TextField } from '../TextField/TextField';
+import { LoadError } from './ProfilePage';
 
 import s from './Profile.module.css';
 
@@ -53,11 +54,11 @@ const Form = ({ me }: { me: User }) => {
 };
 
 export const EditProfilePage = () => {
-  const { data: me } = useApi(getMe, []);
+  const { data: me, error, reload } = useApi(getMe, []);
   return (
     <div className={s.page}>
       <AppHeader title="Edit Profile" />
-      <main className={s.body}>{me && <Form me={me} />}</main>
+      <main className={s.body}>{me ? <Form me={me} /> : error && <LoadError what="profile" onRetry={reload} />}</main>
     </div>
   );
 };

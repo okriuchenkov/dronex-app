@@ -13,8 +13,9 @@ import s from './Profile.module.css';
 
 type Field = 'holder' | 'number' | 'exp' | 'cvv';
 
-// Card data rule: the full number and CVV live only in this form's state and go straight to addCard().
-// CVV is dropped after every submit, the number on success (the sheet unmounts). Error texts never echo input.
+// Card data rule: the full number and CVV live only in this form's state and go straight to addCard(), which checks them
+// and sends only {holder, brand, last4, exp}. CVV is dropped after every submit, the number on success (the sheet
+// unmounts). Error texts never echo input.
 export const AddCardSheet = () => {
   const router = useRouter();
   const [form, setForm] = useState<Record<Field, string>>({ holder: '', number: '', exp: '', cvv: '' });
@@ -34,7 +35,9 @@ export const AddCardSheet = () => {
       close();
     } catch (err) {
       setForm((f) => ({ ...f, cvv: '' }));
-      setError(err instanceof ApiError ? { field: err.field, message: err.message } : { message: 'Could not add the card' });
+      if (!(err instanceof ApiError)) return setError({ message: 'Could not add the card' });
+      // the server knows the number only as brand + last4: its errors on them belong to the number field
+      setError({ field: err.field === 'brand' || err.field === 'last4' ? 'number' : err.field, message: err.message });
     } finally {
       setBusy(false);
     }

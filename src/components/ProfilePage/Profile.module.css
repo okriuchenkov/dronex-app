@@ -50,6 +50,15 @@
   text-underline-offset: 10px;
 }
 
+button.edit {
+  padding: 0;
+  border: 0;
+  background: none;
+  font-family: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
 .edit:focus-visible,
 .addRow:focus-visible,
 .plus:focus-visible,

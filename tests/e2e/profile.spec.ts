@@ -1,30 +1,62 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 
-import { loginAs, shot } from '../helpers';
+import { DEMO_EMAIL, loginAs, shot, signUp } from '../helpers';
 
-// The mock store lives in memory and resets on reload: move between screens by clicking, not page.goto.
-test.beforeEach(async ({ page }) => {
+// The demo (Julia) is shared by all tests and both projects at once: her data is only read here.
+// Every change goes to a fresh user (signUp, named "E2E User"), whose cards are added straight through the API.
+// Cardholder names have no digits (the browser and the server refuse them), hence "Jane Doe".
+async function addCards(page: Page, cards: { brand: 'visa' | 'mastercard'; last4: string }[]): Promise<void> {
+  for (const c of cards) {
+    const r = await page.request.post('/api/cards', { data: { holder: 'Jane Doe', exp: '12/30', ...c } });
+    expect(r.status()).toBe(201);
+  }
+}
+const twoVisas = [{ brand: 'visa' as const, last4: '0055' }, { brand: 'visa' as const, last4: '8668' }];
+
+test('Julia sees her personal data, accounts and cards', async ({ page }) => {
   await loginAs(page);
-});
-
-test('profile shows personal data, accounts and cards', async ({ page }) => {
   await page.goto('/profile');
   await expect(page.getByText('Julia Mayer').first()).toBeVisible();
-  await expect(page.getByText('julia_mayer@gmail.com')).toBeVisible();
+  await expect(page.getByText(DEMO_EMAIL)).toBeVisible();
   await expect(page.getByText('Connected', { exact: true })).toBeVisible();
   await expect(page.getByText('Disconnected')).toBeVisible();
   await expect(page.getByRole('group', { name: 'visa card ending 0055' })).toBeVisible();
   await expect(page.getByRole('group', { name: 'visa card ending 8668' })).toBeVisible();
+  await expect(page.getByRole('group', { name: /card ending/ })).toHaveCount(2); // exactly the seeded two: no test adds to hers
   await expect(page.getByRole('link', { name: /Notifications, 1 unread/ })).toBeVisible();
   await shot(page, 'profile');
 });
 
-test('edit profile: empty name is an error at the field, new name shows in profile and menu', async ({ page }) => {
+test('profile, edit profile and edit cards: a failed load says so and "Try again" loads it', async ({ page }) => {
+  await signUp(page);
+  await addCards(page, twoVisas);
+  // The API is down until "Try again" (the side menu asks for the profile too, so failing one request is not enough).
+  const fail = (url: string) => page.route(url, (r) => r.fulfill({ status: 503, json: { message: 'Unavailable', field: null } }));
+  for (const [path, url, text, loaded] of [
+    ['/profile', '**/api/me', 'Couldn’t load your profile.', page.getByText('E2E User')],
+    ['/profile', '**/api/cards', 'Couldn’t load your cards.', page.getByRole('group', { name: 'visa card ending 0055' })],
+    ['/profile/edit', '**/api/me', 'Couldn’t load your profile.', page.getByRole('textbox', { name: 'Name' })],
+    ['/profile/cards', '**/api/cards', 'Couldn’t load your cards.', page.getByRole('radio', { name: /0055/ })],
+  ] as const) {
+    await fail(url);
+    await page.goto(path);
+    const alert = page.getByRole('alert').filter({ hasText: text }); // not Next's empty route announcer
+    await expect(alert).toBeVisible();
+    await page.unroute(url);
+    await page.getByRole('button', { name: 'Try again' }).click();
+    await expect(loaded).toBeVisible();
+    await expect(alert).toHaveCount(0);
+  }
+});
+
+test('edit profile: errors at the field (empty name, e-mail taken), new name kept after reload', async ({ page }) => {
+  await signUp(page);
   await page.goto('/profile');
   await page.getByRole('link', { name: 'Edit personal information' }).click();
   await expect(page).toHaveURL('/profile/edit');
   const name = page.getByRole('textbox', { name: 'Name' });
-  await expect(name).toHaveValue('Julia Mayer');
+  const email = page.getByRole('textbox', { name: 'E-mail' });
+  await expect(name).toHaveValue('E2E User');
   await shot(page, 'edit-profile');
 
   await name.fill('  ');
@@ -32,9 +64,19 @@ test('edit profile: empty name is an error at the field, new name shows in profi
   await expect(name).toHaveAttribute('aria-invalid', 'true');
   await expect(page.getByText('Enter your name')).toBeVisible();
 
+  const mine = await email.inputValue();
   await name.fill('Julia Smith');
+  await email.fill(DEMO_EMAIL); // the server's 409 lands at the e-mail field
+  await page.getByRole('button', { name: 'Save changes' }).click();
+  await expect(email).toHaveAttribute('aria-invalid', 'true');
+  await expect(page.getByText('This e-mail is already registered')).toBeVisible();
+  await expect(name).not.toHaveAttribute('aria-invalid');
+
+  await email.fill(mine);
   await page.getByRole('button', { name: 'Save changes' }).click();
   await expect(page).toHaveURL('/profile');
+  await expect(page.getByText('Julia Smith')).toBeVisible();
+  await page.reload();
   await expect(page.getByText('Julia Smith')).toBeVisible();
   await page.getByRole('button', { name: 'Menu' }).click();
   const menu = page.getByRole('dialog', { name: 'Menu' });
@@ -44,6 +86,8 @@ test('edit profile: empty name is an error at the field, new name shows in profi
 });
 
 test('remove card is only marked until "Save changes"; leaving without saving removes nothing', async ({ page }) => {
+  await signUp(page);
+  await addCards(page, twoVisas);
   await page.goto('/profile');
   await page.getByRole('link', { name: 'Edit credit cards' }).click();
   await expect(page).toHaveURL('/profile/cards');
@@ -59,34 +103,58 @@ test('remove card is only marked until "Save changes"; leaving without saving re
 
   await page.goBack(); // leave without saving
   await expect(page).toHaveURL('/profile');
+  await page.reload();
   await expect(page.getByRole('group', { name: 'visa card ending 8668' })).toBeVisible();
 });
 
-test('remove all cards, saved with "Save changes", shows "Add credit card"', async ({ page }) => {
-  await page.goto('/profile');
-  await page.getByRole('link', { name: 'Edit credit cards' }).click();
+test('"Save changes" removes cards and moves the default; kept after reload', async ({ page }) => {
+  await signUp(page);
+  await addCards(page, [...twoVisas, { brand: 'visa', last4: '1111' }]);
+  await page.goto('/profile/cards');
   for (const last4 of ['0055', '8668']) {
     await page.getByRole('button', { name: `Remove card ending ${last4}` }).click();
     await page.getByRole('dialog', { name: 'Remove card?' }).getByRole('button', { name: 'Remove' }).click();
     await expect(page.getByRole('button', { name: `Keep card ending ${last4}` })).toBeVisible();
   }
-  await page.getByRole('button', { name: 'Keep card ending 0055' }).click(); // undo works
-  await expect(page.getByRole('button', { name: 'Remove card ending 0055' })).toBeVisible();
-  await page.getByRole('button', { name: 'Remove card ending 0055' }).click();
-  await page.getByRole('dialog', { name: 'Remove card?' }).getByRole('button', { name: 'Remove' }).click();
+  await page.getByRole('button', { name: 'Keep card ending 8668' }).click(); // undo works
+  await page.getByRole('radio', { name: /8668/ }).check(); // new default
   await page.getByRole('button', { name: 'Save changes' }).click();
   await expect(page).toHaveURL('/profile');
-  await expect(page.getByRole('link', { name: 'Add credit card' })).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole('group', { name: 'visa card ending 0055' })).toHaveCount(0);
+  await expect(page.getByRole('group', { name: 'visa card ending 8668' })).toBeVisible();
+  await page.goto('/profile/cards');
+  await expect(page.getByRole('radio', { name: /8668/ })).toBeChecked();
+});
+
+test('remove all cards, saved with "Save changes", shows "Add credit card" after reload', async ({ page }) => {
+  await signUp(page);
+  await addCards(page, twoVisas);
+  await page.goto('/profile/cards');
+  for (const last4 of ['0055', '8668']) {
+    await page.getByRole('button', { name: `Remove card ending ${last4}` }).click();
+    await page.getByRole('dialog', { name: 'Remove card?' }).getByRole('button', { name: 'Remove' }).click();
+  }
+  await page.getByRole('button', { name: 'Save changes' }).click();
+  await expect(page).toHaveURL('/profile');
+  await page.reload();
+  await expect(page.getByText('Add credit card')).toBeVisible(); // the full-width row, shown only without cards
+  await expect(page.getByRole('group', { name: /card ending/ })).toHaveCount(0);
+  await expect(page.getByText('E2E User')).toBeVisible(); // the profile has loaded too, as in 32-profile-no-cards
   await shot(page, 'profile-no-cards');
 });
 
-test('add card: field errors, then only last4 is kept', async ({ page }) => {
+test('add card: errors at the fields, only {holder, brand, last4, exp} leave the browser', async ({ page }) => {
+  // Every request of the whole scenario: neither the number nor the CVV may appear in a URL or a body.
+  const sent: { method: string; url: string; body: string }[] = [];
+  page.on('request', (r) => sent.push({ method: r.method(), url: r.url(), body: r.postData() ?? '' }));
+  await signUp(page);
   await page.goto('/profile');
   await page.getByRole('link', { name: 'Add credit card' }).click();
   await expect(page).toHaveURL('/profile/cards/new');
   const sheet = page.getByRole('dialog', { name: 'Add card' });
   await expect(sheet).toBeVisible();
-  await expect(page.getByRole('group', { name: 'visa card ending 0055' })).toBeVisible(); // profile behind the sheet has loaded
+  await expect(page.getByText('E2E User')).toBeVisible(); // profile behind the sheet has loaded
   await shot(page, 'add-card');
 
   const holder = sheet.getByRole('textbox', { name: 'Name' });
@@ -99,58 +167,119 @@ test('add card: field errors, then only last4 is kept', async ({ page }) => {
   await expect(cvv).not.toHaveAttribute('name');
   await expect(cvv).toHaveAttribute('inputmode', 'numeric');
 
-  await holder.fill('Julia Mayer');
-  await number.fill('4242 4242 4242 4241');
+  // Browser checks: nothing is sent while any of them fails.
+  await holder.fill('Jane Doe');
+  await number.fill('5555 5555 5555 4443');
   await exp.fill('12/30');
-  await cvv.fill('123');
+  await cvv.fill('987');
   await submit.click();
   await expect(number).toHaveAttribute('aria-invalid', 'true');
   await expect(sheet.getByText('Check the card number')).toBeVisible();
   await expect(cvv).toHaveValue(''); // CVV is dropped after every submit
 
-  await number.fill('4242 4242 4242 4242');
+  await number.fill('5555 5555 5555 4444');
   await exp.fill('01/20');
-  await cvv.fill('123');
+  await cvv.fill('987');
   await submit.click();
   await expect(exp).toHaveAttribute('aria-invalid', 'true');
   await expect(number).not.toHaveAttribute('aria-invalid');
 
   await exp.fill('12/30');
-  await cvv.fill('12');
+  await cvv.fill('98');
   await submit.click();
   await expect(cvv).toHaveAttribute('aria-invalid', 'true');
   await expect(sheet.getByText('CVV must be 3 or 4 digits')).toBeVisible();
 
-  await cvv.fill('123');
+  await holder.fill('5555 5555 5555 4444'); // the number pasted into the name never leaves the browser either
+  await cvv.fill('987');
   await submit.click();
+  await expect(holder).toHaveAttribute('aria-invalid', 'true');
+  await expect(sheet.getByText("The name can't contain digits")).toBeVisible();
+  expect(sent.filter((r) => r.method === 'POST' && r.url.endsWith('/api/cards'))).toEqual([]);
+
+  // A server error (e.g. its clock says the card has expired) is shown at its field.
+  await page.route('**/api/cards', (r) => r.fulfill({ status: 422, json: { message: 'Check the expiry date', field: 'exp' } }), { times: 1 });
+  await holder.fill('Jane Doe');
+  await cvv.fill('987');
+  await submit.click();
+  await expect(exp).toHaveAttribute('aria-invalid', 'true');
+  await expect(sheet.getByText('Check the expiry date')).toBeVisible();
+
+  await cvv.fill('987');
+  const post = page.waitForRequest((r) => r.url().endsWith('/api/cards') && r.method() === 'POST');
+  await submit.click();
+  expect((await post).postDataJSON()).toEqual({ holder: 'Jane Doe', brand: 'mastercard', last4: '4444', exp: '12/30' });
   await expect(page).toHaveURL('/profile');
-  await expect(page.getByRole('group', { name: 'visa card ending 4242' })).toBeVisible();
-  const storage = await page.evaluate(() => JSON.stringify(localStorage));
-  for (const secret of ['4242424242424242', '4242 4242', '123']) expect(storage).not.toContain(secret);
-  expect(page.url()).not.toContain('4242');
+  await expect(page.getByRole('group', { name: 'mastercard card ending 4444' })).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole('group', { name: 'mastercard card ending 4444' })).toBeVisible();
+
+  const storage = await page.evaluate(() => JSON.stringify({ ...localStorage, ...sessionStorage }));
+  for (const secret of ['5555555555554444', '5555 5555', '987']) {
+    expect(storage).not.toContain(secret);
+    for (const r of sent) expect(r.url + r.body).not.toContain(secret);
+  }
 });
 
 test('edit cards: spinner while loading (no "Add credit card" flash), Mastercard shown with its logo', async ({ page }) => {
-  await page.clock.install();
-  await page.clock.pauseAt(Date.now() + 1000); // listCards' delay never fires until we run the clock
+  await signUp(page);
+  await addCards(page, [{ brand: 'visa', last4: '0055' }, { brand: 'mastercard', last4: '4444' }]);
+  let release = () => {};
+  const held = new Promise<void>((r) => (release = r));
+  await page.route('**/api/cards', async (r) => (await held, r.continue()));
   await page.goto('/profile/cards');
   await expect(page.getByRole('status', { name: 'Loading' })).toBeVisible();
   await expect(page.getByText('Add credit card')).toHaveCount(0);
-  await page.clock.resume();
-  await expect(page.getByText('**** 0055')).toBeVisible();
-
-  // add a Mastercard (test number), then open the edit list by clicks: the mock store resets on reload
-  await page.goto('/profile');
-  await page.getByRole('link', { name: 'Add credit card' }).click();
-  const add = page.getByRole('dialog', { name: 'Add card' });
-  await add.getByRole('textbox', { name: 'Name' }).fill('Julia Mayer');
-  await add.getByRole('textbox', { name: 'Card number' }).fill('5555 5555 5555 4444');
-  await add.getByRole('textbox', { name: 'MM/YY' }).fill('12/30');
-  await add.getByRole('textbox', { name: 'CVV' }).fill('123');
-  await add.getByRole('button', { name: 'Add card' }).click();
-  await page.getByRole('link', { name: 'Edit credit cards' }).click();
+  release();
   const row = page.getByRole('listitem').filter({ hasText: '**** 4444' });
   await expect(row.locator('img[src*="mastercard_logo"]')).toBeVisible();
   await expect(row).not.toContainText('MC');
   await shot(page, 'edit-cards-mastercard');
 });
+
+// Review Focus 4: the session is gone and the 401 comes on a data request (not on the session check) → /sign.
+// The form stays on its screen, so no screen change re-asks the session first.
+const actions = {
+  'save profile (PATCH /api/me)': {
+    url: '/api/me',
+    open: async (page: Page) => {
+      await page.goto('/profile/edit');
+      await expect(page.getByRole('textbox', { name: 'Name' })).toHaveValue('E2E User');
+    },
+    act: (page: Page) => page.getByRole('button', { name: 'Save changes' }).click(),
+  },
+  'add card (POST /api/cards)': {
+    url: '/api/cards',
+    open: async (page: Page) => {
+      await page.goto('/profile/cards/new');
+      await expect(page.getByText('E2E User')).toBeVisible();
+    },
+    act: async (page: Page) => {
+      const sheet = page.getByRole('dialog', { name: 'Add card' });
+      await sheet.getByRole('textbox', { name: 'Name' }).fill('Jane Doe');
+      await sheet.getByRole('textbox', { name: 'Card number' }).fill('5555 5555 5555 4444');
+      await sheet.getByRole('textbox', { name: 'MM/YY' }).fill('12/30');
+      await sheet.getByRole('textbox', { name: 'CVV' }).fill('987');
+      await sheet.getByRole('button', { name: 'Add card' }).click();
+    },
+  },
+};
+for (const [name, { url, open, act }] of Object.entries(actions)) {
+  test(`session gone, 401 on ${name} → /sign`, async ({ page }) => {
+    const errors: string[] = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    await signUp(page);
+    const checked = page.waitForResponse((r) => r.url().endsWith('/api/auth/session') && r.ok());
+    await open(page);
+    await checked;
+    const denied: string[] = [];
+    page.on('response', (r) => r.status() === 401 && denied.push(new URL(r.url()).pathname));
+    await page.context().clearCookies();
+    await act(page);
+
+    await expect(page).toHaveURL('/sign');
+    await expect(page.getByRole('heading', { name: 'Sign In' })).toBeVisible();
+    expect(denied[0]).toBe(url);
+    expect(errors).toEqual([]);
+  });
+}
