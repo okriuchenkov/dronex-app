@@ -10,16 +10,18 @@ API принимает запросы только с общим `PROXY_SECRET`;
 
 ## Порядок (адреса зависят друг от друга)
 
-1. Neon (шаг 2) → строка `DATABASE_URL`.
-2. Vercel: создать проект (шаг 5), **не** вписывая `API_URL` пока нет Render. Взять точный адрес сайта: Project → Settings → Domains
+1. Сгенерировать `PROXY_SECRET` (шаг 1) и сохранить: он понадобится в Render и в Vercel.
+2. Neon (шаг 2) → строка `DATABASE_URL`.
+3. Vercel: создать проект (шаг 5), **не** вписывая `API_URL` пока нет Render. Взять точный адрес сайта: Project → Settings → Domains
    (например `https://<проект>.vercel.app`; если имя проекта занято, Vercel добавит суффикс, `https://<проект>-<суффикс>.vercel.app`).
    Нужен именно тот адрес, что показан в Domains, без `/` в конце и без порта.
-3. Resend (шаг 3) → ключ.
-4. Render (шаг 4): `APP_URL` и `ALLOWED_ORIGINS` = `https://<точный-адрес>` из шага 2. Дождаться деплоя, взять адрес Render.
-5. Vercel: вписать `API_URL` = адрес Render, `PROXY_SECRET`, `NEXT_PUBLIC_MAPBOX_TOKEN` → **Redeploy**.
+4. Mapbox (шаг 6): создать отдельный публичный токен для прода с URL restrictions на этот точный адрес.
+5. Resend (шаг 3) → ключ.
+6. Render (шаг 4): `APP_URL` и `ALLOWED_ORIGINS` = `https://<точный-адрес>` из шага 3. Дождаться деплоя, взять адрес Render.
+7. Vercel: вписать `API_URL` = адрес Render, `PROXY_SECRET`, `NEXT_PUBLIC_MAPBOX_TOKEN` (прод-токен из шага 4) → **Redeploy**.
    `NEXT_PUBLIC_MAPBOX_TOKEN` встраивается в сайт при сборке, поэтому после **любого** изменения переменных Vercel нужен Redeploy
    (Deployments → последний → ⋯ → Redeploy).
-6. Mapbox (шаг 6): ограничить токен адресом сайта. Затем проверка (шаг 8).
+8. Проверка (шаг 8).
 
 ## 2. Neon (база)
 
@@ -68,8 +70,9 @@ Origin отклонит вход, а с общими переменными он
 
 ## 6. Mapbox
 
-В кабинете Mapbox у токена задать **URL restrictions**: адрес сайта `https://<точный-адрес>`. Токен виден в браузере,
-ограничение по URL — его защита.
+Создать **отдельный публичный токен для прода** (Access tokens → Create a token) с **URL restrictions** на точный адрес сайта
+`https://<точный-адрес>`; его вписывают в Vercel как `NEXT_PUBLIC_MAPBOX_TOKEN`. Токен из локального `.env.local` не ограничивать:
+иначе карта на localhost перестанет работать. Токен виден в браузере, ограничение по URL — его защита.
 
 ## 7. Откат
 
