@@ -1,9 +1,9 @@
 import { ApiError } from './errors';
-import { commit, db, delay } from './store';
+import { api } from './http';
 import type { Card, NewCardInput } from './types';
 
 // Card data rule: validate the full number and CVV here, keep only brand + last4. Never store or log them.
-const digits = (n: string) => n.replace(/\s/g, '');
+const digits = (n: string) => n.replace(/[\s-]/g, ''); // as pasted from a password manager: spaces or dashes
 
 export function isValidCardNumber(n: string): boolean {
   const d = digits(n);
@@ -20,7 +20,7 @@ export function isValidCardNumber(n: string): boolean {
 export function detectBrand(n: string): 'visa' | 'mastercard' | null {
   const d = digits(n);
   if (/^4/.test(d)) return 'visa';
-  if (/^(5[1-5]|2[2-7])/.test(d)) return 'mastercard';
+  if (/^(5[1-5]|222[1-9]|22[3-9]\d|2[3-6]\d\d|27[01]\d|2720)/.test(d)) return 'mastercard'; // 51–55, 2221–2720
   return null;
 }
 
@@ -31,37 +31,22 @@ function isFutureExp(exp: string): boolean {
 }
 
 export async function listCards(): Promise<Card[]> {
-  await delay();
-  return db.cards;
+  return api<Card[]>('GET', '/cards');
 }
 
+// Only {holder, brand, last4, exp} leave the browser; the server forbids any other field.
 export async function addCard({ holder, number, exp, cvv }: NewCardInput): Promise<Card> {
-  await delay();
   if (!holder.trim()) throw new ApiError(400, 'Enter the cardholder name', 'holder');
+  if (/\d/.test(holder)) throw new ApiError(400, "The name can't contain digits", 'holder'); // a pasted card number stays here
   const brand = detectBrand(number);
   if (!isValidCardNumber(number) || !brand) throw new ApiError(400, 'Check the card number', 'number');
   if (!isFutureExp(exp)) throw new ApiError(400, 'Check the expiry date', 'exp');
   if (!/^\d{3,4}$/.test(cvv)) throw new ApiError(400, 'CVV must be 3 or 4 digits', 'cvv');
-  const card: Card = {
-    id: `card-${Date.now()}`, brand, last4: digits(number).slice(-4), holder: holder.trim(), exp, isDefault: db.cards.length === 0,
-  };
-  commit({ cards: [...db.cards, card] });
-  return card;
+  return api<Card>('POST', '/cards', { holder: holder.trim(), brand, last4: digits(number).slice(-4), exp });
 }
 
-export async function removeCard(id: string): Promise<void> {
-  await delay();
-  if (!db.cards.some((c) => c.id === id)) throw new ApiError(404, 'Card not found');
-  const rest = db.cards.filter((c) => c.id !== id);
-  if (rest.length && !rest.some((c) => c.isDefault)) rest[0] = { ...rest[0], isDefault: true };
-  commit({ cards: rest });
-}
-
-export async function setDefaultCard(id: string): Promise<void> {
-  await delay();
-  if (!db.cards.some((c) => c.id === id)) throw new ApiError(404, 'Card not found');
-  commit({ cards: db.cards.map((c) => ({ ...c, isDefault: c.id === id })) });
-}
+const removeCard = (id: string) => api<void>('DELETE', `/cards/${encodeURIComponent(id)}`);
+const setDefaultCard = (id: string) => api<void>('PUT', `/cards/${encodeURIComponent(id)}/default`);
 
 // Applies the edit-cards screen on "Save changes". A card that is already gone (404, e.g. removed by an earlier
 // partially failed save) counts as removed, so a retry can finish the job.

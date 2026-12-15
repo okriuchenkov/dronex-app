@@ -13,6 +13,7 @@ import { BottomSheet } from '../BottomSheet/BottomSheet';
 import { Button } from '../Button/Button';
 import { Icon } from '../Icon/Icon';
 import { Spinner } from '../Spinner/Spinner';
+import { LoadError } from './ProfilePage';
 
 import s from './Profile.module.css';
 
@@ -21,7 +22,7 @@ const brandName = { visa: 'Visa', mastercard: 'Mastercard' };
 // 33-edit-cards: default card and removals (after confirmation) are only marked here and applied on "Save changes".
 export const EditCardsPage = () => {
   const router = useRouter();
-  const { data } = useApi(listCards, []);
+  const { data, error: loadError, reload } = useApi(listCards, []);
   const cards = data ?? [];
   const [picked, setPicked] = useState<string>();
   const [removing, setRemoving] = useState<Card>();
@@ -61,7 +62,7 @@ export const EditCardsPage = () => {
       <main className={`${s.body} ${s.screen}`}>
         <h2 className={s.h2}>Credit cards</h2>
         {selected && <BankCard brand={selected.brand} last4={selected.last4} holder={selected.holder} exp={selected.exp} tone="accent" />}
-        {!data && <Spinner />}
+        {!data && (loadError ? <LoadError what="cards" onRetry={reload} /> : <Spinner />)}
         {data?.length === 0 && (
           <Link href="/profile/cards/new" className={s.addRow}>
             <span className={s.plus} aria-hidden="true">+</span>Add credit card

@@ -56,9 +56,10 @@ export const SideMenu = ({ open, onClose }: { open: boolean; onClose: () => void
           </button>
           {me && (
             <div className={s.profile}>
-              <Avatar src={me.avatarUrl} size={64} />
+              {/* new accounts have no avatar or city yet: the static picture, as in M1, and no empty pin */}
+              <Avatar src={me.avatarUrl || '/avatar.png'} size={64} />
               <p className={s.name}>{me.name}</p>
-              <p className={s.city}><Icon src="/icons/pin.svg" size={20} />{me.city}</p>
+              {me.city && <p className={s.city}><Icon src="/icons/pin.svg" size={20} />{me.city}</p>}
             </div>
           )}
           <div className={s.theme}>
