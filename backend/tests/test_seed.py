@@ -1,6 +1,8 @@
 from datetime import timedelta
 
-from sqlalchemy import func, select
+import pytest
+from sqlalchemy import delete, func, select
+from sqlalchemy.exc import IntegrityError
 
 from app import clock
 from app.db import _session
@@ -36,3 +38,13 @@ async def test_seed_is_idempotent_and_keeps_foreign_data():
         assert sum(bool(o.paid_at) and o.paid_at + timedelta(seconds=o.duration_s) > now for o in orders) == 2
         assert sum(bool(o.paid_at) and o.paid_at + timedelta(seconds=o.duration_s) <= now for o in orders) >= 15
         assert await s.scalar(select(func.count()).select_from(Order).where(Order.tracking_number == "BOB1")) == 1
+
+
+async def test_shop_with_orders_cannot_be_deleted():
+    await seed("demo-pass-1")
+    async with session_factory() as s:
+        shop_id = (await s.scalars(select(Order.shop_id))).first()
+        with pytest.raises(IntegrityError):
+            await s.execute(delete(Shop).where(Shop.id == shop_id))
+        await s.rollback()
+        assert await s.scalar(select(func.count()).select_from(Order).where(Order.shop_id == shop_id)) > 0

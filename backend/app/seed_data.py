@@ -16,7 +16,7 @@ SHOPS = {
 PROMOS = [
     ("DXL", "-5% on delivery", 5, "/promos/dxl.svg"),
     ("Samsung Service Center", "-20% on delivery", 20, "/promos/samsung.svg"),
-    ("American Eagle", "-20% on delivery", 20, "/promos/amazon.svg"),
+    ("American Eagle", "-20% on delivery", 20, "/promos/american-eagle.svg"),
 ]
 
 CARDS = [("visa", "0055", "09/28", True), ("visa", "8668", "03/29", False)]

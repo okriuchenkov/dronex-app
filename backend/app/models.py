@@ -62,7 +62,7 @@ class Order(Base):
     __tablename__ = "orders"
     id: Mapped[uuid.UUID] = _id()
     user_id: Mapped[uuid.UUID] = _fk("users.id", index=True)
-    shop_id: Mapped[uuid.UUID] = _fk("shops.id")
+    shop_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("shops.id", ondelete="RESTRICT"))
     tracking_number: Mapped[str] = mapped_column(String, unique=True)
     address: Mapped[str] = mapped_column(String)
     lng: Mapped[float] = mapped_column()
