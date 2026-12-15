@@ -1,5 +1,7 @@
+import json
 import logging
 import smtplib
+import urllib.error
 
 import pytest
 
@@ -71,3 +73,55 @@ def test_smtp_error_is_logged_not_raised(fake_smtp, monkeypatch, caplog):
 def test_outbox_fixture_catches_mail(outbox):
     mail.send("u@example.com", "Hi", "x")
     assert outbox == [{"to": "u@example.com", "subject": "Hi", "text": "x"}]
+
+
+class FakeResp:
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *a):
+        return False
+
+    def close(self):
+        pass
+
+
+@pytest.fixture
+def resend(monkeypatch):
+    monkeypatch.setattr(settings, "resend_api_key", "k-secret")
+    monkeypatch.setattr(settings, "mail_from", "Dronex <onboarding@resend.dev>")
+    sent = []
+
+    def urlopen(req, timeout=None):
+        sent.append((req, timeout))
+        return FakeResp()
+
+    monkeypatch.setattr(mail.urllib.request, "urlopen", urlopen)
+    return sent
+
+
+def test_resend_http_request(resend, fake_smtp):
+    mail.send("u@example.com", "Hi", "body text")
+    ((req, timeout),) = resend
+    assert req.get_method() == "POST" and req.full_url == "https://api.resend.com/emails" and timeout == 10
+    assert req.get_header("Authorization") == "Bearer k-secret"
+    assert req.get_header("Content-type") == "application/json"
+    assert json.loads(req.data) == {"from": "Dronex <a@b.c>", "to": ["u@example.com"], "subject": "Hi", "text": "body text"}
+    assert fake_smtp.instances == []
+
+
+def test_resend_failure_logs_domain_only(resend, monkeypatch, caplog):
+    def boom(req, timeout=None):
+        raise urllib.error.HTTPError(req.full_url, 403, "k-secret body text", {}, None)
+
+    monkeypatch.setattr(mail.urllib.request, "urlopen", boom)
+    with caplog.at_level(logging.INFO):
+        assert mail.send("u@example.com", "Hi", "body text") is None
+    assert "mail to example.com failed: HTTPError" in caplog.text
+    assert "k-secret" not in caplog.text and "body text" not in caplog.text
+
+
+def test_smtp_when_no_key(fake_smtp, monkeypatch):
+    monkeypatch.setattr(settings, "resend_api_key", "")
+    mail.send("u@example.com", "Hi", "x")
+    assert len(fake_smtp.instances) == 1
