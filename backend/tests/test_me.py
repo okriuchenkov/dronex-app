@@ -94,8 +94,11 @@ async def test_taken_email_with_password_is_409(client):
     await register(client, email="taken@x.io", name="Other")
     client.cookies.clear()
     await register(client)
-    r = await send(client, "PATCH", "/api/me", {"email": "taken@x.io", "currentPassword": PASSWORD})
-    assert r.status_code == 409 and r.json()["field"] == "email"
+    async with other_client() as other:
+        await login(other)
+        r = await send(client, "PATCH", "/api/me", {"email": "taken@x.io", "currentPassword": PASSWORD})
+        assert r.status_code == 409 and r.json()["field"] == "email"
+        assert (await other.get("/api/auth/session")).status_code == 200  # the session drop rolled back too
 
 
 async def test_name_only_needs_no_password(client):
