@@ -2,7 +2,8 @@ import uuid
 from datetime import date, datetime
 from decimal import Decimal
 
-from sqlalchemy import CheckConstraint, Date, DateTime, ForeignKey, Integer, Numeric, String, UniqueConstraint
+from sqlalchemy import (BigInteger, CheckConstraint, Date, DateTime, ForeignKey, Index, Integer, Numeric, String,
+                        UniqueConstraint)
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -43,6 +44,15 @@ class PasswordReset(Base):
     created_at: Mapped[datetime] = _ts()
     expires_at: Mapped[datetime] = _ts()
     used_at: Mapped[datetime | None] = _ts(nullable=True)
+
+
+class Attempt(Base):  # app/limits.py: one row per counted attempt, the key only as sha256(kind|key)
+    __tablename__ = "attempts"
+    __table_args__ = (Index("ix_attempts_kind_key_hash_created_at", "kind", "key_hash", "created_at"),)
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    kind: Mapped[str] = mapped_column(String)
+    key_hash: Mapped[str] = mapped_column(String)
+    created_at: Mapped[datetime] = _ts()
 
 
 class Shop(Base):

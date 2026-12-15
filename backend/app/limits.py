@@ -1,0 +1,62 @@
+"""Attempt limits against guessing: sliding windows over the `attempts` table; keys are stored only as sha256."""
+import hashlib
+import math
+from dataclasses import dataclass
+from datetime import timedelta
+
+from fastapi import Request
+from sqlalchemy import delete, select, text
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app import clock
+from app.errors import ApiError
+from app.models import Attempt
+from app.settings import settings
+
+
+@dataclass(frozen=True)
+class Rule:
+    kind: str
+    limit: int
+    window: timedelta
+    per_ip: bool = False  # scaled by settings.rate_limit_ip_factor
+
+
+def client_ip(request: Request) -> str:
+    # The connection's address: uvicorn runs with --no-proxy-headers and X-Forwarded-For is never read.
+    # The "Deploy" milestone replaces this with the hosting proxy's header, trusted only from the proxy itself.
+    return request.client.host if request.client else ""
+
+
+async def hit(db: AsyncSession, rules: list[tuple[Rule, str]]) -> list[int]:
+    """Check every (rule, key); if all fit, record one attempt per rule, commit, return their ids.
+    Over a limit: ApiError(429) with Retry-After, nothing recorded."""
+    now = clock.now()
+    keyed = [(rule, hashlib.sha256(f"{rule.kind}|{key}".encode()).hexdigest()) for rule, key in rules]
+    # Check and record under a lock per key (held till commit), so concurrent requests cannot all pass the check.
+    # Sorted: two requests never wait on each other's locks in opposite order.
+    for h in sorted({h for _, h in keyed}):
+        await db.execute(text("select pg_advisory_xact_lock(:k)"), {"k": int(h[:15], 16)})
+    wait = 0
+    for rule, h in keyed:
+        limit = max(1, int(rule.limit * (settings.rate_limit_ip_factor if rule.per_ip else 1)))
+        # The limit-th newest attempt in the window: while it is there the limit is reached.
+        nth = await db.scalar(select(Attempt.created_at).where(
+            Attempt.kind == rule.kind, Attempt.key_hash == h, Attempt.created_at > now - rule.window)
+            .order_by(Attempt.created_at.desc()).offset(limit - 1).limit(1))
+        if nth:
+            wait = max(wait, math.ceil((nth + rule.window - now).total_seconds()))
+    if wait:
+        minutes = math.ceil(wait / 60)
+        raise ApiError(429, f"Too many attempts. Try again in {minutes} minute{'s' * (minutes != 1)}.",
+                       headers={"Retry-After": str(wait)})
+    rows = [Attempt(kind=rule.kind, key_hash=h, created_at=now) for rule, h in keyed]
+    db.add_all(rows)
+    await db.commit()  # the attempts count from now on, even if the request fails later
+    return [r.id for r in rows]
+
+
+async def forgive(db: AsyncSession, ids: list[int]) -> None:
+    """The attempt succeeded: it does not count."""
+    await db.execute(delete(Attempt).where(Attempt.id.in_(ids)))
+    await db.commit()

@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-import { DEMO_EMAIL, DEMO_PASSWORD, shot } from '../helpers';
+import { DEMO_EMAIL, DEMO_PASSWORD, shot, signUp } from '../helpers';
 
 test('onboarding: logo, Get started → /sign, Sign up → /register', async ({ page }) => {
   await page.goto('/');
@@ -45,6 +45,21 @@ test('sign in with a wrong password: one message at the form, stays on /sign', a
   await page.getByPlaceholder('Password').fill('wrong-password');
   await page.getByRole('button', { name: 'Next' }).click();
   await expect(page.locator('form').getByRole('alert')).toHaveText('Wrong e-mail or password');
+  await expect(page).toHaveURL('/sign');
+});
+
+test('sign in: after 5 wrong passwords the 6th try is refused by the attempt limit', async ({ page }) => {
+  const { email } = await signUp(page); // a fresh account: the limit is per e-mail
+  await page.context().clearCookies();
+  await page.goto('/sign');
+  await page.getByPlaceholder('E-mail').fill(email);
+  await page.getByPlaceholder('Password').fill('wrong-password');
+  for (const status of [401, 401, 401, 401, 401, 429]) {
+    const answer = page.waitForResponse((r) => r.url().endsWith('/api/auth/login'));
+    await page.getByRole('button', { name: 'Next' }).click();
+    expect((await answer).status()).toBe(status);
+  }
+  await expect(page.locator('form').getByRole('alert')).toHaveText('Too many attempts. Try again in 15 minutes.');
   await expect(page).toHaveURL('/sign');
 });
 

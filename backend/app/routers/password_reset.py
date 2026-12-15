@@ -2,7 +2,7 @@
 import secrets
 from datetime import timedelta
 
-from fastapi import APIRouter, BackgroundTasks, Response
+from fastapi import APIRouter, BackgroundTasks, Request, Response
 from sqlalchemy import select, update
 from starlette.concurrency import run_in_threadpool
 
@@ -10,6 +10,7 @@ from app import clock, mail
 from app.auth import drop_sessions, hash_password, hash_token, start_session
 from app.db import SessionDep, session_factory
 from app.errors import ApiError
+from app.limits import Rule, client_ip, forgive, hit
 from app.models import PasswordReset, User
 from app.schemas import ResetConfirmIn, ResetIn, Session
 from app.settings import settings
@@ -19,17 +20,23 @@ router = APIRouter(prefix="/api/auth/password-reset", tags=["auth"])
 TTL = timedelta(minutes=30)
 GAP, PER_HOUR = timedelta(seconds=60), 5
 INVALID = "This link is invalid or expired"
+REQUEST = Rule("reset_request", 10, timedelta(hours=1), per_ip=True)  # all requests, on top of the per-user letter limit
+CONFIRM = Rule("reset_confirm", 20, timedelta(minutes=15), per_ip=True)  # failed confirms
 
 
 @router.post("", status_code=202)
-async def request_reset(body: ResetIn, tasks: BackgroundTasks) -> Response:
-    # All the work, even the user lookup, runs after the answer: same body and same timing for any e-mail.
-    tasks.add_task(_send_link, body.email)
+async def request_reset(body: ResetIn, tasks: BackgroundTasks, request: Request) -> Response:
+    # All the work, even the user lookup and the limit, runs after the answer: same body and timing for any e-mail.
+    tasks.add_task(_send_link, body.email, client_ip(request))
     return Response(status_code=202)
 
 
-async def _send_link(email: str) -> None:
+async def _send_link(email: str, ip: str) -> None:
     async with session_factory() as db:
+        try:
+            await hit(db, [(REQUEST, ip)])
+        except ApiError:  # over the limit: silently no letter, the answer was 202 anyway
+            return
         # FOR NO KEY UPDATE: concurrent requests for one user queue up here, so the limit cannot be raced;
         # inserts that reference users (sessions, orders, cards) only take KEY SHARE and are not blocked.
         user = await db.scalar(select(User).where(User.email == email).with_for_update(key_share=True))
@@ -52,7 +59,8 @@ async def _send_link(email: str) -> None:
 
 
 @router.post("/confirm")
-async def confirm_reset(body: ResetConfirmIn, db: SessionDep, response: Response) -> Session:
+async def confirm_reset(body: ResetConfirmIn, db: SessionDep, request: Request, response: Response) -> Session:
+    tried = await hit(db, [(CONFIRM, client_ip(request))])
     h = hash_token(body.token)
     owner = select(PasswordReset.user_id).where(PasswordReset.token_hash == h).scalar_subquery()
     # Lock the user's newest link: of two concurrent confirms the second waits, then sees used_at and fails.
@@ -67,4 +75,5 @@ async def confirm_reset(body: ResetConfirmIn, db: SessionDep, response: Response
                      .values(used_at=now))
     await drop_sessions(db, user.id)
     await start_session(db, user, response)
+    await forgive(db, tried)  # after the commit above: committing earlier would free the locked link to a second confirm
     return Session(email=user.email, name=user.name)

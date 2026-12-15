@@ -19,6 +19,7 @@ class Settings(BaseSettings):
     smtp_starttls: bool = False
     mail_from: str = "Dronex <onboarding@resend.dev>"
     app_url: str = "http://localhost:3000"
+    rate_limit_ip_factor: float = 1  # multiplies only the per-IP attempt limits (e2e: all tests share one IP)
 
 
 settings = Settings()
