@@ -40,8 +40,11 @@ test('sign in as demo: Next disabled until filled, password toggle, then /home w
 });
 
 test('sign in with a wrong password: one message at the form, stays on /sign', async ({ page }) => {
+  // A fresh account, not the demo: failed tries count for 15 minutes against the demo's sign-ins (attempt limit).
+  const { email } = await signUp(page);
+  await page.context().clearCookies();
   await page.goto('/sign');
-  await page.getByPlaceholder('E-mail').fill(DEMO_EMAIL);
+  await page.getByPlaceholder('E-mail').fill(email);
   await page.getByPlaceholder('Password').fill('wrong-password');
   await page.getByRole('button', { name: 'Next' }).click();
   await expect(page.locator('form').getByRole('alert')).toHaveText('Wrong e-mail or password');

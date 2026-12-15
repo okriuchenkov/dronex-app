@@ -18,6 +18,8 @@ const mobile = { ...devices['iPhone 13 Mini'], browserName: 'chromium' as const,
 
 export default defineConfig({
   use: { baseURL: url },
+  // Demo sign-ins are attempts in flight (e-mail + IP limit: 5) until Argon2 says yes: at most 4 at once, so never a 429.
+  workers: 4,
   globalSetup: './tests/e2e/global-setup.ts',
   globalTeardown: './tests/e2e/global-teardown.ts',
   projects: [

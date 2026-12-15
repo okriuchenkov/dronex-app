@@ -102,6 +102,20 @@ async def test_forged_forwarded_for_ignored(client):
         assert (await wrong(c)).status_code == 401
 
 
+async def test_login_email_cannot_charge_an_ip(client):
+    # The login e-mail is not validated: "e-mails" shaped like another rule's key must not reach that counter.
+    await signed_up(client)
+    for i in range(30):
+        async with from_ip(f"10.9.0.{i}") as c:
+            assert (await wrong(c, "10.1.2.3")).status_code == 401
+    for i in range(5):
+        async with from_ip(f"10.9.1.{i}") as c:
+            await wrong(c, "julia@gmail.com|10.1.2.3")
+            await wrong(c, '["julia@gmail.com", "10.1.2.3"]')
+    async with from_ip("10.1.2.3") as c:
+        assert (await wrong(c)).status_code == 401
+
+
 async def test_parallel_wrong_logins(client, monkeypatch):
     await signed_up(client)
     calls = count_verify(monkeypatch)
@@ -165,7 +179,8 @@ async def test_keys_are_hashed(client):
         await post(c, "/api/auth/password-reset/confirm", {"token": "x", "password": "new-pass-12"})
     async with session_factory() as s:
         rows = (await s.scalars(select(Attempt))).all()
-    assert {r.kind for r in rows} == {"register", "current_password", "login", "reset_request", "reset_confirm"}
+    assert {r.kind for r in rows} == {"register", "current_password", "login_email_ip", "login_ip", "login_email",
+                                      "reset_request", "reset_confirm"}
     for r in rows:
         assert re.fullmatch(r"[0-9a-f]{64}", r.key_hash)
         assert not any(x in f"{r.kind}{r.key_hash}" for x in ("10.1.2.3", "julia", "@"))
