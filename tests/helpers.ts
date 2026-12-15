@@ -20,6 +20,20 @@ export async function shot(page: Page, name: string): Promise<void> {
   expect(overflow).toBeLessThanOrEqual(0);
 }
 
+// Test-only demo password: the e2e API seeds the demo with it (playwright.config.ts). Not a secret.
+export const DEMO_PASSWORD = 'demo-pass-e2e';
+export const DEMO_EMAIL = 'julia_mayer@gmail.com';
+
+// Real sign-in through the API in the page's context: the HttpOnly session cookie lands in the browser.
 export async function loginAs(page: Page): Promise<void> {
-  await page.addInitScript(() => localStorage.setItem('dronex.session', '{"email":"julia_mayer@gmail.com"}'));
+  const r = await page.request.post('/api/auth/login', { data: { email: DEMO_EMAIL, password: DEMO_PASSWORD } });
+  expect(r.status()).toBe(200);
+}
+
+// A fresh user with a random e-mail (signed in): its home has no orders.
+export async function signUp(page: Page): Promise<{ email: string; password: string }> {
+  const user = { email: `e2e-${crypto.randomUUID()}@example.com`, password: 'e2e-password' };
+  const r = await page.request.post('/api/auth/register', { data: { name: 'E2E User', ...user } });
+  expect(r.status()).toBe(201);
+  return user;
 }

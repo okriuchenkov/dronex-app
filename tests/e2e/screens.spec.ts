@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-import { loginAs, shot } from '../helpers';
+import { DEMO_EMAIL, DEMO_PASSWORD, loginAs, shot } from '../helpers';
 
 // Smoke: every M1 route renders its data (texts below appear only after loading) without page errors; screenshots go to test-results/screens/route-*.png
 // for comparing with docs/design/.
@@ -41,8 +41,8 @@ for (const { path, text, session } of screens) {
 
 test('sign in leads to home, search filters by tracking number', async ({ page }) => {
   await page.goto('/sign');
-  await page.getByPlaceholder('E-mail').fill('julia@example.com');
-  await page.getByPlaceholder('Password').fill('test-password');
+  await page.getByPlaceholder('E-mail').fill(DEMO_EMAIL);
+  await page.getByPlaceholder('Password').fill(DEMO_PASSWORD);
   await page.getByText('Next').click();
   await expect(page).toHaveURL('/home');
 

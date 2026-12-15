@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 
 import { ApiError } from './errors';
-import { getVersion, subscribe } from './store';
+import { getVersion, subscribe } from './http';
 
-// Fetches on mount, on deps change and on any store change (payment, profile, cards…).
+// Fetches on mount, on deps change and after any change (invalidate(): API mutations, mock commit()).
 // Keeps the previous data while reloading; `loading` = the latest request has not answered yet.
 export function useApi<T>(fetcher: () => Promise<T>, deps: unknown[]) {
   const version = useSyncExternalStore(subscribe, getVersion, getVersion);

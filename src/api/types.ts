@@ -1,3 +1,5 @@
+import type { components } from './schema';
+
 export type OrderStatus = 'awaiting_payment' | 'in_progress' | 'delivered';
 export type Category = 'clothes' | 'food' | 'animals' | 'medicine' | 'electronics';
 export type Stage = 'accepted' | 'sent' | 'arriving' | 'delivered';
@@ -11,4 +13,5 @@ export interface Promo { id: string; shop: string; title: string; discountPercen
 export interface Notice { id: string; title: string; body: string; createdAt: string; read: boolean; orderId?: string }
 export interface TrackingUpdate { orderId: string; route: [number, number][]; position: [number, number]; progress: number; stage: Stage;
   eta: string; stages: { stage: Stage; at?: string }[] }
-export interface Session { email: string }
+// Backend types (generated from OpenAPI by `npm run gen:api`) under the M1 names; the rest move here with their modules.
+export type Session = components['schemas']['Session'];

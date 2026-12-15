@@ -3,7 +3,7 @@ import { expect, test } from '@playwright/test';
 import { orders } from '@/api/fixtures/orders';
 import { user } from '@/api/fixtures/user';
 
-import { shot } from '../helpers';
+import { DEMO_PASSWORD, shot } from '../helpers';
 
 // The whole M1 path in one session. Only clicks after the first load: a reload would reset the in-memory mocks.
 // Fake clock from a fixed start (flows normally until we jump it): the flight ends without real waiting and the
@@ -22,7 +22,7 @@ test('journey: onboarding → sign in → search → pay → track to Delivered 
 
   await expect(page).toHaveURL('/sign');
   await page.getByPlaceholder('E-mail').fill(user.email);
-  await page.getByPlaceholder('Password').fill('test-password');
+  await page.getByPlaceholder('Password').fill(DEMO_PASSWORD);
   await shot(page, 'journey-02-sign-in');
   await page.getByRole('button', { name: 'Next' }).click();
 
@@ -89,7 +89,7 @@ test('journey: onboarding → sign in → search → pay → track to Delivered 
 
   await page.getByRole('button', { name: 'Log out' }).click();
   await expect(page).toHaveURL('/sign');
-  expect(await page.evaluate(() => localStorage.getItem('dronex.session'))).toBeNull();
+  expect(await page.context().cookies()).toEqual([]);
   await shot(page, 'journey-13-logged-out');
   expect(errors).toEqual([]);
 });

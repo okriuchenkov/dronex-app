@@ -38,8 +38,24 @@ test('log out clears the session and leads to /sign', async ({ page }) => {
   await page.getByRole('button', { name: 'Menu' }).click();
   await page.getByRole('button', { name: 'Log out' }).click();
   await expect(page).toHaveURL('/sign');
-  // loginAs re-seeds the session on every load, so check the storage; redirect is covered in session.spec.ts.
-  expect(await page.evaluate(() => localStorage.getItem('dronex.session'))).toBeNull();
+  expect(await page.context().cookies()).toEqual([]); // the server cleared the session cookie
+  await page.goto('/home');
+  await expect(page).toHaveURL('/sign');
+});
+
+test('log out failing on the server: error in the menu, still signed in; retry logs out', async ({ page }) => {
+  await page.route('**/api/auth/logout', (r) => r.fulfill({ status: 500, json: { message: 'Internal error', field: null } }));
+  await page.getByRole('button', { name: 'Menu' }).click();
+  await page.getByRole('button', { name: 'Log out' }).click();
+  await expect(page.getByRole('dialog', { name: 'Menu' }).getByRole('alert')).toHaveText('Couldn’t log out. Try again.');
+  await expect(page).toHaveURL('/home');
+  expect(await page.context().cookies()).toHaveLength(1);
+  await shot(page, 'menu-logout-error');
+
+  await page.unroute('**/api/auth/logout');
+  await page.getByRole('button', { name: 'Log out' }).click();
+  await expect(page).toHaveURL('/sign');
+  expect(await page.context().cookies()).toEqual([]);
 });
 
 test('tab bar navigates to promo and profile', async ({ page }) => {

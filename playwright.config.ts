@@ -1,26 +1,42 @@
 import { createHash } from 'node:crypto';
 import { defineConfig, devices } from '@playwright/test';
 
-// Each checkout (main repo or agent worktree) gets its own port, so parallel runs never
-// reuse another worktree's dev server. ponytail: hash collision ~1/900, set PW_PORT if it bites.
+import { DEMO_PASSWORD } from './tests/helpers';
+
+// Each checkout (main repo or agent worktree) gets its own ports, so parallel runs never
+// reuse another worktree's servers. ponytail: hash collision ~1/900, set PW_PORT if it bites.
 const port = Number(process.env.PW_PORT) || 3100 + (createHash('md5').update(process.cwd()).digest().readUInt16BE(0) % 900);
+const apiPort = port + 1000;
 const url = `http://localhost:${port}`;
+const apiUrl = `http://localhost:${apiPort}`;
 
 // Mobile-only app: browser tests run at the design width (375 px) in both themes.
 const mobile = { ...devices['iPhone 13 Mini'], browserName: 'chromium' as const, viewport: { width: 375, height: 812 } };
 
 export default defineConfig({
   use: { baseURL: url },
+  globalSetup: './tests/e2e/global-setup.ts',
+  globalTeardown: './tests/e2e/global-teardown.ts',
   projects: [
     { name: 'dark', testDir: './tests/e2e', use: { ...mobile, colorScheme: 'dark' } },
     { name: 'light', testDir: './tests/e2e', use: { ...mobile, colorScheme: 'light' } },
     { name: 'unit', testDir: './tests/unit' },
   ],
-  webServer: {
-    command: `npm run dev -- --port ${port}`,
-    url,
-    reuseExistingServer: !process.env.CI,
-    // Short simulated flight; no Mapbox token so tests never touch the network.
-    env: { NEXT_PUBLIC_TRACKING_DURATION_MS: '4000', NEXT_PUBLIC_MAPBOX_TOKEN: '' },
-  },
+  webServer: [
+    {
+      // Own API on the e2e database (its URL is built by e2e_db.py from the backend settings and never printed).
+      command: `DATABASE_URL="$(uv run --quiet --directory backend python ../tests/e2e/e2e_db.py url)" uv run --quiet --directory backend uvicorn app.main:app --port ${apiPort}`,
+      url: `${apiUrl}/api/health`,
+      reuseExistingServer: !process.env.CI,
+      // Test-only values, not secrets: flights take seconds, the demo password is known to tests/helpers.ts.
+      env: { FLIGHT_SCALE: '0.002', DEMO_PASSWORD },
+    },
+    {
+      command: `npm run dev -- --port ${port}`,
+      url,
+      reuseExistingServer: !process.env.CI,
+      // Short simulated flight; no Mapbox token so tests never touch the network.
+      env: { API_URL: apiUrl, NEXT_PUBLIC_TRACKING_DURATION_MS: '4000', NEXT_PUBLIC_MAPBOX_TOKEN: '' },
+    },
+  ],
 });
