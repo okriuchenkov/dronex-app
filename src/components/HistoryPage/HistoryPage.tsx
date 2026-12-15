@@ -14,7 +14,6 @@ import { TextField } from '../TextField/TextField';
 import s from './HistoryPage.module.css';
 
 const PAGE = 10;
-// Fixture dates are local time without zone (see src/api/fixtures/orders.ts).
 const date = (iso: string) => new Date(iso).toLocaleDateString('en-US', { month: '2-digit', day: '2-digit', year: 'numeric' });
 const month = (iso: string) => new Date(iso).toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
 
@@ -22,44 +21,54 @@ export const HistoryPage = () => {
   const router = useRouter();
   const [query, setQuery] = useState('');
   const [items, setItems] = useState<Order[]>([]);
-  const [total, setTotal] = useState<number>();
+  const [cursor, setCursor] = useState<string | null>(null);
+  const [loaded, setLoaded] = useState(false); // the first page of the current query has arrived
   const [busy, setBusy] = useState(true);
   const [failed, setFailed] = useState(false);
   const [note, setNote] = useState('');
   const run = useRef(0); // stale-response guard: the latest request wins
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const list = useRef<HTMLDivElement>(null);
   const more = useRef<HTMLButtonElement>(null);
   const refocus = useRef<number | undefined>(undefined); // index of the first new card, set by Load more
 
-  const load = useCallback((q: string, offset: number) => {
+  const load = useCallback((q: string, from: string | null) => {
     const id = ++run.current;
-    listHistory({ query: q, offset, limit: PAGE }).then(
+    listHistory({ query: q, cursor: from, limit: PAGE }).then(
       (r) => {
         if (id !== run.current) return;
-        setItems((prev) => (offset ? [...prev, ...r.items] : r.items));
-        setTotal(r.total);
+        setItems((prev) => (from ? [...prev, ...r.items] : r.items));
+        setCursor(r.nextCursor);
+        setLoaded(true);
         setBusy(false);
-        if (offset) setNote(`${r.items.length} more deliveries loaded, ${offset + r.items.length} of ${r.total} shown`);
+        if (from) setNote(`${r.items.length} more deliveries loaded`);
       },
       () => id === run.current && (setFailed(true), setBusy(false)),
     );
   }, []);
 
-  useEffect(() => { load('', 0); }, [load]);
+  useEffect(() => { load('', null); return () => clearTimeout(timer.current); }, [load]);
 
   // Every user action goes through here: busy/failed are set by the caller, the first load starts busy.
-  const start = (q: string, offset: number) => {
+  const start = (q: string, from: string | null) => {
     setBusy(true);
     setFailed(false);
-    load(q, offset);
+    load(q, from);
   };
 
-  const search = (q: string) => {
+  // Typing waits for a pause; a response to an earlier query is dropped (run bumps on every keystroke).
+  const search = (q: string, now = false) => {
     setQuery(q);
     setItems([]);
-    setTotal(undefined);
+    setCursor(null);
+    setLoaded(false);
     setNote('');
-    start(q, 0);
+    setBusy(true);
+    setFailed(false);
+    ++run.current;
+    clearTimeout(timer.current);
+    if (now) load(q, null);
+    else timer.current = setTimeout(() => load(q, null), 300);
   };
 
   // After Load more: the button keeps focus while it exists; when the list ended it is gone, so move to the first new card.
@@ -70,11 +79,11 @@ export const HistoryPage = () => {
   }, [busy, items]);
 
   const searching = query.trim() !== '';
-  const hasMore = total !== undefined && items.length < total;
+  const hasMore = loaded && cursor !== null;
   const loadMore = () => {
     if (busy) return;
     refocus.current = items.length;
-    start(query, items.length);
+    start(query, cursor);
   };
 
   const groups: { key: string; title: string; orders: Order[] }[] = [];
@@ -90,18 +99,18 @@ export const HistoryPage = () => {
       <main className={s.main}>
         <TextField value={query} onChange={search} placeholder="Search by number or store" type="search" variant="search" inputMode="search" />
         <p className={s.sr} role="status">{note}</p>
-        {total === undefined && busy && <div className={s.center}><Spinner /></div>}
-        {total === undefined && failed && (
+        {!loaded && busy && <div className={s.center}><Spinner /></div>}
+        {!loaded && failed && (
           <div className={s.more}>
             <p role="alert" className={s.error}>Couldn’t load deliveries.</p>
-            <button type="button" className={s.btn} onClick={() => start(query, 0)}>Try again</button>
+            <button type="button" className={s.btn} onClick={() => search(query, true)}>Try again</button>
           </div>
         )}
-        {total === 0 && !searching && <EmptyState title="No deliveries yet" text="Delivered orders show up here" />}
-        {total === 0 && searching && (
+        {loaded && !items.length && !searching && <EmptyState title="No deliveries yet" text="Delivered orders show up here" />}
+        {loaded && !items.length && searching && (
           <div className={s.empty}>
             <EmptyState title="Nothing found" text="Check the number or store name" />
-            <button type="button" className={`${s.btn} ${s.clear}`} onClick={() => search('')}>Clear search</button>
+            <button type="button" className={`${s.btn} ${s.clear}`} onClick={() => search('', true)}>Clear search</button>
           </div>
         )}
         <div ref={list}>
@@ -117,7 +126,7 @@ export const HistoryPage = () => {
             </section>
           ))}
         </div>
-        {total !== undefined && (hasMore || failed) && (
+        {loaded && (hasMore || failed) && (
           <div className={s.more}>
             {failed && <p role="alert" className={s.error}>Couldn’t load more deliveries.</p>}
             {/* aria-disabled, not disabled: a disabled button would drop keyboard focus mid-load */}
@@ -126,7 +135,7 @@ export const HistoryPage = () => {
             </button>
           </div>
         )}
-        {total !== undefined && total > 0 && !hasMore && !failed && <p className={s.end}>All deliveries loaded</p>}
+        {loaded && items.length > 0 && !hasMore && !failed && <p className={s.end}>All deliveries loaded</p>}
       </main>
     </div>
   );

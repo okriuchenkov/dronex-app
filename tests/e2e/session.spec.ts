@@ -45,6 +45,7 @@ const actions = {
     await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Profile' }).click();
   },
   'button with a request (Clear all)': async (page: Page) => {
+    await page.route('**/api/notices/read', (route) => route.fulfill({ status: 204 })); // the shared demo's notice stays unread
     const checked = sessionChecked(page);
     await page.getByRole('link', { name: /Notifications/ }).click();
     await expect(page).toHaveURL('/notifications');

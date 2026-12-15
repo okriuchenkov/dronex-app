@@ -1,17 +1,11 @@
-import { commit, db, delay } from './store';
+import { api } from './http';
 import type { Notice } from './types';
 
-export async function listNotices(): Promise<Notice[]> {
-  await delay();
-  return [...db.notices].sort((a, b) => b.createdAt.localeCompare(a.createdAt)); // newest first ("Recent")
-}
+export const listNotices = () => api<Notice[]>('GET', '/notices'); // newest first
 
-export async function unreadCount(): Promise<number> {
-  await delay();
-  return db.notices.filter((n) => !n.read).length;
-}
+export const unreadCount = async () => (await api<{ count: number }>('GET', '/notices/unread-count')).count;
 
-export async function clearNotices(): Promise<void> {
-  await delay();
-  commit({ notices: [] });
-}
+// readOnly: the list stays as it was shown (unread dots) until the next visit; the badge refetches when its page mounts.
+export const markNoticesRead = () => api<void>('POST', '/notices/read', undefined, true);
+
+export const clearNotices = () => api<void>('POST', '/notices/clear');

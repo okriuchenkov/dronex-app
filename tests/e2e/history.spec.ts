@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 
-import { loginAs, shot as snap } from '../helpers';
+import { loginAs, shot as snap, signUp } from '../helpers';
 
 // Full-page capture of a scrolled page smears sticky headings: capture from the top.
 const shot = async (page: Page, name: string) => {
@@ -20,9 +20,8 @@ test('months, sticky month, Load more by 10 with focus kept, end of list', async
   await expect(page).toHaveURL('/history');
   await expect(page.getByRole('heading', { name: 'Tracking history' })).toBeVisible();
   await expect(cards(page)).toHaveCount(10);
-  await expect(page.getByRole('heading', { name: 'June 2023' })).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'May 2023' })).toBeVisible();
-  await expect(cards(page).first()).toContainText('Samsung Service Center'); // newest first
+  await expect(page.getByRole('heading', { level: 2 }).nth(1)).toBeVisible(); // grouped by month (dates of the demo are relative to now)
+  await expect(cards(page).first()).toContainText('Pet Supplies Plus'); // newest delivery first
   await shot(page, 'history');
 
   const more = page.getByRole('button', { name: 'Load more' });
@@ -30,9 +29,8 @@ test('months, sticky month, Load more by 10 with focus kept, end of list', async
   await more.press('Enter');
   await expect(page.getByRole('button', { name: 'Loading…' })).toBeFocused();
   await expect(cards(page)).toHaveCount(20);
-  await expect(page.getByRole('status').filter({ hasText: 'loaded' })).toHaveText('10 more deliveries loaded, 20 of 21 shown');
+  await expect(page.getByRole('status').filter({ hasText: 'loaded' })).toHaveText('10 more deliveries loaded');
   await expect(more).toBeFocused();
-  await expect(page.getByRole('heading', { name: 'April 2023' })).toBeVisible();
 
   await more.click();
   await expect(cards(page)).toHaveCount(21);
@@ -42,18 +40,32 @@ test('months, sticky month, Load more by 10 with focus kept, end of list', async
   await shot(page, 'history-end');
 
   // month heading sticks to the top while its cards scroll
-  const april = page.getByRole('heading', { name: 'April 2023' });
+  const april = page.getByRole('heading', { level: 2 }).nth(2);
   await april.evaluate((e) => window.scrollTo(0, e.getBoundingClientRect().top + window.scrollY + 150));
   await expect.poll(() => april.evaluate((e) => Math.round(e.getBoundingClientRect().top))).toBe(0);
 });
 
-test('search runs over the whole history, not only the loaded page', async ({ page }) => {
+test('pages by cursor: no repeats; search by number or shop runs over the whole history', async ({ page }) => {
+  const cursors: string[] = [];
+  page.on('request', (r) => r.url().includes('/api/history') && new URL(r.url()).searchParams.has('cursor') && cursors.push(new URL(r.url()).searchParams.get('cursor')!));
   await page.goto('/history');
   await expect(cards(page)).toHaveCount(10);
+  await page.getByRole('button', { name: 'Load more' }).click();
+  await expect(cards(page)).toHaveCount(20);
+  await page.getByRole('button', { name: 'Load more' }).click();
+  await expect(cards(page)).toHaveCount(21);
+  expect(cursors).toHaveLength(2); // the first page has no cursor, the next two do
+  expect(cursors[0]).not.toBe(cursors[1]);
+  const numbers = await cards(page).evaluateAll((els) => els.map((e) => e.textContent));
+  expect(new Set(numbers).size).toBe(21);
+
   const search = page.getByPlaceholder('Search by number or store');
-  await search.fill('colson'); // 5 matches in older months, none on the first page
-  await expect(cards(page)).toHaveCount(5);
+  await search.fill('dxl');
   await expect(page.getByText('All deliveries loaded')).toBeVisible();
+  const byNumber = await cards(page).count();
+  expect(byNumber).toBeGreaterThan(0);
+  await search.fill('yy54');
+  await expect(cards(page).first()).toContainText(/YY54/i);
   await shot(page, 'history-search');
 
   await search.fill('zzz');
@@ -64,8 +76,29 @@ test('search runs over the whole history, not only the loaded page', async ({ pa
   await expect(cards(page)).toHaveCount(10);
 });
 
-test('empty history', async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem('dronex.mock.history', 'empty'));
+test('typing waits for a pause; the answer to an older query never replaces the latest', async ({ page }) => {
+  const queries: string[] = [];
+  await page.route('**/api/history**', async (route) => {
+    const q = new URL(route.request().url()).searchParams.get('query') ?? '';
+    queries.push(q);
+    if (q === 'zz') await new Promise((r) => setTimeout(r, 1500)); // the slow, older answer
+    await route.continue();
+  });
+  await page.goto('/history');
+  await expect(cards(page)).toHaveCount(10);
+  const search = page.getByPlaceholder('Search by number or store');
+  await search.pressSequentially('zz', { delay: 20 });
+  await expect.poll(() => queries.includes('zz')).toBe(true);
+  await search.fill('');
+  await search.pressSequentially('yy54', { delay: 20 });
+  await expect(cards(page).first()).toContainText(/YY54/i);
+  await page.waitForTimeout(2000);
+  await expect(cards(page).first()).toContainText(/YY54/i);
+  expect(queries.filter((q) => q.length === 1 || q === 'y' || q === 'yy' || q === 'yy5')).toEqual([]); // keystrokes did not each hit the server
+});
+
+test('a new user has an empty history', async ({ page }) => {
+  await signUp(page);
   await page.goto('/history');
   await expect(page.getByText('No deliveries yet')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Load more' })).toHaveCount(0);
@@ -75,7 +108,14 @@ test('empty history', async ({ page }) => {
 test('Load more error keeps the loaded cards; Try again recovers', async ({ page }) => {
   await page.goto('/history');
   await expect(cards(page)).toHaveCount(10);
-  await page.evaluate(() => localStorage.setItem('dronex.mock.history', 'fail-more'));
+  let fail = true;
+  await page.route('**/api/history**', (route) => {
+    if (fail && route.request().url().includes('cursor=')) {
+      fail = false;
+      return route.fulfill({ status: 503, contentType: 'application/json', body: '{"message":"Down"}' });
+    }
+    return route.continue();
+  });
   await page.getByRole('button', { name: 'Load more' }).click();
   await expect(page.locator('main').getByRole('alert')).toHaveText('Couldn’t load more deliveries.');
   await expect(cards(page)).toHaveCount(10);
@@ -85,6 +125,14 @@ test('Load more error keeps the loaded cards; Try again recovers', async ({ page
   await retry.click();
   await expect(cards(page)).toHaveCount(20);
   await expect(page.locator('main').getByRole('alert')).toHaveCount(0);
+});
+
+test('the session gone while paging: Load more leads to /sign', async ({ page }) => {
+  await page.goto('/history');
+  await expect(cards(page)).toHaveCount(10);
+  await page.context().clearCookies();
+  await page.getByRole('button', { name: 'Load more' }).click();
+  await expect(page).toHaveURL('/sign');
 });
 
 test('Shift+Tab up the list keeps the focused card below the sticky month heading', async ({ page }) => {
