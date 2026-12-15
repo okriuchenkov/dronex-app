@@ -11,9 +11,10 @@ test('slow API shows the waking screen once, the demo request is sent once', asy
   });
   await page.goto('/sign');
   await page.getByRole('button', { name: 'Try demo' }).click();
-  const waking = page.getByRole('status').filter({ hasText: 'Waking up the server…' });
+  const waking = page.getByText('Waking up the server…');
   await expect(waking).toBeVisible();
-  await expect(waking).toContainText('up to a minute');
+  await expect(page.getByText('up to a minute')).toBeVisible();
+  await expect(page.getByRole('status').filter({ hasText: 'Waking up the server…' })).toHaveAttribute('aria-live', 'polite');
   await shot(page, 'waking-up');
   await expect(page).toHaveURL('/home');
   await expect(waking).toBeHidden();

@@ -20,13 +20,14 @@ export default function Sign() {
   const demoDown = demo.errors.form === DEMO_TIMEOUT;
   return (
     <RequireSession guest>
-      <AuthScreen title="Sign In" onSubmit={submit} error={errors.form ?? (demoDown ? undefined : demo.errors.form)} footer={{ text: 'Have no account?', label: 'Sign up', href: '/register' }}>
+      <AuthScreen title="Sign In" onSubmit={submit} error={errors.form} footer={{ text: 'Have no account?', label: 'Sign up', href: '/register' }}>
         <TextField value={email} onChange={setEmail} placeholder="E-mail" type="email" inputMode="email" name="email" autoComplete="email" error={errors.email} />
         <PasswordField value={password} onChange={setPassword} autoComplete="current-password" error={errors.password} />
         <Link href="/restore" className={s.aside}>Forgot password?</Link>
         <Button type="submit" disabled={!email || !password || demo.loading} loading={loading}>Next</Button>
         <Button variant="ghost" disabled={loading} loading={demo.loading} onClick={() => demo.submit()}>Try demo</Button>
         <p className={s.hint}>No sign-up needed: we create a demo account for you.</p>
+        {demo.errors.form && !demoDown && <p role="alert" className={s.error}>{demo.errors.form}</p>}
         {demoDown && <LoadError message={DEMO_TIMEOUT} onRetry={() => demo.submit()} />}
         <Policy />
         <Social title="Or Log in using" />

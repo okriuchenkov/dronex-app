@@ -19,5 +19,7 @@ test('Try demo limit shows the error', async ({ page }) => {
   await page.getByRole('button', { name: 'Try demo' }).click();
   await expect(page.locator('form').getByRole('alert')).toHaveText('Too many attempts. Try again in 10 minutes.');
   await expect(page).toHaveURL('/sign');
+  const alertY = (await page.locator('form').getByRole('alert').boundingBox())!.y;
+  expect(alertY).toBeLessThan((await page.getByText('By continuing, I agree to').boundingBox())!.y); // right under the hint
   await shot(page, 'sign-in-demo-limit');
 });
