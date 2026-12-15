@@ -3,6 +3,7 @@ import { Inter } from 'next/font/google';
 import localFont from 'next/font/local';
 import { headers } from 'next/headers';
 
+import { WakingUp } from '@/components/WakingUp/WakingUp';
 import { themeInitScript } from '@/lib/theme';
 import './globals.css';
 
@@ -29,7 +30,10 @@ export default async function RootLayout({ children }: { children: React.ReactNo
       <head>
         <script nonce={nonce} dangerouslySetInnerHTML={{ __html: themeInitScript }} />
       </head>
-      <body>{children}</body>
+      <body>
+        {children}
+        <WakingUp />
+      </body>
     </html>
   );
 }

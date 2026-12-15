@@ -1,0 +1,48 @@
+import { expect, test } from '@playwright/test';
+
+import { loginAs, shot } from '../helpers';
+
+test('slow API shows the waking screen once, the demo request is sent once', async ({ page }) => {
+  let calls = 0;
+  await page.route('**/api/auth/demo', async (r) => {
+    calls++;
+    await new Promise((done) => setTimeout(done, 6000));
+    await r.continue();
+  });
+  await page.goto('/sign');
+  await page.getByRole('button', { name: 'Try demo' }).click();
+  const waking = page.getByRole('status').filter({ hasText: 'Waking up the server…' });
+  await expect(waking).toBeVisible();
+  await expect(waking).toContainText('up to a minute');
+  await shot(page, 'waking-up');
+  await expect(page).toHaveURL('/home');
+  await expect(waking).toBeHidden();
+  expect(calls).toBe(1);
+});
+
+test('GET 503 is retried, POST is not', async ({ page }) => {
+  await loginAs(page);
+  let gets = 0;
+  await page.route('**/api/orders', async (r) => {
+    if (r.request().method() === 'GET') {
+      gets++;
+      return gets < 3 ? r.fulfill({ status: 503, json: { message: 'Unavailable' } }) : r.continue();
+    }
+    await r.fulfill({ status: 503, json: { message: 'Unavailable' } });
+  });
+  await page.goto('/home');
+  await expect(page.getByRole('article').first()).toBeVisible();
+  expect(gets).toBeGreaterThanOrEqual(3); // 503, 503, 200 (dev strict mode may ask twice)
+
+  let posts = 0;
+  await page.route('**/api/auth/demo', (r) => {
+    posts++;
+    return r.fulfill({ status: 503, json: { message: 'Demo is not available' } });
+  });
+  await page.context().clearCookies();
+  await page.goto('/sign');
+  await page.getByRole('button', { name: 'Try demo' }).click();
+  await expect(page.locator('form').getByRole('alert')).toHaveText('Demo is not available');
+  await page.waitForTimeout(2500); // longer than any retry delay
+  expect(posts).toBe(1);
+});

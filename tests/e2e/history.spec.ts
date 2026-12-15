@@ -112,7 +112,7 @@ test('Load more error keeps the loaded cards; Try again recovers', async ({ page
   await page.route('**/api/history**', (route) => {
     if (fail && route.request().url().includes('cursor=')) {
       fail = false;
-      return route.fulfill({ status: 503, contentType: 'application/json', body: '{"message":"Down"}' });
+      return route.fulfill({ status: 500, contentType: 'application/json', body: '{"message":"Down"}' });
     }
     return route.continue();
   });

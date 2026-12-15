@@ -193,3 +193,9 @@
   margin: 8px 0 0;
   font-size: 16px;
 }
+
+.hint {
+  margin: -8px 0 0;
+  color: var(--color-text-secondary);
+  font-size: 14px;
+}

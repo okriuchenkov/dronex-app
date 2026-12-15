@@ -96,8 +96,8 @@ export function PasswordField({ value, onChange, error, autoComplete, placeholde
 export function useSubmit(action: () => Promise<unknown>) {
   const [errors, setErrors] = useState<Errors>({});
   const [loading, setLoading] = useState(false);
-  const submit = async (e: FormEvent) => {
-    e.preventDefault();
+  const submit = async (e?: FormEvent) => {
+    e?.preventDefault();
     setErrors({});
     setLoading(true);
     try {

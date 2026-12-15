@@ -1,6 +1,6 @@
 export * from './types';
 export { ApiError } from './errors';
-export { login, register, requestPasswordReset, confirmPasswordReset, getSession, logout } from './auth';
+export { login, register, startDemo, DEMO_TIMEOUT, requestPasswordReset, confirmPasswordReset, getSession, logout } from './auth';
 export { listOrders, listHistory, getOrder, payOrder, quote, matchesQuery } from './orders';
 export { listShops, suggestAddresses, quoteDelivery, createOrder } from './delivery';
 export type { Shop, AddressSuggestion, DeliveryQuote } from './delivery';
