@@ -1,15 +1,17 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 
-import { loginAs, shot } from '../helpers';
+import { demoOrderId, loginAs, newCard, newOrder, payBodies, shot, signUp } from '../helpers';
 
-test.beforeEach(async ({ page }) => {
-  await loginAs(page);
-  await page.goto('/home');
-});
+const section = (page: Page, name: string) => page.locator('section', { has: page.getByRole('heading', { name }) });
 
-test('tab bar leads to promos; Amazon opens payment with the discount from quote; pays once', async ({ page }) => {
+test('promos from the server; a promo used meanwhile is refused in words; a used promo is not offered again', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
+  await signUp(page);
+  const card = await newCard(page);
+  await newOrder(page);
+  const order = await newOrder(page); // the newest: the promo screen applies a promo to it
+  await page.goto('/home');
 
   await page.getByRole('link', { name: 'Promo' }).click();
   await expect(page).toHaveURL('/promo');
@@ -18,44 +20,87 @@ test('tab bar leads to promos; Amazon opens payment with the discount from quote
 
   const promos = page.getByRole('listitem');
   await expect(promos).toHaveCount(3);
-  for (const [i, [shop, title]] of [['Amazon', '-20% on delivery'], ['DXL', '-5% on delivery'], ['Samsung', '-20% on delivery']].entries()) {
+  for (const [i, [shop, title]] of [['American Eagle', '-20% on delivery'], ['DXL', '-5% on delivery'], ['Samsung Service Center', '-20% on delivery']].entries()) {
     await expect(promos.nth(i)).toContainText(shop);
     await expect(promos.nth(i)).toContainText(title);
-    await expect(promos.nth(i)).toContainText('06/06/2023 - 06/06/2023');
+    await expect(promos.nth(i)).toContainText(/\d{2}\/\d{2}\/\d{4} - \d{2}\/\d{2}\/\d{4}/);
   }
   // every promo logo actually loads
   for (const img of await page.locator('main img').all()) expect(await img.evaluate((el: HTMLImageElement) => el.naturalWidth)).toBeGreaterThan(0);
   await shot(page, 'promo');
 
-  await page.getByRole('button', { name: /Amazon/ }).click();
+  await page.getByRole('button', { name: /Samsung/ }).click();
   const sheet = page.getByRole('dialog', { name: 'Payment' });
-  await expect(sheet).toBeVisible();
-  await expect(sheet.getByText('Credit card: **** **** **** 0055')).toBeVisible();
-  await expect(sheet.getByText('Amazon -20% on delivery')).toBeVisible();
-  await expect(sheet.getByText('$22', { exact: true })).toBeVisible();
-  await expect(sheet.getByText('−$4.40')).toBeVisible();
-  await expect(sheet.getByText('$2.84')).toBeVisible();
-  const pay = sheet.getByRole('button', { name: 'Pay $20.44' });
-  await expect(pay).toBeVisible();
-  await shot(page, 'promo-payment');
+  await expect(sheet.getByText(`Credit card: **** **** **** ${card.last4}`)).toBeVisible();
+  await expect(sheet.getByText('Samsung Service Center -20% on delivery')).toBeVisible();
+  await expect(sheet.getByText('Discount:')).toBeVisible();
 
-  const cvv = sheet.getByPlaceholder('Enter CVV');
-  await cvv.fill('123');
-  await pay.dblclick();
+  // the same promo spent on the other order in another tab: the server says no, the sheet says why
+  const promoId = (await (await page.request.get('/api/promos')).json()).find((p: { shop: string }) => p.shop === 'Samsung Service Center').id;
+  const [first] = (await (await page.request.get('/api/orders')).json()).filter((o: { id: string }) => o.id !== order.id);
+  expect((await page.request.post(`/api/orders/${first.id}/pay`, { data: { cardId: card.id, promoId } })).status()).toBe(200);
+  await sheet.getByPlaceholder('Enter CVV').fill('123');
+  await sheet.locator('button[type=submit]').click();
+  await expect(sheet.getByRole('alert')).toHaveText('Promo already used');
+  await page.keyboard.press('Escape');
   await expect(sheet).toBeHidden();
-  await expect(page.getByText('already been paid')).toHaveCount(0);
-  expect(page.url()).not.toContain('123');
 
-  // the only awaiting order is paid now
-  await page.getByRole('button', { name: /DXL/ }).click();
-  await expect(page.getByText('No orders awaiting payment')).toBeVisible();
+  await page.reload();
+  await page.getByRole('button', { name: /Samsung/ }).click();
+  await expect(page.getByText('Promo already used')).toBeVisible();
   await expect(sheet).toBeHidden();
   expect(errors).toEqual([]);
 });
 
 test('Promocode in the home payment sheet leads to /promo', async ({ page }) => {
+  await loginAs(page);
+  await page.goto('/home');
   await page.getByRole('button', { name: 'Pay FD554385773PW' }).click();
   await page.getByRole('dialog', { name: 'Payment' }).getByRole('link', { name: 'Promocode' }).click();
   await expect(page).toHaveURL('/promo');
   await expect(page.getByRole('heading', { name: 'Promos' })).toBeVisible();
+});
+
+// Pays the shared demo order: the 'demo-writes' project runs it once, after every test that reads the demo.
+test('demo pays FD554385773PW with a promo: in flight, after a reload too; only card and promo ids are sent; the promo is spent', { tag: '@demo-writes' }, async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  const bodies = payBodies(page);
+  await loginAs(page);
+  await page.goto('/home');
+
+  await page.getByRole('button', { name: 'Pay FD554385773PW' }).click();
+  await page.getByRole('dialog', { name: 'Payment' }).getByRole('link', { name: 'Promocode' }).click();
+  await page.getByRole('button', { name: /American Eagle/ }).click();
+  const sheet = page.getByRole('dialog', { name: 'Payment' });
+  await expect(sheet.getByText('Credit card: **** **** **** 0055')).toBeVisible();
+  await expect(sheet.getByText('American Eagle -20% on delivery')).toBeVisible();
+  await expect(sheet.getByText('$22', { exact: true })).toBeVisible();
+  await expect(sheet.getByText('−$4.40')).toBeVisible();
+  await expect(sheet.getByText('$2.84')).toBeVisible();
+  const pay = sheet.getByRole('button', { name: 'Pay $20.44' });
+  await shot(page, 'promo-payment');
+  await sheet.getByPlaceholder('Enter CVV').fill('123');
+  await pay.dblclick();
+  await expect(sheet).toBeHidden();
+
+  expect(bodies).toHaveLength(1);
+  expect(Object.keys(bodies[0] as object).sort()).toEqual(['cardId', 'promoId']);
+  expect(JSON.stringify(bodies)).not.toContain('123');
+
+  await page.reload();
+  await page.getByRole('button', { name: /American Eagle/ }).click();
+  await expect(page.getByText('Promo already used')).toBeVisible();
+
+  await page.goto('/home');
+  for (let i = 0; i < 2; i++) {
+    await expect(section(page, 'Current activity').getByText('FD554385773PW')).toBeVisible();
+    await expect(section(page, 'Expecting payment').getByText('All paid')).toBeVisible();
+    await page.reload();
+  }
+
+  await page.getByRole('button', { name: 'Track FD554385773PW' }).click();
+  await expect(page).toHaveURL(`/track/${await demoOrderId(page, 'FD554385773PW')}`);
+  await expect(page.locator('[aria-current="step"]')).toContainText('Accepted');
+  expect(errors).toEqual([]);
 });

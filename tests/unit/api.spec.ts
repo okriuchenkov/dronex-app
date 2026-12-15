@@ -1,31 +1,40 @@
 import { expect, test } from '@playwright/test';
 
 import {
-  addCard, saveCardChanges, getOrder, listCards, listHistory, listOrders, matchesQuery, payOrder, quote, resetStore, subscribeTracking,
+  addCard, saveCardChanges, listCards, listHistory, matchesQuery, payOrder, quote, resetStore, subscribeTracking,
   type Order, type Promo, type TrackingUpdate,
 } from '@/api';
-import { smoothRoute } from '@/api/fixtures/route';
 
 test.beforeEach(resetStore);
 
-test('pay moves order to in_progress once', async () => {
-  const [o] = await listOrders('awaiting_payment');
-  await payOrder(o.id, { cardId: 'card-1', cvv: '123' });
-  expect((await getOrder(o.id)).status).toBe('in_progress');
-  await expect(payOrder(o.id, { cardId: 'card-1', cvv: '123' })).rejects.toMatchObject({ status: 409 });
-});
+// fetch stub: answers each call with the next body, records what was sent.
+function stubFetch(...bodies: unknown[]) {
+  const sent: { url: string; method?: string; body?: string }[] = [];
+  const real = globalThis.fetch;
+  globalThis.fetch = (async (url: string, init?: RequestInit) => {
+    sent.push({ url, method: init?.method, body: init?.body as string | undefined });
+    return new Response(JSON.stringify(bodies.shift()), { status: 200 });
+  }) as typeof fetch;
+  return { sent, restore: () => void (globalThis.fetch = real) };
+}
 
-test('double pay of the same order succeeds once', async () => {
-  const [o] = await listOrders('awaiting_payment');
-  const results = await Promise.allSettled([
-    payOrder(o.id, { cardId: 'card-1', cvv: '123' }),
-    payOrder(o.id, { cardId: 'card-1', cvv: '123' }),
+test('payOrder checks the CVV here and sends only cardId (+ promoId when chosen)', async () => {
+  const { sent, restore } = stubFetch({ id: 'o1', status: 'in_progress' }, { id: 'o2', status: 'in_progress' });
+  try {
+    await expect(payOrder('o1', { cardId: 'c1', cvv: '12' })).rejects.toMatchObject({ field: 'cvv' });
+    await payOrder('o1', { cardId: 'c1', cvv: '123' });
+    await payOrder('o2', { cardId: 'c1', cvv: '1234', promoId: 'p1' });
+  } finally {
+    restore();
+  }
+  expect(sent).toEqual([
+    { url: '/api/orders/o1/pay', method: 'POST', body: '{"cardId":"c1"}' },
+    { url: '/api/orders/o2/pay', method: 'POST', body: '{"cardId":"c1","promoId":"p1"}' },
   ]);
-  expect(results.map((r) => r.status).sort()).toEqual(['fulfilled', 'rejected']);
 });
 
-test('quote applies promo to amount only', async () => {
-  const [o] = await listOrders('awaiting_payment');
+test('quote applies promo to amount only', () => {
+  const o = { amount: 22, taxes: 2.84 } as Order;
   expect(quote(o)).toEqual({ amount: 22, discount: 0, taxes: 2.84, total: 24.84 });
   expect(quote(o, { discountPercent: 20 } as Promo).total).toBe(20.44);
 });
@@ -43,31 +52,44 @@ test('matchesQuery trims and ignores case', () => {
   expect(matchesQuery({ trackingNumber: 'FG345633445PN' } as Order, ' fg3456 ')).toBe(true);
 });
 
-test('tracking runs stages to delivered', async () => {
-  const [o] = await listOrders('in_progress');
-  // Manual clock and interval: no real waiting, so machine load cannot change the result.
+test('tracking: position from the browser clock, stage from the server, asks again when the next stage is due', async () => {
+  // Manual clock and interval: no real waiting. Flight of 100 s from t0 along a straight 2-point route.
+  const t0 = Date.parse('2026-12-15T10:00:00Z');
+  const at = (s: number) => new Date(t0 + s * 1000).toISOString();
+  const tracking = (stage: string, reached: number[]) => ({
+    orderId: 'o1', route: [[0, 0], [10, 0]], paidAt: at(0), durationS: 100, eta: at(100), stage,
+    stages: (['accepted', 'sent', 'arriving', 'delivered'] as const).slice(0, reached.length).map((s, i) => ({ stage: s, at: at(reached[i]) })),
+  });
+  const { sent, restore } = stubFetch(tracking('accepted', [0]), tracking('sent', [0, 5]), tracking('delivered', [0, 5, 70, 100]));
   const real = { now: Date.now, setInterval, clearInterval };
-  let now = 1_000_000;
+  let now = t0 + 1000;
   let tick = () => {};
   Date.now = () => now;
   globalThis.setInterval = ((fn: () => void) => ((tick = fn), 0)) as unknown as typeof setInterval;
   globalThis.clearInterval = (() => (tick = () => {})) as typeof clearInterval;
-  process.env.NEXT_PUBLIC_TRACKING_DURATION_MS = '2000';
+  const flush = () => new Promise((r) => setTimeout(r, 0));
   const updates: TrackingUpdate[] = [];
   try {
-    const stop = subscribeTracking(o.id, (u) => updates.push(u));
-    for (let i = 0; i < 3; i++) { now += 1000; tick(); } // 3rd tick: no-op, delivery at the 2nd cleared the interval
+    const stop = subscribeTracking('o1', (u) => updates.push(u));
+    await flush(); // 1st answer: accepted, 1 % of the way
+    now = t0 + 50_000; tick(); await flush(); // 50 %: past "sent" (5 %) → asked again → sent
+    now = t0 + 60_000; tick(); await flush(); // "arriving" (70 %) not due yet: no request
+    now = t0 + 100_000; tick(); await flush(); // the end → asked again → delivered, timer stops
+    tick();
     stop();
   } finally {
     Object.assign(globalThis, { setInterval: real.setInterval, clearInterval: real.clearInterval });
     Date.now = real.now;
-    delete process.env.NEXT_PUBLIC_TRACKING_DURATION_MS;
+    restore();
   }
-  expect(updates.map((u) => [u.stage, u.progress])).toEqual([['accepted', 0], ['sent', 0.5], ['delivered', 1]]);
-  expect(updates.at(-1)!.stages.every((s) => s.at)).toBe(true);
-  expect(updates[0].route.length).toBeGreaterThan(1);
-  expect(updates.at(-1)!.position).toEqual(updates[0].route.at(-1));
-  expect((await getOrder(o.id)).status).toBe('delivered');
+  expect(sent.map((r) => r.url)).toEqual(Array(3).fill('/api/orders/o1/tracking'));
+  expect(updates.map((u) => [u.stage, u.progress])).toEqual([
+    ['accepted', 0.01], ['accepted', 0.5], ['sent', 0.5], ['sent', 0.6], ['sent', 1], ['delivered', 1],
+  ]);
+  expect(updates[1].position).toEqual([5, 0]);
+  expect(updates.at(-1)!.position).toEqual([10, 0]);
+  expect(updates.at(-1)!.stages.map((s) => s.at)).toEqual([at(0), at(5), at(70), at(100)]);
+  expect(updates[0].stages.map((s) => s.at)).toEqual([at(0), undefined, undefined, undefined]);
 });
 
 test('saveCardChanges can be retried after a partial failure (already removed card = 404 = ok)', async () => {
@@ -87,18 +109,4 @@ test('listHistory: delivered only, newest first, search over all, paged', async 
   expect((await listHistory({ offset: 20 })).items).toHaveLength(1);
   expect((await listHistory({ query: ' colson ' })).total).toBe(5);
   expect((await listHistory({ query: 'zzz' })).items).toEqual([]);
-});
-
-test('smoothRoute passes through every control point and has no sharp turns', () => {
-  const controls: [number, number][] = [[0, 0], [1, 2], [3, 3], [4, 5]];
-  const r = smoothRoute(controls, 8);
-  expect(r).toHaveLength(3 * 8 + 1);
-  controls.forEach((c, i) => expect(r[i * 8]).toEqual(c));
-  // Max heading change between neighbouring segments stays small (a polyline through the controls turns ~30–60°).
-  const heading = (a: number[], b: number[]) => Math.atan2(b[1] - a[1], b[0] - a[0]);
-  for (let i = 1; i < r.length - 1; i++) {
-    let d = Math.abs(heading(r[i], r[i + 1]) - heading(r[i - 1], r[i]));
-    d = Math.min(d, 2 * Math.PI - d);
-    expect(d).toBeLessThan((15 * Math.PI) / 180);
-  }
 });

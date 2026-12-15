@@ -23,13 +23,14 @@ export const PromoPage = () => {
   const { data: promos } = useApi(listPromos, []);
   const { data: awaiting, loading } = useApi(() => listOrders('awaiting_payment'), []);
   const [paying, setPaying] = useState<{ order: Order; promo: Promo }>();
-  const [nothingToPay, setNothingToPay] = useState(false);
+  const [note, setNote] = useState('');
 
   function apply(promo: Promo) {
     // ponytail: applies to the first order awaiting payment; add an order picker when there can be several
     const order = awaiting?.[0];
-    setNothingToPay(!order);
-    if (order) setPaying({ order, promo });
+    // each promo once per user: the server refuses a second use too (the sheet shows that error)
+    setNote(promo.used ? 'Promo already used' : order ? '' : 'No orders awaiting payment');
+    if (order && !promo.used) setPaying({ order, promo });
   }
 
   return (
@@ -54,7 +55,7 @@ export const PromoPage = () => {
             ))}
           </ul>
         )}
-        <p role="status" className={s.status}>{nothingToPay && 'No orders awaiting payment'}</p>
+        <p role="status" className={s.status}>{note}</p>
       </main>
       {paying && (
         <PaymentSheet

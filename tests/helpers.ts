@@ -37,3 +37,35 @@ export async function signUp(page: Page): Promise<{ email: string; password: str
   expect(r.status()).toBe(201);
   return user;
 }
+
+// For the signed-in user, through the API: a test card (brand, last 4 and expiry only) and an order in the delivery zone.
+export async function newCard(page: Page): Promise<{ id: string; last4: string }> {
+  const r = await page.request.post('/api/cards', { data: { holder: 'Test User', brand: 'visa', last4: '4242', exp: '12/30' } });
+  expect(r.status()).toBe(201);
+  return r.json();
+}
+
+export interface TestOrder { id: string; trackingNumber: string; shop: string; amount: number; taxes: number }
+
+export async function newOrder(page: Page, pay?: { cardId: string; promoId?: string }): Promise<TestOrder> {
+  const [shop] = await (await page.request.get('/api/shops')).json();
+  const [address] = await (await page.request.get('/api/addresses/suggest')).json();
+  const r = await page.request.post('/api/orders', { data: { shopId: shop.id, address } });
+  expect(r.status()).toBe(201);
+  const order = await r.json();
+  if (pay) expect((await page.request.post(`/api/orders/${order.id}/pay`, { data: pay })).status()).toBe(200);
+  return order;
+}
+
+// The id of one of the demo's orders by its tracking number.
+export async function demoOrderId(page: Page, trackingNumber: string): Promise<string> {
+  const orders: { id: string; trackingNumber: string }[] = await (await page.request.get('/api/orders')).json();
+  return orders.find((o) => o.trackingNumber === trackingNumber)!.id;
+}
+
+// Payment requests sent by the page: their JSON bodies.
+export function payBodies(page: Page): unknown[] {
+  const bodies: unknown[] = [];
+  page.on('request', (r) => /\/api\/orders\/[^/]+\/pay$/.test(r.url()) && bodies.push(r.postDataJSON()));
+  return bodies;
+}

@@ -18,9 +18,11 @@ export default defineConfig({
   globalSetup: './tests/e2e/global-setup.ts',
   globalTeardown: './tests/e2e/global-teardown.ts',
   projects: [
-    { name: 'dark', testDir: './tests/e2e', use: { ...mobile, colorScheme: 'dark' } },
-    { name: 'light', testDir: './tests/e2e', use: { ...mobile, colorScheme: 'light' } },
+    { name: 'dark', testDir: './tests/e2e', grepInvert: /@demo-writes/, use: { ...mobile, colorScheme: 'dark' } },
+    { name: 'light', testDir: './tests/e2e', grepInvert: /@demo-writes/, use: { ...mobile, colorScheme: 'light' } },
     { name: 'unit', testDir: './tests/unit' },
+    // Tests that change the shared demo account (e.g. pay its order): once, after every test that reads it.
+    { name: 'demo-writes', testDir: './tests/e2e', grep: /@demo-writes/, dependencies: ['dark', 'light'], use: { ...mobile, colorScheme: 'dark' } },
   ],
   webServer: [
     {
@@ -35,8 +37,8 @@ export default defineConfig({
       command: `npm run dev -- --port ${port}`,
       url,
       reuseExistingServer: !process.env.CI,
-      // Short simulated flight; no Mapbox token so tests never touch the network.
-      env: { API_URL: apiUrl, NEXT_PUBLIC_TRACKING_DURATION_MS: '4000', NEXT_PUBLIC_MAPBOX_TOKEN: '' },
+      // No Mapbox token so tests never touch the network.
+      env: { API_URL: apiUrl, NEXT_PUBLIC_MAPBOX_TOKEN: '' },
     },
   ],
 });

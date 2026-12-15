@@ -1,28 +1,26 @@
 import { expect, test } from '@playwright/test';
 
-import { orders } from '@/api/fixtures/orders';
-import { user } from '@/api/fixtures/user';
+import { newCard, newOrder, shot, signUp } from '../helpers';
 
-import { DEMO_PASSWORD, shot } from '../helpers';
-
-// The whole M1 path in one session. Only clicks after the first load: a reload would reset the in-memory mocks.
-// Fake clock from a fixed start (flows normally until we jump it): the flight ends without real waiting and the
-// stage times on the screenshots are the same every run; no Mapbox token, so no map network.
-const order = orders.find((o) => o.status === 'awaiting_payment')!;
-
+// The whole path in one session for a fresh user (the shared demo is not changed here): a card and an order come from the
+// API, then sign in through the form. Real clock: the server decides when the flight (FLIGHT_SCALE: seconds) ends.
 test('journey: onboarding → sign in → search → pay → track to Delivered → history → profile → add card → theme → log out', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   const section = (name: string) => page.locator('section', { has: page.getByRole('heading', { name }) });
 
-  await page.clock.install({ time: new Date('2026-06-01T10:00:00') });
+  const user = { ...(await signUp(page)), name: 'E2E User' };
+  await newCard(page);
+  const order = await newOrder(page);
+  await page.context().clearCookies();
+
   await page.goto('/');
   await shot(page, 'journey-01-onboarding');
   await page.getByRole('link', { name: 'Get started' }).click();
 
   await expect(page).toHaveURL('/sign');
   await page.getByPlaceholder('E-mail').fill(user.email);
-  await page.getByPlaceholder('Password').fill(DEMO_PASSWORD);
+  await page.getByPlaceholder('Password').fill(user.password);
   await shot(page, 'journey-02-sign-in');
   await page.getByRole('button', { name: 'Next' }).click();
 
@@ -40,25 +38,26 @@ test('journey: onboarding → sign in → search → pay → track to Delivered 
   await shot(page, 'journey-04-payment');
   await pay.click();
   await expect(sheet).toBeHidden();
-  await expect(section('Current activity').getByText(order.shop)).toBeVisible();
+  await expect(page.getByRole('button', { name: `Pay ${order.trackingNumber}` })).toHaveCount(0); // the search still shows only this order
   await shot(page, 'journey-05-paid');
 
-  await page.getByRole('button', { name: `Track ${order.trackingNumber}` }).click();
+  // in flight for about a second, then delivered: Track or Details, both open the tracking screen
+  await page.getByRole('button', { name: new RegExp(`(Track|Details) ${order.trackingNumber}`) }).click();
   await expect(page).toHaveURL(`/track/${order.id}`);
   const current = page.locator('[aria-current="step"]');
   await expect(current).toBeVisible();
   await shot(page, 'journey-06-tracking');
-  await page.clock.fastForward(5000); // past NEXT_PUBLIC_TRACKING_DURATION_MS (4 s in playwright.config)
-  await expect(current).toContainText('Delivered');
+  await expect(current).toContainText('Delivered', { timeout: 10_000 });
   await page.getByRole('button', { name: 'Delivery steps' }).click();
   await shot(page, 'journey-07-delivered');
 
   await page.getByRole('link', { name: 'Back' }).click();
   await expect(page).toHaveURL('/home');
+  await expect(section('Tracking history').getByText(order.trackingNumber)).toBeVisible();
   await section('Tracking history').getByRole('link', { name: 'Show all' }).click();
   await expect(page).toHaveURL('/history');
-  await page.getByPlaceholder('Search by number or store').fill(order.trackingNumber);
-  await expect(page.getByText(order.trackingNumber)).toBeVisible();
+  // ponytail: /history is still on the mocks (empty for a new account); Task 12 moves it to the API and searches the order here
+  await expect(page.getByPlaceholder('Search by number or store')).toBeVisible();
   await shot(page, 'journey-08-history');
 
   await page.getByRole('link', { name: 'Back' }).click();

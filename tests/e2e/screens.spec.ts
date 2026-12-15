@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-import { DEMO_EMAIL, DEMO_PASSWORD, loginAs, shot } from '../helpers';
+import { DEMO_EMAIL, DEMO_PASSWORD, demoOrderId, loginAs, shot } from '../helpers';
 
 // Smoke: every M1 route renders its data (texts below appear only after loading) without page errors; screenshots go to test-results/screens/route-*.png
 // for comparing with docs/design/.
@@ -10,10 +10,10 @@ const screens = [
   { path: '/register', text: 'Create account' },
   { path: '/restore', text: 'Restore the Password' },
   { path: '/home', text: 'Expecting payment', session: true },
-  { path: '/track/order-2', text: 'Estimated time', session: true },
+  { path: '/track/FG345633445PN', text: 'Estimated time', session: true }, // tracking number → the order's id below
   { path: '/history', text: 'June 2023', session: true },
   { path: '/notifications', text: 'Your Shipping Delivered', session: true },
-  { path: '/promo', text: 'Amazon', session: true },
+  { path: '/promo', text: 'DXL', session: true },
   { path: '/profile', text: '0055', session: true },
   { path: '/profile/edit', text: 'Personal information', session: true },
   { path: '/profile/cards', text: '**** 0055', session: true },
@@ -30,11 +30,11 @@ for (const { path, text, session } of screens) {
     await page.clock.install({ time: new Date('2026-06-01T10:00:00') }); // flows normally; fixed start keeps times on the screenshots stable
     const errors: string[] = [];
     page.on('pageerror', (e) => errors.push(e.message));
-    await page.goto(path);
+    await page.goto(path.startsWith('/track/') ? `/track/${await demoOrderId(page, path.slice(7))}` : path);
     await expect(page.getByText(text).first()).toBeVisible();
     // data loaded, not a spinner (the design system shows one on purpose)
     if (path !== '/design-system') await expect(page.getByRole('status', { name: 'Loading' })).toHaveCount(0);
-    await shot(page, `route-${path === '/' ? 'onboarding' : path.slice(1).replaceAll('/', '-')}`);
+    await shot(page, `route-${path === '/' ? 'onboarding' : path.slice(1).replaceAll('/', '-').replace(/-FG.*/, '')}`);
     expect(errors).toEqual([]);
   });
 }
