@@ -1,0 +1,98 @@
+import uuid
+from datetime import date, datetime
+from decimal import Decimal
+
+from sqlalchemy import CheckConstraint, Date, DateTime, ForeignKey, Integer, Numeric, String, UniqueConstraint
+from sqlalchemy.dialects.postgresql import JSONB, UUID
+from sqlalchemy.orm import Mapped, mapped_column
+
+from app import clock
+from app.db import Base
+
+_id = lambda: mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)  # noqa: E731
+_ts = lambda **kw: mapped_column(DateTime(timezone=True), **kw)  # noqa: E731
+_fk = lambda target, **kw: mapped_column(UUID(as_uuid=True), ForeignKey(target, ondelete="CASCADE"), **kw)  # noqa: E731
+
+
+class User(Base):
+    __tablename__ = "users"
+    id: Mapped[uuid.UUID] = _id()
+    name: Mapped[str] = mapped_column(String)
+    email: Mapped[str] = mapped_column(String, unique=True)  # stored lower-case
+    password_hash: Mapped[str] = mapped_column(String)
+    city: Mapped[str] = mapped_column(String, default="")
+    avatar_url: Mapped[str] = mapped_column(String, default="")
+    notices_read_at: Mapped[datetime | None] = _ts(nullable=True)
+    notices_cleared_at: Mapped[datetime | None] = _ts(nullable=True)
+    created_at: Mapped[datetime] = _ts(default=lambda: clock.now())
+
+
+class AuthSession(Base):
+    __tablename__ = "auth_sessions"
+    id: Mapped[uuid.UUID] = _id()
+    user_id: Mapped[uuid.UUID] = _fk("users.id", index=True)
+    token_hash: Mapped[str] = mapped_column(String, unique=True)  # sha256
+    expires_at: Mapped[datetime] = _ts()
+
+
+class Shop(Base):
+    __tablename__ = "shops"
+    __table_args__ = (CheckConstraint("category in ('clothes','food','animals','medicine','electronics')"),)
+    id: Mapped[uuid.UUID] = _id()
+    name: Mapped[str] = mapped_column(String, unique=True)
+    category: Mapped[str] = mapped_column(String)
+    address: Mapped[str] = mapped_column(String)
+    lng: Mapped[float] = mapped_column()
+    lat: Mapped[float] = mapped_column()
+
+
+class Promo(Base):
+    __tablename__ = "promos"
+    id: Mapped[uuid.UUID] = _id()
+    shop_id: Mapped[uuid.UUID] = _fk("shops.id")
+    title: Mapped[str] = mapped_column(String)
+    discount_percent: Mapped[int] = mapped_column(Integer)
+    valid_from: Mapped[date] = mapped_column(Date)
+    valid_to: Mapped[date] = mapped_column(Date)
+    logo: Mapped[str] = mapped_column(String)
+    __table_args__ = (UniqueConstraint("shop_id", "title"),)
+
+
+class Order(Base):
+    __tablename__ = "orders"
+    id: Mapped[uuid.UUID] = _id()
+    user_id: Mapped[uuid.UUID] = _fk("users.id", index=True)
+    shop_id: Mapped[uuid.UUID] = _fk("shops.id")
+    tracking_number: Mapped[str] = mapped_column(String, unique=True)
+    address: Mapped[str] = mapped_column(String)
+    lng: Mapped[float] = mapped_column()
+    lat: Mapped[float] = mapped_column()
+    amount: Mapped[Decimal] = mapped_column(Numeric(10, 2))
+    taxes: Mapped[Decimal] = mapped_column(Numeric(10, 2))
+    discount: Mapped[Decimal] = mapped_column(Numeric(10, 2), default=0)
+    promo_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("promos.id", ondelete="SET NULL"), nullable=True)
+    route: Mapped[list] = mapped_column(JSONB)  # [[lng, lat], ...]
+    duration_s: Mapped[int] = mapped_column(Integer)
+    created_at: Mapped[datetime] = _ts(default=lambda: clock.now())
+    paid_at: Mapped[datetime | None] = _ts(nullable=True)
+
+
+class Card(Base):
+    __tablename__ = "cards"
+    __table_args__ = (CheckConstraint("brand in ('visa','mastercard')"), CheckConstraint("last4 ~ '^[0-9]{4}$'"))
+    id: Mapped[uuid.UUID] = _id()
+    user_id: Mapped[uuid.UUID] = _fk("users.id", index=True)
+    brand: Mapped[str] = mapped_column(String)
+    last4: Mapped[str] = mapped_column(String(4))
+    holder: Mapped[str] = mapped_column(String)
+    exp: Mapped[str] = mapped_column(String(5))  # MM/YY
+    is_default: Mapped[bool] = mapped_column(default=False)
+    created_at: Mapped[datetime] = _ts(default=lambda: clock.now())  # "newest remaining" becomes default on delete
+
+
+class PromoRedemption(Base):
+    __tablename__ = "promo_redemptions"
+    promo_id: Mapped[uuid.UUID] = _fk("promos.id", primary_key=True)
+    user_id: Mapped[uuid.UUID] = _fk("users.id", primary_key=True)
+    order_id: Mapped[uuid.UUID] = _fk("orders.id")

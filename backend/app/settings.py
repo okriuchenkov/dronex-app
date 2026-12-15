@@ -2,9 +2,11 @@ from pathlib import Path
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+from app.envfile import env_path
+
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_file=Path(__file__).parent.parent / ".env", extra="ignore")
+    model_config = SettingsConfigDict(env_file=env_path(Path(__file__).resolve().parent.parent), extra="ignore")
 
     database_url: str
     demo_password: str = ""

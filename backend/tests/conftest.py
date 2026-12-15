@@ -12,11 +12,13 @@ import pytest
 from dotenv import dotenv_values
 from sqlalchemy.engine import make_url
 
+from app.envfile import env_path
+
 BACKEND = Path(__file__).resolve().parent.parent
 # Parallel worktrees share one Postgres but each gets its own database.
 TEST_DB = f"dronex_test_{hashlib.md5(str(BACKEND.parent).encode()).hexdigest()[:8]}"
 # Read .env directly: importing app.* before the override would bind settings/engine to the working DB.
-_url = make_url(os.environ.get("DATABASE_URL") or dotenv_values(BACKEND / ".env")["DATABASE_URL"])
+_url = make_url(os.environ.get("DATABASE_URL") or dotenv_values(env_path(BACKEND))["DATABASE_URL"])
 os.environ["DATABASE_URL"] = _url.set(database=TEST_DB).render_as_string(hide_password=False)
 
 from app import clock as clock_module  # noqa: E402
