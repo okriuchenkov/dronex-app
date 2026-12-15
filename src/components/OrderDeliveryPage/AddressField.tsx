@@ -1,0 +1,87 @@
+import { useId, useState } from 'react';
+
+import { suggestAddresses, useApi, type AddressSuggestion } from '@/api';
+
+import { Icon } from '../Icon/Icon';
+import s from './OrderDeliveryPage.module.css';
+import { Problem } from './Problem';
+
+interface AddressFieldProps {
+  initial: string;
+  error?: string; // out-of-zone message from the API (field "address")
+  onSelect: (a: AddressSuggestion) => void;
+  onEdit: () => void; // the user changed the text: the chosen address (and its error) no longer apply
+}
+
+export const AddressField = ({ initial, error, onSelect, onEdit }: AddressFieldProps) => {
+  const [text, setText] = useState(initial);
+  const [typed, setTyped] = useState(false);
+  const id = useId();
+  const query = text.trim();
+  const { data: found, loading, error: failed, reload } = useApi(
+    () => (typed && query ? suggestAddresses(query) : Promise.resolve([])),
+    [typed, query],
+  );
+
+  const change = (v: string) => {
+    setText(v);
+    setTyped(true);
+    onEdit();
+  };
+
+  return (
+    <div>
+      <div className={`${s.field} ${error ? s.invalid : ''}`}>
+        <Icon src="/search_icon.svg" size={20} />
+        <input
+          className={s.input}
+          value={text}
+          onChange={(e) => change(e.target.value)}
+          placeholder="Enter delivery address"
+          aria-label="Enter delivery address"
+          autoComplete="off"
+          autoFocus={!initial}
+          aria-invalid={error ? true : undefined}
+          aria-describedby={error ? id : undefined}
+        />
+        {text && (
+          <button type="button" className={s.clear} aria-label="Clear address" onClick={() => change('')}>
+            <Icon src="/close_menu_icon.svg" size={14} />
+          </button>
+        )}
+      </div>
+      {error ? (
+        <div id={id} className={s.fieldError}>
+          <p className={s.errorText}>{error}</p>
+          <p className={s.muted}>Choose an address south of Houston St</p>
+        </div>
+      ) : !typed || !query ? (
+        <p className={s.hint}>Start typing a street and number in Lower Manhattan.</p>
+      ) : failed ? (
+        <Problem title="Couldn't load suggestions" onRetry={reload} />
+      ) : loading && !found?.length ? null : found?.length ? (
+        <ul className={s.suggestions}>
+          {found.map((a) => {
+            const [street, ...rest] = a.label.split(', ');
+            return (
+              <li key={a.label}>
+                <button type="button" className={s.suggestion} onClick={() => { setText(a.label); onSelect(a); }}>
+                  <Icon src="/icons/pin.svg" size={18} />
+                  <span>
+                    <span className={s.name}>{street}</span>
+                    <span className={s.sub}>{rest.join(', ')}</span>
+                  </span>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      ) : (
+        <div className={s.empty}>
+          <p className={s.problemTitle}>No addresses found</p>
+          <p className={s.muted}>Check the spelling or try a street name.</p>
+        </div>
+      )}
+    </div>
+  );
+};

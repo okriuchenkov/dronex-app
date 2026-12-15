@@ -1,0 +1,121 @@
+import { expect, test, type Page } from '@playwright/test';
+
+import { loginAs, shot } from '../helpers';
+
+test.beforeEach(async ({ page }) => {
+  await loginAs(page);
+});
+
+async function pickStore(page: Page, name: string) {
+  await page.goto('/home');
+  await page.getByRole('link', { name: 'Order delivery' }).click();
+  await expect(page).toHaveURL('/order');
+  await expect(page.getByRole('heading', { name: 'Choose a store' })).toBeVisible();
+  await page.getByRole('button', { name: new RegExp(name) }).click();
+  await expect(page.getByRole('heading', { name: 'Delivery address' })).toBeVisible();
+}
+
+test('Julia orders a delivery: price and ETA from the API, the order awaits payment', async ({ page }) => {
+  await page.goto('/home');
+  await expect(page.getByRole('link', { name: 'Order delivery' })).toBeVisible();
+  await shot(page, 'order-home-button');
+  await page.getByRole('link', { name: 'Order delivery' }).click();
+  await expect(page.getByRole('button', { name: /American Eagle/ })).toBeVisible();
+  await shot(page, 'order-stores');
+  await page.getByRole('button', { name: /American Eagle/ }).click();
+
+  await expect(page.getByText('Start typing a street and number')).toBeVisible();
+  await shot(page, 'order-address-empty');
+  await page.getByPlaceholder('Enter delivery address').fill('worth');
+  const suggestion = page.getByRole('button', { name: /34 Worth St/ });
+  await expect(suggestion).toBeVisible();
+  await shot(page, 'order-address-suggestions');
+  await suggestion.click();
+
+  await expect(page.getByRole('heading', { name: 'Order summary' })).toBeVisible();
+  const row = (name: string) => page.locator('dl > div', { hasText: name }).locator('dd');
+  await expect(row('Total')).toHaveText(/^\$\d+\.\d\d$/);
+  await expect(page.getByText(/^About \d+ min$/)).toBeVisible();
+  await expect(page.getByText('34 Worth St, New York')).toBeVisible();
+  const shown = { amount: await row('Delivery').innerText(), taxes: await row('Taxes').innerText(), total: await row('Total').innerText() };
+  await shot(page, 'order-summary');
+
+  await page.getByRole('button', { name: 'Confirm' }).click();
+  await expect(page).toHaveURL('/home');
+
+  // The shown price is the price of the created order.
+  const orders = await (await page.request.get('/api/orders')).json();
+  const created = orders[0];
+  expect(created).toMatchObject({ shop: 'American Eagle', address: '34 Worth St, New York', status: 'awaiting_payment' });
+  expect(`$${created.amount.toFixed(2)}`).toBe(shown.amount);
+  expect(`$${created.taxes.toFixed(2)}`).toBe(shown.taxes);
+  expect(`$${(created.amount + created.taxes).toFixed(2)}`).toBe(shown.total);
+});
+
+// The home screen reads orders from the API in #58; until it lands it shows mocks and cannot see the new order.
+test.fixme('the new order waits for payment on the home screen', async ({ page }) => {
+  await pickStore(page, 'American Eagle');
+  await page.getByPlaceholder('Enter delivery address').fill('worth');
+  await page.getByRole('button', { name: /34 Worth St/ }).click();
+  await page.getByRole('button', { name: 'Confirm' }).click();
+  await expect(page).toHaveURL('/home');
+  const [created] = await (await page.request.get('/api/orders')).json();
+  await expect(page.getByRole('button', { name: `Pay ${created.trackingNumber}` })).toBeVisible();
+});
+
+test('summary: change the address and go back', async ({ page }) => {
+  await pickStore(page, 'DXL');
+  await page.getByPlaceholder('Enter delivery address').fill('broadway');
+  await page.getByRole('button', { name: /100 Broadway/ }).click();
+  await expect(page.getByRole('heading', { name: 'Order summary' })).toBeVisible();
+  await page.getByRole('button', { name: 'Change address' }).click();
+  await expect(page.getByRole('heading', { name: 'Delivery address' })).toBeVisible();
+  await page.getByRole('button', { name: 'Back' }).click();
+  await expect(page.getByRole('heading', { name: 'Choose a store' })).toBeVisible();
+  await page.getByRole('link', { name: 'Back' }).click();
+  await expect(page).toHaveURL('/home');
+});
+
+test('Times Square is out of the zone: the error sits under the field', async ({ page }) => {
+  await page.route('**/api/addresses/suggest*', (r) =>
+    r.fulfill({ json: [{ label: '1560 Broadway, Times Square, New York', lng: -73.9855, lat: 40.758 }] }));
+  await pickStore(page, 'American Eagle');
+  const field = page.getByPlaceholder('Enter delivery address');
+  await field.fill('times square');
+  await page.getByRole('button', { name: /1560 Broadway/ }).click();
+
+  await expect(page.getByText("We don't deliver there yet")).toBeVisible();
+  await expect(page.getByText('Choose an address south of Houston St')).toBeVisible();
+  await expect(field).toHaveAttribute('aria-invalid', 'true');
+  await expect(field).toHaveValue('1560 Broadway, Times Square, New York');
+  await shot(page, 'order-out-of-zone');
+
+  await field.fill('worth');
+  await expect(page.getByText("We don't deliver there yet")).toBeHidden();
+});
+
+test('address search error and nothing found', async ({ page }) => {
+  let fail = true;
+  await page.route('**/api/addresses/suggest*', (r) => (fail ? r.fulfill({ status: 500, json: { message: 'boom' } }) : r.continue()));
+  await pickStore(page, 'American Eagle');
+  await page.getByPlaceholder('Enter delivery address').fill('worth');
+  await expect(page.getByText("Couldn't load suggestions")).toBeVisible();
+  await shot(page, 'order-search-error');
+  fail = false;
+  await page.getByRole('button', { name: 'Try again' }).click();
+  await expect(page.getByRole('button', { name: /34 Worth St/ })).toBeVisible();
+
+  await page.getByPlaceholder('Enter delivery address').fill('worthzzz');
+  await expect(page.getByText('No addresses found')).toBeVisible();
+  await shot(page, 'order-address-empty-result');
+});
+
+test('store list error can be retried', async ({ page }) => {
+  let fail = true;
+  await page.route('**/api/shops', (r) => (fail ? r.fulfill({ status: 500, json: { message: 'boom' } }) : r.continue()));
+  await page.goto('/order');
+  await expect(page.getByText("Couldn't load stores")).toBeVisible();
+  fail = false;
+  await page.getByRole('button', { name: 'Try again' }).click();
+  await expect(page.getByRole('button', { name: /DXL/ })).toBeVisible();
+});

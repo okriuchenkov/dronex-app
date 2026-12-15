@@ -1,0 +1,18 @@
+import { api } from './http';
+import type { components } from './schema';
+import type { Order } from './types';
+
+export type Shop = components['schemas']['ShopOut'];
+export type AddressSuggestion = components['schemas']['Suggestion'];
+export type DeliveryQuote = components['schemas']['QuoteOut'];
+export interface DeliveryInput { shopId: string; address: AddressSuggestion }
+
+export const listShops = () => api<Shop[]>('GET', '/shops');
+
+// ponytail: server suggestions only (no Mapbox token path yet); add Mapbox Search here when a token is wanted.
+export const suggestAddresses = (query: string) => api<AddressSuggestion[]>('GET', `/addresses/suggest?q=${encodeURIComponent(query)}`);
+
+// Price and ETA come only from the server: the order is created from the same input, the client sends no amounts.
+export const quoteDelivery = (input: DeliveryInput) => api<DeliveryQuote>('POST', '/orders/quote', input, true);
+
+export const createOrder = (input: DeliveryInput) => api<Order>('POST', '/orders', input);

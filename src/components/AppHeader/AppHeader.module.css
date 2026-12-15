@@ -76,3 +76,24 @@
   background: var(--color-text);
   color: var(--color-bg);
 }
+
+.order {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 54px;
+  margin-top: 12px;
+  border-radius: var(--radius-s);
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+  font: 700 18px var(--font-heading), sans-serif;
+  text-decoration: none;
+}
+
+.order:active { background: var(--color-accent-pressed); }
+
+.order:focus-visible {
+  outline: 2px solid var(--color-on-accent);
+  outline-offset: 2px;
+}
