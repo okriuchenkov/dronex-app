@@ -32,6 +32,7 @@ for (const { path, text, session } of screens) {
     await page.clock.install({ time: new Date('2026-06-01T10:00:00') }); // flows normally; fixed start keeps times on the screenshots stable
     const errors: string[] = [];
     page.on('pageerror', (e) => errors.push(e.message));
+    page.on('console', (m) => { if (/content security policy/i.test(m.text())) errors.push(m.text()); }); // CSP violations
     await page.goto(path.startsWith('/track/') ? `/track/${await demoOrderId(page, path.slice(7))}` : path);
     await expect(page.getByText(text).first()).toBeVisible();
     // data loaded, not a spinner (the design system shows one on purpose)
