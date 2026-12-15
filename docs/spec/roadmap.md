@@ -15,7 +15,7 @@ Dronex — портфолио-проект под вакансии AI Full-Stack
 |---|---|---|
 | **M1** ✅ | Весь интерфейс из Figma, кликабельный, обе темы, моки в форме будущего API ([спецификация](2026-12-14-m1-figma-ui-design.md)) | Next 16, CSS Modules, Mapbox, Playwright |
 | **M2** ✅ | Python-бэкенд: пользователи, магазины, заказы, статусы. Фронтенд на настоящих данных. Каталог и оформление заказа (новые экраны — design-agent) | FastAPI, Pydantic, SQLAlchemy, PostgreSQL, Alembic, pytest, Docker ([ADR 0002](../adr/0002-backend-fastapi-same-origin.md), [handover](../handover/m2.md)) |
-| **M2b** | Аккаунт: сброс пароля по письму (Mailpit локально, Resend в реальной работе), чистка истёкших сессий, смена e-mail с паролем ([спецификация](2026-12-15-m2b-account-design.md), [план](../plans/2026-12-15-m2b-account.md)) | smtplib, Mailpit, Resend |
+| **M2b** ✅ | Аккаунт: сброс пароля по письму (Mailpit локально, Resend в реальной работе), чистка истёкших сессий, смена e-mail с паролем ([спецификация](2026-12-15-m2b-account-design.md), [план](../plans/2026-12-15-m2b-account.md)) | smtplib, Mailpit, Resend |
 | **M3** | Безопасность: модель угроз, настоящая аутентификация и сессии, валидация на границах, rate limiting, секреты, заголовки (CSP и др.) | — |
 | **M4** | Real-time и интеграции: симулятор GPS на бэкенде, координаты по WebSocket, автоматические статусы и ETA, Stripe test mode + webhooks, история транзакций, тестовый возврат | async Python, WebSockets, Stripe |
 | **M5** | AI Delivery Assistant: чат (экран — design-agent), определение намерения, tool calling к API заказов, structured outputs, streaming. ETA считает бэкенд, не модель | OpenAI / Anthropic API |
