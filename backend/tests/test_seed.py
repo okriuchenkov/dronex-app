@@ -7,7 +7,7 @@ from sqlalchemy.exc import IntegrityError
 from app import clock
 from app.db import session_factory
 from app.models import Card, Order, Promo, Shop, User
-from app.seed import DEMO_EMAIL, seed
+from app.seed import DEMO_EMAIL, main, seed
 
 
 async def test_seed_is_idempotent_and_keeps_foreign_data():
@@ -48,3 +48,17 @@ async def test_shop_with_orders_cannot_be_deleted():
             await s.execute(delete(Shop).where(Shop.id == shop_id))
         await s.rollback()
         assert await s.scalar(select(func.count()).select_from(Order).where(Order.shop_id == shop_id)) > 0
+
+
+async def test_catalog_only():  # python -m app.seed --catalog
+    await main(["--catalog"])
+    async with session_factory() as s:
+        count = lambda m: s.scalar(select(func.count()).select_from(m))  # noqa: E731
+        assert (await count(Shop), await count(Promo), await count(User), await count(Order)) == (6, 3, 0, 0)
+
+
+async def test_unknown_argument_seeds_nothing():
+    with pytest.raises(SystemExit, match="usage"):
+        await main(["--catalgo"])
+    async with session_factory() as s:
+        assert await s.scalar(select(func.count()).select_from(Shop)) == 0

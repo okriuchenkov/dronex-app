@@ -3,7 +3,7 @@ from datetime import date, datetime
 from decimal import Decimal
 
 from sqlalchemy import (BigInteger, CheckConstraint, Date, DateTime, ForeignKey, Index, Integer, Numeric, String,
-                        UniqueConstraint)
+                        UniqueConstraint, false)
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -26,6 +26,7 @@ class User(Base):
     notices_read_at: Mapped[datetime | None] = _ts(nullable=True)
     notices_cleared_at: Mapped[datetime | None] = _ts(nullable=True)
     created_at: Mapped[datetime] = _ts(default=lambda: clock.now())
+    is_demo: Mapped[bool] = mapped_column(default=False, server_default=false())  # "Try demo": deleted after a day
 
 
 class AuthSession(Base):
