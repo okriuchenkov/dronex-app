@@ -5,6 +5,7 @@ from fastapi import APIRouter, Request, Response
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
+from app import demo as demo_accounts
 from app.auth import CurrentUser, end_session, hash_password, start_session, verify_password
 from app.db import SessionDep
 from app.errors import ApiError
@@ -20,6 +21,8 @@ REGISTER = Rule("register", 10, timedelta(hours=1), per_ip=True)
 LOGIN_EMAIL_IP = Rule("login_email_ip", 5, timedelta(minutes=15))
 LOGIN_IP = Rule("login_ip", 30, timedelta(minutes=15), per_ip=True)
 LOGIN_EMAIL = Rule("login_email", 30, timedelta(hours=1))
+DEMO = Rule("demo", 5, timedelta(hours=1), per_ip=True)
+DEMO_ALL = Rule("demo_all", 300, timedelta(days=1))  # the whole service: keeps the database small under a flood
 
 
 @router.post("/register", status_code=201)
@@ -45,6 +48,15 @@ async def login(body: LoginIn, db: SessionDep, request: Request, response: Respo
         raise ApiError(401, "Wrong e-mail or password")
     await forgive(db, tried)
     await start_session(db, user, response)
+    return Session(email=user.email, name=user.name)
+
+
+@router.post("/demo", status_code=201)
+async def demo(db: SessionDep, request: Request, response: Response) -> Session:
+    await hit(db, [(DEMO, client_ip(request)), (DEMO_ALL, "all")])  # under a lock: parallel requests cannot pass
+    await demo_accounts.purge_old(db)
+    user = await demo_accounts.create(db)
+    await start_session(db, user, response)  # commits the purge, the user and the data together
     return Session(email=user.email, name=user.name)
 
 

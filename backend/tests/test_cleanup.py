@@ -27,11 +27,27 @@ async def test_cleanup_removes_only_old(clock):
             Attempt(kind="login", key_hash="fresh", created_at=fresh),
         ])
         await s.commit()
-    assert await cleanup.run() == {"auth_sessions": 1, "password_resets": 1, "attempts": 1}
+    assert await cleanup.run() == {"auth_sessions": 1, "password_resets": 1, "attempts": 1, "demo_users": 0}
     async with session_factory() as s:
         assert [r.token_hash for r in await s.scalars(select(AuthSession))] == ["live"]
         assert [r.token_hash for r in await s.scalars(select(PasswordReset))] == ["live"]
         assert [r.key_hash for r in await s.scalars(select(Attempt))] == ["fresh"]
+
+
+async def test_cleanup_removes_old_demo_users(clock):
+    clock.set(T0)
+    async with session_factory() as s:
+        s.add_all([
+            User(email="old-demo@demo.dronex.invalid", name="D", password_hash="x", is_demo=True,
+                 created_at=T0 - timedelta(days=1, seconds=1)),
+            User(email="new-demo@demo.dronex.invalid", name="D", password_hash="x", is_demo=True,
+                 created_at=T0 - timedelta(hours=23)),
+            User(email="old@x.io", name="U", password_hash="x", created_at=T0 - timedelta(days=30)),
+        ])
+        await s.commit()
+    assert (await cleanup.run())["demo_users"] == 1
+    async with session_factory() as s:
+        assert set(await s.scalars(select(User.email))) == {"new-demo@demo.dronex.invalid", "old@x.io"}
 
 
 async def test_cleanup_runs_on_startup(monkeypatch):

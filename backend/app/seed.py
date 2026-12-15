@@ -1,8 +1,14 @@
-"""Idempotent seed: `python -m app.seed`. Shops and promos are upserted; the demo user is recreated."""
+"""Idempotent seed: `python -m app.seed`. Shops and promos are upserted; the demo user is recreated.
+`python -m app.seed --catalog`: shops and promos only (production)."""
 import asyncio
+import re
+import secrets
+import string
+import sys
 from datetime import timedelta
 
 from sqlalchemy import delete, select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import clock
 from app.auth import hasher
@@ -16,66 +22,87 @@ DEMO_EMAIL = "julia_mayer@gmail.com"
 FLIGHT_S = 3 * 3600
 
 
+# Julia's profile: the seeded account and every "Try demo" account (app/demo.py) look the same
+PROFILE = {"name": "Julia Mayer", "city": "New York City", "avatar_url": "/avatar.png"}
+
+
+async def seed_catalog(s: AsyncSession) -> dict[str, Shop]:
+    """Shops and promos, upserted by name; other shops stay. Returns them by name."""
+    now = clock.now()
+    shops = {}
+    for name, (category, address, lng, lat) in SHOPS.items():
+        shop = await s.scalar(select(Shop).where(Shop.name == name)) or Shop(name=name)
+        shop.category, shop.address, shop.lng, shop.lat = category, address, lng, lat
+        s.add(shop)
+        shops[name] = shop
+    await s.flush()
+    for name, title, percent, logo in PROMOS:
+        promo = await s.scalar(select(Promo).where(Promo.shop_id == shops[name].id, Promo.title == title)) \
+            or Promo(shop_id=shops[name].id, title=title)
+        promo.discount_percent, promo.logo = percent, logo
+        promo.valid_from, promo.valid_to = (now - timedelta(days=1)).date(), (now + timedelta(days=30)).date()
+        s.add(promo)
+    return shops
+
+
 async def seed(password: str | None = None) -> None:
     password = password or settings.demo_password
     if not password:
         raise SystemExit("DEMO_PASSWORD is empty: set it in backend/.env")
-    now = clock.now()
     async with session_factory() as s, s.begin():
-        shops = {}
-        for name, (category, address, lng, lat) in SHOPS.items():
-            shop = await s.scalar(select(Shop).where(Shop.name == name)) or Shop(name=name)
-            shop.category, shop.address, shop.lng, shop.lat = category, address, lng, lat
-            s.add(shop)
-            shops[name] = shop
-        await s.flush()
-        for name, title, percent, logo in PROMOS:
-            promo = await s.scalar(select(Promo).where(Promo.shop_id == shops[name].id, Promo.title == title)) \
-                or Promo(shop_id=shops[name].id, title=title)
-            promo.discount_percent, promo.logo = percent, logo
-            promo.valid_from, promo.valid_to = (now - timedelta(days=1)).date(), (now + timedelta(days=30)).date()
-            s.add(promo)
-
+        shops = await seed_catalog(s)
         await s.execute(delete(User).where(User.email == DEMO_EMAIL))  # FKs cascade to orders, cards, sessions
-        user = User(name="Julia Mayer", email=DEMO_EMAIL, password_hash=hasher.hash(password),
-                    city="New York City", avatar_url="/avatar.png")
+        user = User(email=DEMO_EMAIL, password_hash=hasher.hash(password), **PROFILE)
         s.add(user)
         await s.flush()
-        for brand, last4, exp, default in CARDS:
-            s.add(Card(user_id=user.id, brand=brand, last4=last4, holder=user.name, exp=exp, is_default=default))
-
-        label, lng, lat = ADDRESS
-        specs = []  # (tracking, shop, amount, taxes, created_at, paid_at, duration_s)
-        for i, (track, shop, amount, taxes) in enumerate(ORDERS):
-            if i == 0:
-                created, paid, dur = now - timedelta(minutes=30), None, FLIGHT_S
-            elif i < 3:
-                created, paid, dur = now - timedelta(minutes=20), now - timedelta(minutes=5), FLIGHT_S
-            else:  # delivered 1-3 days ago after a 50 min flight
-                paid = now - timedelta(days=i - 2, hours=3)
-                created, dur = paid - timedelta(minutes=5), 3000
-            specs.append((track, shop, amount, taxes, created, paid, dur))
-        for i in range(18):  # history: 18 deliveries 7..~84 days ago
-            paid = now - timedelta(days=7 + i * 4 + (i % 3), hours=2 + i % 8)
-            specs.append((f"HS{100200300 + i * 7919}US", PAST_SHOPS[i % len(PAST_SHOPS)], 10 + i, 1.2,
-                          paid - timedelta(minutes=5), paid, 3000))
-        for track, shop, amount, taxes, created, paid, dur in specs:
-            sh = shops[shop]
-            s.add(Order(user_id=user.id, shop_id=sh.id, tracking_number=track, address=label, lng=lng, lat=lat,
-                        amount=amount, taxes=taxes, discount=0, route=build_route((sh.lng, sh.lat), (lng, lat)),
-                        duration_s=dur, created_at=created, paid_at=paid))
-
-        # exactly the newest delivery is unread: read-mark sits between the two latest deliveries
-        done = sorted(p + timedelta(seconds=d) for *_, p, d in specs if p and p + timedelta(seconds=d) <= now)
-        # the notices screen shows the 3 newest (cleared-mark between the 3rd and 4th)
-        user.notices_cleared_at = done[-4] + (done[-3] - done[-4]) / 2
-        user.notices_read_at = done[-2] + (done[-1] - done[-2]) / 2
+        await fill_demo(s, user, shops, unique_tracking=False)
 
 
-async def main() -> None:
-    await seed()
+async def fill_demo(s: AsyncSession, user: User, shops: dict[str, Shop], *, unique_tracking: bool) -> None:
+    """Julia's cards, orders (1 awaiting payment, 2 in flight, the rest delivered) and notice marks for `user`.
+    unique_tracking: fresh random digits in each tracking number (same letters and length), for many demo users."""
+    now = clock.now()
+    # ponytail: random digits, no retry: ~1e-9 per pair collides, the unique index turns that into a failed request
+    track_no = (lambda t: re.sub(r"\d", lambda _: secrets.choice(string.digits), t)) if unique_tracking else str
+    for brand, last4, exp, default in CARDS:
+        s.add(Card(user_id=user.id, brand=brand, last4=last4, holder=user.name, exp=exp, is_default=default))
+
+    label, lng, lat = ADDRESS
+    specs = []  # (tracking, shop, amount, taxes, created_at, paid_at, duration_s)
+    for i, (track, shop, amount, taxes) in enumerate(ORDERS):
+        if i == 0:
+            created, paid, dur = now - timedelta(minutes=30), None, FLIGHT_S
+        elif i < 3:
+            created, paid, dur = now - timedelta(minutes=20), now - timedelta(minutes=5), FLIGHT_S
+        else:  # delivered 1-3 days ago after a 50 min flight
+            paid = now - timedelta(days=i - 2, hours=3)
+            created, dur = paid - timedelta(minutes=5), 3000
+        specs.append((track, shop, amount, taxes, created, paid, dur))
+    for i in range(18):  # history: 18 deliveries 7..~84 days ago
+        paid = now - timedelta(days=7 + i * 4 + (i % 3), hours=2 + i % 8)
+        specs.append((f"HS{100200300 + i * 7919}US", PAST_SHOPS[i % len(PAST_SHOPS)], 10 + i, 1.2,
+                      paid - timedelta(minutes=5), paid, 3000))
+    for track, shop, amount, taxes, created, paid, dur in specs:
+        sh = shops[shop]
+        s.add(Order(user_id=user.id, shop_id=sh.id, tracking_number=track_no(track), address=label, lng=lng, lat=lat,
+                    amount=amount, taxes=taxes, discount=0, route=build_route((sh.lng, sh.lat), (lng, lat)),
+                    duration_s=dur, created_at=created, paid_at=paid))
+
+    # exactly the newest delivery is unread: read-mark sits between the two latest deliveries
+    done = sorted(p + timedelta(seconds=d) for *_, p, d in specs if p and p + timedelta(seconds=d) <= now)
+    # the notices screen shows the 3 newest (cleared-mark between the 3rd and 4th)
+    user.notices_cleared_at = done[-4] + (done[-3] - done[-4]) / 2
+    user.notices_read_at = done[-2] + (done[-1] - done[-2]) / 2
+
+
+async def main(catalog_only: bool) -> None:
+    if catalog_only:  # production: shops and promos only, no Julia
+        async with session_factory() as s, s.begin():
+            await seed_catalog(s)
+    else:
+        await seed()
     await engine.dispose()
 
 
 if __name__ == "__main__":
-    asyncio.run(main())
+    asyncio.run(main(sys.argv[1:] == ["--catalog"]))
