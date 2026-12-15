@@ -2,11 +2,13 @@
 
 Run from backend/ (`uv run --directory backend python ../tests/e2e/e2e_db.py url|setup`):
   url   — print its DATABASE_URL for the API process (base URL from the backend settings, only the name swapped);
-  setup — drop and create it, `alembic upgrade head`, seed the demo (DEMO_PASSWORD from the environment).
+  setup — drop and create it, `alembic upgrade head`, seed the demo (DEMO_PASSWORD from the environment);
+  drop  — drop it (global teardown, so bases of removed worktrees do not pile up).
 """
 import asyncio
 import hashlib
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -19,23 +21,29 @@ sys.path.insert(0, str(BACKEND))
 from app.settings import settings  # noqa: E402  (reads backend/.env via app/envfile.py, or DATABASE_URL)
 
 NAME = f"dronex_e2e_{hashlib.md5(str(BACKEND.parent).encode()).hexdigest()[:8]}"
+assert re.fullmatch(r"dronex_e2e_[0-9a-f]{8}", NAME)  # never drop anything but an e2e base
 base = make_url(settings.database_url)
 url = base.set(database=NAME).render_as_string(hide_password=False)
 
 
-async def recreate() -> None:
+async def admin(*sql: str) -> None:
     c = await asyncpg.connect(base.set(drivername="postgresql", database="postgres").render_as_string(hide_password=False))
-    await c.execute(f'DROP DATABASE IF EXISTS "{NAME}" WITH (FORCE)')
-    await c.execute(f'CREATE DATABASE "{NAME}"')
+    for q in sql:
+        await c.execute(q)
     await c.close()
+
+
+DROP = f'DROP DATABASE IF EXISTS "{NAME}" WITH (FORCE)'
 
 
 if sys.argv[1:] == ["url"]:
     print(url)
 elif sys.argv[1:] == ["setup"]:
-    asyncio.run(recreate())
+    asyncio.run(admin(DROP, f'CREATE DATABASE "{NAME}"'))
     env = {**os.environ, "DATABASE_URL": url}
     subprocess.run([sys.executable, "-m", "alembic", "upgrade", "head"], cwd=BACKEND, env=env, check=True)
     subprocess.run([sys.executable, "-m", "app.seed"], cwd=BACKEND, env=env, check=True)
+elif sys.argv[1:] == ["drop"]:
+    asyncio.run(admin(DROP))
 else:
     sys.exit(__doc__)

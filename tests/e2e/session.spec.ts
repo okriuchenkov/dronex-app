@@ -36,14 +36,20 @@ test('session lives only in an HttpOnly cookie; log out closes access', async ({
 });
 
 // Review Focus 4: the session is gone mid-work (expired or cookie deleted) → the next request leads to /sign, no broken screen.
+// The cookie is deleted only after RequireSession's check for the current screen has answered: otherwise that check
+// itself gets the 401 and the test never reaches its own request.
+const sessionChecked = (page: Page) => page.waitForResponse((r) => r.url().endsWith('/api/auth/session') && r.ok());
 const actions = {
   'tab to another screen': async (page: Page) => {
     await page.context().clearCookies();
     await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Profile' }).click();
   },
   'button with a request (Clear all)': async (page: Page) => {
+    const checked = sessionChecked(page);
     await page.getByRole('link', { name: /Notifications/ }).click();
     await expect(page).toHaveURL('/notifications');
+    await checked;
+    await expect(page.getByRole('button', { name: 'Clear all' })).toBeVisible();
     await page.context().clearCookies();
     await page.getByRole('button', { name: 'Clear all' }).click();
   },
@@ -53,7 +59,9 @@ for (const [name, act] of Object.entries(actions)) {
     const errors: string[] = [];
     page.on('pageerror', (e) => errors.push(e.message));
     await loginAs(page);
+    const checked = sessionChecked(page);
     await page.goto('/home');
+    await checked;
     await expect(page.getByRole('article').first()).toBeVisible();
     await act(page); // deletes the cookie, then makes a request
 

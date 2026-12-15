@@ -16,6 +16,7 @@ const mobile = { ...devices['iPhone 13 Mini'], browserName: 'chromium' as const,
 export default defineConfig({
   use: { baseURL: url },
   globalSetup: './tests/e2e/global-setup.ts',
+  globalTeardown: './tests/e2e/global-teardown.ts',
   projects: [
     { name: 'dark', testDir: './tests/e2e', use: { ...mobile, colorScheme: 'dark' } },
     { name: 'light', testDir: './tests/e2e', use: { ...mobile, colorScheme: 'light' } },
