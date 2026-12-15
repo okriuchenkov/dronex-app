@@ -26,7 +26,7 @@ test('promos from the server; a promo used meanwhile is refused in words; a used
     await expect(promos.nth(i)).toContainText(/\d{2}\/\d{2}\/\d{4} - \d{2}\/\d{2}\/\d{4}/);
   }
   // every promo logo actually loads
-  for (const img of await page.locator('main img').all()) expect(await img.evaluate((el: HTMLImageElement) => el.naturalWidth)).toBeGreaterThan(0);
+  for (const img of await page.locator('main img').all()) await expect.poll(() => img.evaluate((el: HTMLImageElement) => el.naturalWidth)).toBeGreaterThan(0);
   await shot(page, 'promo');
 
   await page.getByRole('button', { name: /Samsung/ }).click();
