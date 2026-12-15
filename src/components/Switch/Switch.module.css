@@ -6,6 +6,8 @@
   min-height: 44px;
   gap: 16px;
   cursor: pointer;
+  /* resolved here, in the page theme: the track below is always dark, its focus ring must contrast with the page */
+  --switch-focus: var(--color-link);
 }
 
 .input {
@@ -43,6 +45,6 @@
 .input:checked ~ .track::after { transform: translateX(18px); background: var(--color-on-accent); }
 
 .input:focus-visible ~ .track {
-  outline: 2px solid var(--color-link);
+  outline: 2px solid var(--switch-focus);
   outline-offset: 2px;
 }
