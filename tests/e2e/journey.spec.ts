@@ -89,6 +89,7 @@ test('journey: register → card → order delivery → pay with promo → track
 
   // the notification about the delivery
   await page.getByRole('link', { name: 'Back' }).click();
+  await expect(page).toHaveURL('/home'); // the header (and its menu) belongs to each page: act only on the new one
   await page.getByRole('link', { name: /Notifications/ }).click();
   await expect(page).toHaveURL('/notifications');
   await expect(page.getByRole('listitem').first()).toContainText(trackingNumber);
@@ -96,6 +97,7 @@ test('journey: register → card → order delivery → pay with promo → track
 
   // log out
   await page.getByRole('link', { name: 'Back' }).click();
+  await expect(page).toHaveURL('/home'); // the header (and its menu) belongs to each page: act only on the new one
   await page.getByRole('button', { name: 'Menu' }).click();
   await page.getByRole('button', { name: 'Log out' }).click();
   await expect(page).toHaveURL('/sign');
