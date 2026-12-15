@@ -26,6 +26,13 @@ def _text(v: str) -> str:
     return v
 
 
+def _line(v: str) -> str:
+    # Names are one line of text: no \n, \t or other control characters (Unicode category Cc).
+    if any(unicodedata.category(c) == "Cc" for c in v):
+        raise ValueError("Contains invalid characters")
+    return v
+
+
 def _norm_email(v: str) -> str:
     # NFC + trim + lower: " Julia@Gmail.com " and its NFD twin are one account.
     return unicodedata.normalize("NFC", v).strip().lower()
@@ -58,12 +65,14 @@ def _login(v: str) -> str:
 
 Text = Annotated[str, AfterValidator(_text)]
 Email = Annotated[Text, AfterValidator(_norm_email), AfterValidator(_email)]
+Line = Annotated[str, Field(max_length=100), AfterValidator(_text), AfterValidator(_line)]
+Name = Annotated[Line, AfterValidator(_name)]
 # Cap length: Argon2 is deliberately slow, a megabyte "password" is a cheap DoS.
 Password = Annotated[str, Field(max_length=1024)]
 
 
 class RegisterIn(Api):
-    name: Annotated[str, Field(max_length=100), AfterValidator(_text), AfterValidator(_name)]
+    name: Name
     email: Email
     password: Annotated[Password, AfterValidator(_text), AfterValidator(_min_password)]
 
