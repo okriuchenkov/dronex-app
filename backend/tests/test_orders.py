@@ -28,6 +28,18 @@ async def test_requires_login(client):
         assert r.status_code == 401
 
 
+async def test_create_and_quote_require_login(client):
+    body = {"shopId": "x", "address": WORTH}
+    assert (await post(client, "/api/orders", body)).status_code == 401
+    assert (await post(client, "/api/orders/quote", body)).status_code == 401
+
+
+async def test_blank_address_label_is_rejected(client):
+    await signed_in(client)
+    r = await post(client, "/api/orders", {"shopId": await a_shop(), "address": {**WORTH, "label": "   "}})
+    assert r.status_code == 422
+
+
 async def test_shops_and_suggest(client):
     await signed_in(client)
     shops = (await client.get("/api/shops")).json()

@@ -2,6 +2,8 @@
 from datetime import datetime, timedelta
 from typing import Literal
 
+from sqlalchemy import literal_column
+
 from app.models import Order
 
 Status = Literal["awaiting_payment", "in_progress", "delivered"]
@@ -24,3 +26,7 @@ def stages(order: Order, now: datetime) -> list[dict]:
         return []
     at = [(s, order.paid_at + timedelta(seconds=order.duration_s * f)) for s, f in STAGES]
     return [{"stage": s, "at": t} for s, t in at if t <= now]
+
+
+# SQL twin of status() == "delivered": delivered iff delivered_at <= now (NULL paid_at gives NULL, i.e. not delivered)
+delivered_at = Order.paid_at + Order.duration_s * literal_column("interval '1 second'")
