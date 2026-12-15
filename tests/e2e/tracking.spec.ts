@@ -20,6 +20,21 @@ test('live tracking of a demo order in flight: details, steps from the server', 
   expect(mapbox).toEqual([]);
 });
 
+test('a failed first tracking request is retried: the screen comes up instead of an endless spinner', async ({ page }) => {
+  await loginAs(page);
+  // every tracking request of the first 1.5 s fails (dev React mounts the page twice: both subscriptions get a 503)
+  const id = await demoOrderId(page, 'FG345633445PN');
+  const start = Date.now();
+  let failed = 0;
+  await page.route('**/api/orders/*/tracking', (route) => Date.now() - start < 1500
+    ? (failed++, route.fulfill({ status: 503, contentType: 'application/json', body: '{"message":"Down"}' }))
+    : route.continue());
+  await page.goto(`/track/${id}`);
+  await expect(page.getByText('Estimated time')).toBeVisible({ timeout: 10_000 });
+  expect(failed).toBeGreaterThan(0);
+  expect(Date.now() - start).toBeGreaterThan(1500); // came up on a retry, not on the first request
+});
+
 test('a new paid order flies to Delivered (FLIGHT_SCALE) and lands in the home history', async ({ page }) => {
   await signUp(page);
   const order = await newOrder(page, { cardId: (await newCard(page)).id });

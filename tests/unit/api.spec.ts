@@ -7,13 +7,15 @@ import {
 
 test.beforeEach(resetStore);
 
-// fetch stub: answers each call with the next body, records what was sent.
-function stubFetch(...bodies: unknown[]) {
+// fetch stub: answers each call with the next reply (a number = that error status; the last reply repeats),
+// records what was sent. Answers without a macrotask, like the fastest possible network.
+function stubFetch(...replies: unknown[]) {
   const sent: { url: string; method?: string; body?: string }[] = [];
   const real = globalThis.fetch;
   globalThis.fetch = (async (url: string, init?: RequestInit) => {
     sent.push({ url, method: init?.method, body: init?.body as string | undefined });
-    return new Response(JSON.stringify(bodies.shift()), { status: 200 });
+    const r = replies.length > 1 ? replies.shift() : replies[0];
+    return typeof r === 'number' ? new Response('{"message":"Down"}', { status: r }) : new Response(JSON.stringify(r), { status: 200 });
   }) as typeof fetch;
   return { sent, restore: () => void (globalThis.fetch = real) };
 }
@@ -52,37 +54,50 @@ test('matchesQuery trims and ignores case', () => {
   expect(matchesQuery({ trackingNumber: 'FG345633445PN' } as Order, ' fg3456 ')).toBe(true);
 });
 
-test('tracking: position from the browser clock, stage from the server, asks again when the next stage is due', async () => {
-  // Manual clock and interval: no real waiting. Flight of 100 s from t0 along a straight 2-point route.
-  const t0 = Date.parse('2026-12-15T10:00:00Z');
-  const at = (s: number) => new Date(t0 + s * 1000).toISOString();
-  const tracking = (stage: string, reached: number[]) => ({
-    orderId: 'o1', route: [[0, 0], [10, 0]], paidAt: at(0), durationS: 100, eta: at(100), stage,
-    stages: (['accepted', 'sent', 'arriving', 'delivered'] as const).slice(0, reached.length).map((s, i) => ({ stage: s, at: at(reached[i]) })),
-  });
-  const { sent, restore } = stubFetch(tracking('accepted', [0]), tracking('sent', [0, 5]), tracking('delivered', [0, 5, 70, 100]));
+// subscribeTracking with a manual clock and interval (no real waiting) and the fetch stub.
+// Flight of 100 s from t0 along a straight 2-point route.
+const t0 = Date.parse('2026-12-15T10:00:00Z');
+const at = (s: number) => new Date(t0 + s * 1000).toISOString();
+const tracking = (stage: string, reached: number[]) => ({
+  orderId: 'o1', route: [[0, 0], [10, 0]], paidAt: at(0), durationS: 100, eta: at(100), stage,
+  stages: (['accepted', 'sent', 'arriving', 'delivered'] as const).slice(0, reached.length).map((s, i) => ({ stage: s, at: at(reached[i]) })),
+});
+const flush = () => new Promise((r) => setTimeout(r, 0));
+
+async function track(startS: number, replies: unknown[], run: (tickAt: (s: number) => Promise<void>) => Promise<void>) {
+  const { sent, restore } = stubFetch(...replies);
   const real = { now: Date.now, setInterval, clearInterval };
-  let now = t0 + 1000;
+  let now = t0 + startS * 1000;
   let tick = () => {};
   Date.now = () => now;
   globalThis.setInterval = ((fn: () => void) => ((tick = fn), 0)) as unknown as typeof setInterval;
   globalThis.clearInterval = (() => (tick = () => {})) as typeof clearInterval;
-  const flush = () => new Promise((r) => setTimeout(r, 0));
   const updates: TrackingUpdate[] = [];
   try {
     const stop = subscribeTracking('o1', (u) => updates.push(u));
-    await flush(); // 1st answer: accepted, 1 % of the way
-    now = t0 + 50_000; tick(); await flush(); // 50 %: past "sent" (5 %) → asked again → sent
-    now = t0 + 60_000; tick(); await flush(); // "arriving" (70 %) not due yet: no request
-    now = t0 + 100_000; tick(); await flush(); // the end → asked again → delivered, timer stops
-    tick();
+    await flush();
+    await run(async (s) => {
+      now = t0 + s * 1000;
+      tick();
+      await flush();
+    });
     stop();
   } finally {
     Object.assign(globalThis, { setInterval: real.setInterval, clearInterval: real.clearInterval });
     Date.now = real.now;
     restore();
   }
-  expect(sent.map((r) => r.url)).toEqual(Array(3).fill('/api/orders/o1/tracking'));
+  return { sent: sent.length, updates };
+}
+
+test('tracking: position from the browser clock, stage from the server, asks again when the next stage is due', async () => {
+  const { sent, updates } = await track(1, [tracking('accepted', [0]), tracking('sent', [0, 5]), tracking('delivered', [0, 5, 70, 100])], async (tickAt) => {
+    await tickAt(50); // 50 %: past "sent" (5 %) → asked again → sent
+    await tickAt(60); // "arriving" (70 %) not due yet: no request
+    await tickAt(100); // the end → asked again → delivered, timer stops
+    await tickAt(101);
+  });
+  expect(sent).toBe(3);
   expect(updates.map((u) => [u.stage, u.progress])).toEqual([
     ['accepted', 0.01], ['accepted', 0.5], ['sent', 0.5], ['sent', 0.6], ['sent', 1], ['delivered', 1],
   ]);
@@ -90,6 +105,33 @@ test('tracking: position from the browser clock, stage from the server, asks aga
   expect(updates.at(-1)!.position).toEqual([10, 0]);
   expect(updates.at(-1)!.stages.map((s) => s.at)).toEqual([at(0), at(5), at(70), at(100)]);
   expect(updates[0].stages.map((s) => s.at)).toEqual([at(0), undefined, undefined, undefined]);
+});
+
+test('tracking: a clock ahead of the server or failing requests never ask more than once a second', async () => {
+  // the browser thinks "sent" is due (60 %), the server keeps answering "accepted": one request per tick, no storm
+  const ahead = await track(60, [tracking('accepted', [0])], async (tickAt) => {
+    for (let s = 61; s <= 70; s++) await tickAt(s);
+  });
+  expect(ahead.sent).toBeLessThanOrEqual(1 + 10);
+  // after the first answer the server fails: one request, then a pause of 3 s
+  const failing = await track(60, [tracking('accepted', [0]), 503], async (tickAt) => {
+    for (let s = 61; s <= 70; s++) await tickAt(s);
+  });
+  expect(failing.sent).toBeLessThanOrEqual(1 + Math.ceil(10 / 3));
+  expect(failing.updates.length).toBeGreaterThan(10); // the drone is still drawn
+});
+
+test('tracking: a failed first request is retried by the timer; not found stops', async () => {
+  const retried = await track(0, [503, tracking('accepted', [0])], async (tickAt) => {
+    for (let s = 1; s <= 4; s++) await tickAt(s); // 503 at 0 s → quiet until 3 s → asked → drawn
+  });
+  expect(retried.sent).toBe(2);
+  expect(retried.updates.at(-1)).toMatchObject({ stage: 'accepted', progress: 0.04 });
+
+  const missing = await track(10, [404], async (tickAt) => {
+    for (let s = 11; s <= 15; s++) await tickAt(s);
+  });
+  expect(missing).toEqual({ sent: 1, updates: [] });
 });
 
 test('saveCardChanges can be retried after a partial failure (already removed card = 404 = ok)', async () => {
