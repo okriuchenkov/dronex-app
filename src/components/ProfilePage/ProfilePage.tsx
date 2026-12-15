@@ -7,18 +7,11 @@ import { getMe, listCards, useApi } from '@/api';
 import { AppHeader } from '../AppHeader/AppHeader';
 import { BankCard } from '../BankCard/BankCard';
 import { Icon } from '../Icon/Icon';
+import { LoadError } from '../LoadError/LoadError';
 import { TabBar } from '../TabBar/TabBar';
 import { AddCardSheet } from './AddCardSheet';
 
 import s from './Profile.module.css';
-
-// A failed load says so (a 401 leads to /sign anyway) instead of an empty screen.
-export const LoadError = ({ what, onRetry }: { what: 'profile' | 'cards'; onRetry: () => void }) => (
-  <div className={s.head}>
-    <p role="alert" className={s.alert}>Couldn’t load your {what}.</p>
-    <button type="button" className={s.edit} onClick={onRetry}>Try again</button>
-  </div>
-);
 
 // `/profile` and `/profile/cards/new` (same screen with the add-card sheet on top, as in 35-add-card).
 export const ProfilePage = ({ addCard = false }: { addCard?: boolean }) => {

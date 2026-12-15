@@ -110,7 +110,9 @@ test.describe('fresh user', () => {
     const sheet = page.getByRole('dialog', { name: 'Payment' });
     await sheet.getByPlaceholder('Enter CVV').fill('123');
     hold = true;
+    const reload = page.waitForRequest((r) => r.method() === 'GET' && r.url().endsWith('/api/orders'));
     await sheet.locator('button[type=submit]').click();
+    await reload; // wait for the refetch itself (held below), not for time
     await expect(sheet).toBeHidden(); // payment answered, the list refetch is still pending
     await expect(page.getByRole('button', { name: `Pay ${order.trackingNumber}` })).toBeDisabled();
     release();

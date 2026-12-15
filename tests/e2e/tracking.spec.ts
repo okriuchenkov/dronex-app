@@ -55,6 +55,7 @@ test("someone else's order by a direct link: Order not found, none of its data",
   await expect(page.getByText('Order not found')).toBeVisible();
   await expect(page.getByText('Worth St')).toHaveCount(0);
   await expect(page.getByText('Estimated time')).toHaveCount(0);
+  await shot(page, 'track-not-found');
 });
 
 test('an unpaid order has nothing to track yet', async ({ page }) => {
@@ -62,6 +63,7 @@ test('an unpaid order has nothing to track yet', async ({ page }) => {
   const order = await newOrder(page);
   await page.goto(`/track/${order.id}`);
   await expect(page.getByText('Not paid yet')).toBeVisible();
+  await shot(page, 'track-not-paid');
   await page.getByRole('link', { name: 'Back' }).click();
   await expect(page).toHaveURL('/home');
 });

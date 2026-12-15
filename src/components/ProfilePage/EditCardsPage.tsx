@@ -13,7 +13,7 @@ import { BottomSheet } from '../BottomSheet/BottomSheet';
 import { Button } from '../Button/Button';
 import { Icon } from '../Icon/Icon';
 import { Spinner } from '../Spinner/Spinner';
-import { LoadError } from './ProfilePage';
+import { LoadError } from '../LoadError/LoadError';
 
 import s from './Profile.module.css';
 

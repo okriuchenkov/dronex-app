@@ -19,7 +19,7 @@ interface AppHeaderProps {
 
 export const AppHeader = ({ title, back, search }: AppHeaderProps) => {
   const [open, setOpen] = useState(false);
-  const { data: unread = 0 } = useApi(unreadCount, []);
+  const { data: unread } = useApi(unreadCount, []);
   const menuButton = useRef<HTMLButtonElement>(null);
 
   return (
@@ -35,8 +35,8 @@ export const AppHeader = ({ title, back, search }: AppHeaderProps) => {
             <Icon src="/arrow_back.svg" size={14} />
           </button>
         ) : (
-          <Link href="/notifications" className={s.round} aria-label={`Notifications, ${unread} unread`}>
-            {unread > 0 && <span className={s.badge}>{unread}</span>}
+          <Link href="/notifications" className={s.round} aria-label={unread === undefined ? 'Notifications' : `Notifications, ${unread} unread`}>
+            {!!unread && <span className={s.badge}>{unread}</span>}
             <Icon src="/bell_icon.svg" />
           </Link>
         )}

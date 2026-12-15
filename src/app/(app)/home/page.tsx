@@ -20,7 +20,6 @@ const sections = [
   { status: 'delivered', title: 'Tracking history', action: 'details', empty: 'No deliveries yet', text: 'Delivered orders show up here' },
 ] as const;
 
-// Fixture dates are local time without zone (see src/api/fixtures/orders.ts).
 const date = (iso: string) => new Date(iso).toLocaleDateString('en-US', { month: '2-digit', day: '2-digit', year: 'numeric' });
 const time = (iso: string) => new Date(iso).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
 

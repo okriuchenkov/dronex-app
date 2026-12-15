@@ -8,7 +8,7 @@ import { ApiError, getMe, updateMe, useApi, type User } from '@/api';
 import { AppHeader } from '../AppHeader/AppHeader';
 import { Button } from '../Button/Button';
 import { TextField } from '../TextField/TextField';
-import { LoadError } from './ProfilePage';
+import { LoadError } from '../LoadError/LoadError';
 
 import s from './Profile.module.css';
 
