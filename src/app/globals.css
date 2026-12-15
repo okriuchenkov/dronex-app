@@ -5,16 +5,21 @@ html:has(dialog[open]) {
   overflow: hidden;
 }
 
+/* Only wide screens have a field around the column; on a phone the overscroll edge keeps the theme. */
+@media (min-width: 431px) {
+  html {
+    background: var(--color-outside);
+  }
+}
+
+/* The body is the phone column (≤ 430 px, centered); the field around it stays dark in both themes. */
 body {
-  margin: 0;
+  max-width: 430px;
+  min-height: 100dvh;
+  box-sizing: border-box;
+  margin: 0 auto;
   background: var(--color-bg);
   color: var(--color-text);
   font-family: var(--font-body), sans-serif;
   padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
-}
-
-/* Mobile-only app: on wider screens keep the phone-sized column centered. */
-body > * {
-  max-width: 430px;
-  margin-inline: auto;
 }

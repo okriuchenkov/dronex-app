@@ -6,6 +6,7 @@
   --color-accent: #ba1b1d;
   --color-accent-pressed: #7d1213;
   --color-on-accent: #ffffff;
+  --color-outside: #101010; /* field around the phone column: dark bg in both themes */
 }
 
 /* No :root — `data-theme="dark"` also works on one element (e.g. the always-dark app header). */
