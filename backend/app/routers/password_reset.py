@@ -30,8 +30,9 @@ async def request_reset(body: ResetIn, tasks: BackgroundTasks) -> Response:
 
 async def _send_link(email: str) -> None:
     async with session_factory() as db:
-        # Row lock: concurrent requests for one user queue up here, so the limit cannot be raced.
-        user = await db.scalar(select(User).where(User.email == email).with_for_update())
+        # FOR NO KEY UPDATE: concurrent requests for one user queue up here, so the limit cannot be raced;
+        # inserts that reference users (sessions, orders, cards) only take KEY SHARE and are not blocked.
+        user = await db.scalar(select(User).where(User.email == email).with_for_update(key_share=True))
         if not user:
             return
         now = clock.now()

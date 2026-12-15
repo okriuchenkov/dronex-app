@@ -88,6 +88,13 @@ async def test_rate_limit(client, outbox, clock):
     await step(3600, 6)
 
 
+async def test_concurrent_requests_send_one_letter(client, outbox):
+    await register(client)
+    rs = await asyncio.gather(*(ask(client) for _ in range(3)))
+    assert [r.status_code for r in rs] == [202] * 3
+    assert len(outbox) == 1
+
+
 async def test_smtp_failure_still_202(client, monkeypatch, caplog):
     class Down:
         def __init__(self, *a, **kw):

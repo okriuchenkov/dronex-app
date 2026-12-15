@@ -52,7 +52,7 @@ async def start_session(db: SessionDep, user: User, response: Response) -> None:
 async def drop_sessions(db: SessionDep, user_id: uuid.UUID, keep: Request | None = None) -> None:
     """Delete the user's sessions except the one in `keep`'s cookie. Does not commit."""
     q = delete(AuthSession).where(AuthSession.user_id == user_id)
-    if keep and (token := keep.cookies.get(COOKIE)):
+    if keep is not None and (token := keep.cookies.get(COOKIE)):
         q = q.where(AuthSession.token_hash != hash_token(token))
     await db.execute(q)
 
