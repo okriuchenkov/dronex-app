@@ -1,0 +1,57 @@
+import logging
+from datetime import UTC, datetime, timedelta
+
+from sqlalchemy import select
+
+from app import cleanup
+from app.db import session_factory
+from app.main import app, lifespan
+from app.models import Attempt, AuthSession, PasswordReset, User
+
+T0 = datetime(2026, 12, 15, 12, 0, tzinfo=UTC)
+
+
+async def test_cleanup_removes_only_old(clock):
+    clock.set(T0)
+    old, fresh = T0 - timedelta(days=2), T0 - timedelta(hours=1)
+    async with session_factory() as s:
+        u = User(email="a@b.co", name="A", password_hash="x")
+        s.add(u)
+        await s.flush()
+        s.add_all([
+            AuthSession(user_id=u.id, token_hash="old", expires_at=T0 - timedelta(minutes=1)),
+            AuthSession(user_id=u.id, token_hash="live", expires_at=T0 + timedelta(days=1)),
+            PasswordReset(user_id=u.id, token_hash="old", created_at=old, expires_at=old + timedelta(minutes=30)),
+            PasswordReset(user_id=u.id, token_hash="live", created_at=fresh, expires_at=T0 + timedelta(minutes=10)),
+            Attempt(kind="login", key_hash="old", created_at=old),
+            Attempt(kind="login", key_hash="fresh", created_at=fresh),
+        ])
+        await s.commit()
+    assert await cleanup.run() == {"auth_sessions": 1, "password_resets": 1, "attempts": 1}
+    async with session_factory() as s:
+        assert [r.token_hash for r in await s.scalars(select(AuthSession))] == ["live"]
+        assert [r.token_hash for r in await s.scalars(select(PasswordReset))] == ["live"]
+        assert [r.key_hash for r in await s.scalars(select(Attempt))] == ["fresh"]
+
+
+async def test_cleanup_runs_on_startup(monkeypatch):
+    calls = []
+
+    async def fake():
+        calls.append(1)
+
+    monkeypatch.setattr(cleanup, "run", fake)
+    async with lifespan(app):
+        pass
+    assert calls == [1]
+
+
+async def test_startup_survives_cleanup_failure(monkeypatch, caplog):
+    async def boom():
+        raise RuntimeError("db down")
+
+    monkeypatch.setattr(cleanup, "run", boom)
+    with caplog.at_level(logging.ERROR):
+        async with lifespan(app):
+            pass
+    assert "cleanup failed" in caplog.text

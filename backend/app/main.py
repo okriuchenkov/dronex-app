@@ -1,10 +1,19 @@
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI
 
-from app import errors
+from app import cleanup, errors
 from app.routers import auth, cards, history, me, notices, password_reset, promos, shops
 from app.routers import orders as orders_router
 
-app = FastAPI(title="Dronex API")
+
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    await cleanup.run_safely()  # schedule on the host: the Deploy milestone
+    yield
+
+
+app = FastAPI(title="Dronex API", lifespan=lifespan)
 errors.install(app)
 app.include_router(auth.router)
 app.include_router(password_reset.router)
