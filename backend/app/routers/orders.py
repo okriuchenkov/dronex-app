@@ -1,21 +1,24 @@
 import math
 import random
+import re
 import string
 import uuid
 from datetime import datetime
+from decimal import ROUND_HALF_UP, Decimal
 from typing import Annotated
 
 from fastapi import APIRouter, Query
-from pydantic import AfterValidator, Field
+from pydantic import AfterValidator, Field, model_validator
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 
 from app import clock, orders
 from app.auth import CurrentUser
 from app.db import SessionDep
 from app.errors import ApiError
 from app.geo import build_route, distance_km, flight_seconds, in_service_area, price
-from app.models import Order, Shop
-from app.schemas import Api, Text
+from app.models import Card, Order, Promo, PromoRedemption, Shop
+from app.schemas import Api, Id, Text
 from app.settings import settings
 
 router = APIRouter(prefix="/api/orders", tags=["orders"])
@@ -151,3 +154,54 @@ async def tracking(order_id: str, user: CurrentUser, db: SessionDep) -> Tracking
     done = orders.stages(o, clock.now())
     return TrackingOut(order_id=str(o.id), route=o.route, paid_at=o.paid_at, duration_s=o.duration_s,
                        stage=done[-1]["stage"], stages=done, eta=orders.eta(o))
+
+
+CARD_DATA = {"cvv", "cvc", "number", "cardnumber", "pan", "securitycode"}
+
+
+class PayIn(Api):  # amount, discount, status, paidAt and the like are ignored: pydantic drops extras
+    card_id: Id
+    promo_id: Id | None = None
+
+    @model_validator(mode="before")
+    @classmethod
+    def _no_card_data(cls, data):
+        # The CVV is checked in the browser only; a client that sends it (or the number) gets a 422, never a payment.
+        if isinstance(data, dict) and any(re.sub("[^a-z]", "", str(k).lower()) in CARD_DATA for k in data):
+            raise ValueError("Card details must not be sent")
+        return data
+
+
+@router.post("/{order_id}/pay")
+async def pay(order_id: str, body: PayIn, user: CurrentUser, db: SessionDep) -> OrderOut:
+    """Demo payment: no payment provider, the order is just marked paid; card data never reaches the server."""
+    oid = parse_id(order_id)
+    # Row lock: a second payment of the same order waits here and then sees paid_at.
+    order = oid and await db.scalar(
+        select(Order).where(Order.id == oid, Order.user_id == user.id).with_for_update())
+    if not order:
+        raise ApiError(404, "Order not found")
+    if order.paid_at:
+        raise ApiError(409, "This order has already been paid")
+    card_id = parse_id(body.card_id)
+    if not card_id or not await db.scalar(select(Card.id).where(Card.id == card_id, Card.user_id == user.id)):
+        raise ApiError(422, "Choose a card", "cardId")
+    if body.promo_id is not None:
+        pid, today = parse_id(body.promo_id), clock.today()
+        promo = pid and await db.scalar(
+            select(Promo).where(Promo.id == pid, Promo.valid_from <= today, Promo.valid_to >= today))
+        if not promo:
+            raise ApiError(422, "Promo not found", "promoId")
+        if await db.get(PromoRedemption, (promo.id, user.id)):
+            raise ApiError(409, "Promo already used", "promoId")
+        # Discount on the delivery amount only, never on taxes.
+        order.discount = (order.amount * promo.discount_percent / 100).quantize(Decimal("0.01"), ROUND_HALF_UP)
+        order.promo_id = promo.id
+        db.add(PromoRedemption(promo_id=promo.id, user_id=user.id, order_id=order.id))
+    order.paid_at = clock.now()
+    try:
+        await db.commit()
+    except IntegrityError:  # the same promo redeemed by a parallel payment of another order: the PK says no
+        await db.rollback()
+        raise ApiError(409, "Promo already used", "promoId") from None
+    return out(order, await db.get(Shop, order.shop_id))
