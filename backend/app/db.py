@@ -10,7 +10,7 @@ from app.settings import settings
 
 # ponytail: NullPool — one connection per request; switch to a pool when load matters.
 engine = create_async_engine(settings.database_url, poolclass=NullPool)
-_session = async_sessionmaker(engine, expire_on_commit=False)
+session_factory = async_sessionmaker(engine, expire_on_commit=False)
 
 
 class Base(DeclarativeBase):
@@ -18,7 +18,7 @@ class Base(DeclarativeBase):
 
 
 async def get_session() -> AsyncIterator[AsyncSession]:
-    async with _session() as s:
+    async with session_factory() as s:
         yield s
 
 
