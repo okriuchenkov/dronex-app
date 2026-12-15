@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-import { loginAs, shot } from '../helpers';
+import { newCard, newOrder, shot, signUp } from '../helpers';
 
 // On a wide screen the field around the phone column is dark in both themes; the column follows the theme.
 test.use({ viewport: { width: 1024, height: 768 } });
@@ -26,11 +26,20 @@ test('wide screen: dark field around the column', async ({ page }, info) => {
   await expect(page.getByText('Sign In').first()).toBeVisible();
   await check();
   await shot(page, 'wide-sign');
-  await loginAs(page);
+  await signUp(page);
   await page.goto('/home');
   await expect(page.getByText('Expecting payment')).toBeVisible();
   await check();
   await shot(page, 'wide-home');
+  const order = await newOrder(page, { cardId: (await newCard(page)).id });
+  await page.goto(`/track/${order.id}`);
+  await expect(page.getByText('Estimated time')).toBeVisible();
+  await check();
+  await shot(page, 'wide-track');
+  await page.goto('/design-system');
+  await expect(page.getByText('Icons')).toBeVisible();
+  await check();
+  await shot(page, 'wide-design-system');
   await page.goto('/profile/cards/new');
   await expect(page.getByRole('dialog', { name: 'Add card' })).toBeVisible();
   await shot(page, 'wide-profile-sheet');

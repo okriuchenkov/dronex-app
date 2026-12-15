@@ -5,8 +5,11 @@ html:has(dialog[open]) {
   overflow: hidden;
 }
 
-html {
-  background: var(--color-outside);
+/* Only wide screens have a field around the column; on a phone the overscroll edge keeps the theme. */
+@media (min-width: 431px) {
+  html {
+    background: var(--color-outside);
+  }
 }
 
 /* The body is the phone column (≤ 430 px, centered); the field around it stays dark in both themes. */
