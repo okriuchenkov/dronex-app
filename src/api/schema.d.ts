@@ -265,6 +265,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/orders/{order_id}/pay": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Pay
+         * @description Demo payment: no payment provider, the order is just marked paid; card data never reaches the server.
+         */
+        post: operations["pay_api_orders__order_id__pay_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/history": {
         parameters: {
             query?: never;
@@ -344,6 +364,23 @@ export interface paths {
         put?: never;
         /** Clear */
         post: operations["clear_api_notices_clear_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/promos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Promos */
+        get: operations["promos_api_promos_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -496,6 +533,38 @@ export interface components {
             taxes: number;
             /** Discount */
             discount: number;
+        };
+        /** PayIn */
+        PayIn: {
+            /** Cardid */
+            cardId: string;
+            /** Promoid */
+            promoId?: string | null;
+        };
+        /** PromoOut */
+        PromoOut: {
+            /** Id */
+            id: string;
+            /** Shop */
+            shop: string;
+            /** Title */
+            title: string;
+            /** Discountpercent */
+            discountPercent: number;
+            /**
+             * Validfrom
+             * Format: date
+             */
+            validFrom: string;
+            /**
+             * Validto
+             * Format: date
+             */
+            validTo: string;
+            /** Logo */
+            logo: string;
+            /** Used */
+            used: boolean;
         };
         /** QuoteOut */
         QuoteOut: {
@@ -1123,6 +1192,41 @@ export interface operations {
             };
         };
     };
+    pay_api_orders__order_id__pay_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                order_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PayIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrderOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     history_api_history_get: {
         parameters: {
             query?: {
@@ -1231,6 +1335,26 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    promos_api_promos_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PromoOut"][];
+                };
             };
         };
     };
