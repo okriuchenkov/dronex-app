@@ -86,7 +86,7 @@
 | Номер карты и CVV | API их не принимает, хранятся только brand/last4/exp/holder | `routers/cards.py` (`CardIn`), `routers/orders.py` | `test_cards.py::test_number_and_cvv_never_accepted`; `test_pay.py::test_card_details_are_refused` |
 | Кэширование ответов API | На каждом ответе API, включая ошибки, есть `Cache-Control: no-store` и `X-Content-Type-Options: nosniff` | `errors.py::_Boundaries`; для 500 — `errors.py::_crash` | `test_boundaries.py::test_api_headers`, `test_unhandled_error_is_500_json_without_details` |
 | Детали ошибок в ответе 500 | `{"message": "Internal server error"}` без текста исключения (traceback уходит только в журнал сервера) | `errors.py::_crash` | `test_boundaries.py::test_unhandled_error_is_500_json_without_details` |
-| Пароли и параметры SQL в журналах | Ошибки БД без параметров; почта пишет в журнал только домен получателя; чистка — только счётчики | `auth.py`, `mail.py`, `cleanup.py` | `test_auth.py::test_db_errors_do_not_leak_parameters`; `test_password_reset.py::test_smtp_failure_still_202`; `test_cleanup.py::test_startup_survives_cleanup_failure` |
+| Пароли и параметры SQL в журналах | Ошибки БД без параметров; почта пишет в журнал только домен получателя; чистка — только счётчики | `auth.py`, `mail.py`, `cleanup.py` (в журнал идёт только словарь счётчиков `removed`) | `test_auth.py::test_db_errors_do_not_leak_parameters`; `test_password_reset.py::test_smtp_failure_still_202`; для чистки отдельного теста нет, мера видна в коде `cleanup.run` |
 | Открытые IP и e-mail в таблице попыток | Хранится только `sha256(kind\|ключ)` | `limits.py::hit`, `models.py::Attempt` | `test_limits.py::test_keys_are_hashed` |
 | MIME-sniffing, лишние API браузера | Для страниц `nosniff` и `Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=()` | `src/proxy.ts` | e2e `security-headers.spec.ts` |
 | Перехват по http | `Strict-Transport-Security: max-age=63072000; includeSubDomains` в production; флаг `Secure` у cookie задаётся настройкой `SESSION_COOKIE_SECURE` | `src/proxy.ts`, `backend/app/settings.py` | Автотеста нет (e2e идут на `next dev`, где HSTS выключен); в production-сборке проверял вручную QA PR #105 |
@@ -115,7 +115,7 @@
 | Пароль PostgreSQL (`POSTGRES_PASSWORD`, `DATABASE_URL`) | `backend/.env` (в `.gitignore`), контейнер `db` | Владелец; процессы с доступом к файлу | Поменять в `backend/.env` и в самой БД (`ALTER USER`), затем `docker compose up -d` |
 | Пароль демо-пользователя (`DEMO_PASSWORD`) | `backend/.env` | Владелец и все, кому он его дал (это демо-вход) | Поменять в `backend/.env` и перезапустить API: сид пересоздаёт Julia |
 | Ключ API Resend (`SMTP_PASSWORD`) | `backend/.env`; на хостинге — переменные окружения | Владелец, хостинг API | Выпустить новый ключ в Resend, удалить старый, обновить `backend/.env`, `docker compose up -d api` |
-| Токен Mapbox (`NEXT_PUBLIC_MAPBOX_TOKEN`) | `.env.local`, на Vercel — переменные проекта | **Все**: публичный `pk.…` встраивается в клиентский JS | Ограничен по URL в кабинете Mapbox; смена — новый токен там же и пересборка |
+| Токен Mapbox (`NEXT_PUBLIC_MAPBOX_TOKEN`) | `.env.local`; на хостинге — переменная сборки (настраивает веха «Деплой») | **Все**: переменная `NEXT_PUBLIC_*` встраивается в клиентский JS и видна в браузере | Новый токен в кабинете Mapbox, старый удалить, пересобрать. Ограничение токена по URL сайта — требование вехи «Деплой» (сейчас не подтверждено) |
 | Пароль демо для e2e | `tests/helpers.ts` (`DEMO_PASSWORD`) | Все, кто видит репозиторий | Не секрет: действует только во временной базе `dronex_e2e_<h>`, которую e2e создаёт и удаляет. С боевым демо-паролем совпадать не должен |
 
 В репозитории только `backend/.env.example` и `.env.example` с пустыми значениями. В `.gitignore` есть `.env`, `/backend/.env`
@@ -152,10 +152,11 @@ JWT, URL с логином и паролем, присваивания `password
 | HSTS отдаётся и по http (`next start` локально) | По http браузеры этот заголовок игнорируют, так что вреда нет. Он заработает только на HTTPS | «Деплой»: проверить на живом адресе, решить про `preload` |
 | Cookie без `Secure` локально | `SESSION_COOKIE_SECURE=false` нужен для http://localhost | «Деплой»: `true` на HTTPS |
 | `style-src 'unsafe-inline'` | Inline-стили ставят React и Mapbox. Скрипты при этом строгие | Принято спецификацией |
-| CSP с настоящей картой Mapbox не проверена | В e2e токена нет. Разрешения для Mapbox проверены только unit-тестом `buildCsp` | «Деплой»: проверить карту на живом адресе, консоль без нарушений CSP |
+| Публичный токен Mapbox без подтверждённого ограничения по URL | `NEXT_PUBLIC_MAPBOX_TOKEN` виден любому в браузере; без ограничения по URL его можно использовать на чужом сайте за счёт владельца | «Деплой»: ограничить токен URL сайта в кабинете Mapbox |
+| CSP с настоящей картой Mapbox не проверена | В e2e токена нет. Разрешения для Mapbox проверены только unit-тестом `buildCsp` | Проверяется координатором на dev и вехой «Деплой» на живом адресе: консоль без нарушений CSP |
 | Чистка только при старте API | Если API долго не перезапускается, таблицы растут (медленно: попытки — только на входе и сбросе) | «Деплой»: расписание (cron на хостинге) |
 | Порты compose открыты на всех интерфейсах | `5432`, `8000`, `1025`, `8025` доступны из локальной сети. Mailpit (`8025`) показывает письма сброса всем в сети | Локальная разработка. При необходимости привязать к `127.0.0.1:` в `docker-compose.yml` |
-| `ALLOWED_ORIGINS` и `APP_URL` сравниваются строго | Порт по умолчанию (`https://x:443`) или смешанный регистр в настройках не совпадут с `Origin` браузера: будет 403, утечки нет | «Деплой»: задать origin так, как его шлёт браузер |
+| Origin из `ALLOWED_ORIGINS` и `APP_URL` сравнивается строго по схеме, хосту и порту | Регистр не важен (`_allowed_origins()` приводит к нижнему, `test_boundaries.py::test_origins_case_insensitive`), а явный порт по умолчанию (`https://x:443`) или не та схема (`http` вместо `https`) не совпадут с `Origin` браузера: будет 403, утечки нет | «Деплой»: задать origin со схемой сайта и без порта по умолчанию |
 | Старая форма ссылки `?token=` ещё принимается | Письма до M3 живут 30 минут | Убрать поддержку `?token=` в следующей вехе |
 | Нет журнала аудита | См. «R» | M4 |
 | Dev-зависимости с уязвимостями | См. раздел 6 | Обновить с согласия владельца |
