@@ -5,6 +5,7 @@ import { newCard, newOrder, shot, signUp } from '../helpers';
 // The whole path in one session for a fresh user (the shared demo is not changed here): a card and an order come from the
 // API, then sign in through the form. Real clock: the server decides when the flight (FLIGHT_SCALE: seconds) ends.
 test('journey: onboarding → sign in → search → pay → track to Delivered → history → profile → add card → theme → log out', async ({ page }) => {
+  test.slow(); // the whole path against the real API: sign-ins (Argon2), payment, a flight
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   const section = (name: string) => page.locator('section', { has: page.getByRole('heading', { name }) });
@@ -68,7 +69,7 @@ test('journey: onboarding → sign in → search → pay → track to Delivered 
 
   await page.getByRole('link', { name: 'Add credit card' }).click();
   const add = page.getByRole('dialog', { name: 'Add card' });
-  await add.getByRole('textbox', { name: 'Name' }).fill(user.name);
+  await add.getByRole('textbox', { name: 'Name' }).fill('Test User'); // no digits in a card holder's name
   await add.getByRole('textbox', { name: 'Card number' }).fill('5555 5555 5555 4444'); // test number, Mastercard
   await add.getByRole('textbox', { name: 'MM/YY' }).fill('12/30');
   await add.getByRole('textbox', { name: 'CVV' }).fill('123');
