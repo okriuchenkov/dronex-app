@@ -5,7 +5,10 @@ import { DEMO_PASSWORD } from './tests/helpers';
 
 // Each checkout (main repo or agent worktree) gets its own ports, so parallel runs never
 // reuse another worktree's servers. ponytail: hash collision ~1/900, set PW_PORT if it bites.
-const port = Number(process.env.PW_PORT) || 3100 + (createHash('md5').update(process.cwd()).digest().readUInt16BE(0) % 900);
+// Ports that browsers, fetch and Next refuse ("bad ports" of the Fetch spec) are skipped, for Next and the API (+1000) alike.
+const badPorts = [3659, 4045, 4190, 5060, 5061, 6000, 6566, 6665, 6666, 6667, 6668, 6669, 6679, 6697, 10080];
+let port = Number(process.env.PW_PORT) || 3100 + (createHash('md5').update(process.cwd()).digest().readUInt16BE(0) % 900);
+while (badPorts.includes(port) || badPorts.includes(port + 1000)) port++;
 const apiPort = port + 1000;
 const url = `http://localhost:${port}`;
 const apiUrl = `http://localhost:${apiPort}`;

@@ -10,7 +10,7 @@ import { DEMO_PASSWORD, shot } from '../helpers';
 // stage times on the screenshots are the same every run; no Mapbox token, so no map network.
 const order = orders.find((o) => o.status === 'awaiting_payment')!;
 
-test('journey: onboarding → sign in → search → pay → track to Delivered → history → profile → add card → theme → log out', async ({ page }) => {
+test('journey: onboarding → sign in → search → pay → track to Delivered → history → profile → log out → register → add card → theme → log out', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   const section = (name: string) => page.locator('section', { has: page.getByRole('heading', { name }) });
@@ -67,30 +67,46 @@ test('journey: onboarding → sign in → search → pay → track to Delivered 
   await expect(page.getByText(user.name).first()).toBeVisible();
   await shot(page, 'journey-09-profile');
 
+  // The demo is shared by every test and both projects: it is only read. A new account (registered through the form)
+  // adds the card, so Julia's cards stay exactly as seeded.
+  await page.getByRole('button', { name: 'Menu' }).click();
+  await page.getByRole('button', { name: 'Log out' }).click();
+  await expect(page).toHaveURL('/sign');
+  await page.getByRole('link', { name: 'Sign up' }).click();
+  await expect(page).toHaveURL('/register');
+  await page.getByPlaceholder('Name').fill('Jane Doe');
+  await page.getByPlaceholder('E-mail').fill(`e2e-${crypto.randomUUID()}@example.com`);
+  await page.getByPlaceholder('Password').fill('e2e-password');
+  await shot(page, 'journey-10-register');
+  await page.getByRole('button', { name: 'Next' }).click();
+  await expect(page).toHaveURL('/home');
+  await expect(page.getByText('No active deliveries')).toBeVisible();
+
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Profile' }).click();
+  await expect(page).toHaveURL('/profile');
+  await expect(page.getByText('Jane Doe')).toBeVisible();
   await page.getByRole('link', { name: 'Add credit card' }).click();
   const add = page.getByRole('dialog', { name: 'Add card' });
-  await add.getByRole('textbox', { name: 'Name' }).fill(user.name);
+  await add.getByRole('textbox', { name: 'Name' }).fill('Jane Doe');
   await add.getByRole('textbox', { name: 'Card number' }).fill('5555 5555 5555 4444'); // test number, Mastercard
   await add.getByRole('textbox', { name: 'MM/YY' }).fill('12/30');
   await add.getByRole('textbox', { name: 'CVV' }).fill('123');
-  await expect(page.getByText(user.email)).toBeVisible(); // the profile under the sheet has loaded
-  await shot(page, 'journey-10-add-card');
+  await shot(page, 'journey-11-add-card');
   await add.getByRole('button', { name: 'Add card' }).click();
   await expect(page).toHaveURL('/profile');
-  // cards are on the API now: the demo is shared by both projects, so the other run may have added its 4444 too
-  await expect(page.getByRole('group', { name: 'mastercard card ending 4444' }).first()).toBeVisible();
-  await shot(page, 'journey-11-card-added');
+  await expect(page.getByRole('group', { name: 'mastercard card ending 4444' })).toBeVisible();
+  await shot(page, 'journey-12-card-added');
 
   const html = page.locator('html');
   const before = await html.getAttribute('data-theme');
   await page.getByRole('button', { name: 'Menu' }).click();
   await page.getByRole('switch', { name: 'Dark theme' }).click();
   await expect(html).not.toHaveAttribute('data-theme', before!);
-  await shot(page, 'journey-12-theme');
+  await shot(page, 'journey-13-theme');
 
   await page.getByRole('button', { name: 'Log out' }).click();
   await expect(page).toHaveURL('/sign');
   expect(await page.context().cookies()).toEqual([]);
-  await shot(page, 'journey-13-logged-out');
+  await shot(page, 'journey-14-logged-out');
   expect(errors).toEqual([]);
 });

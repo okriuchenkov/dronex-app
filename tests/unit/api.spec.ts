@@ -4,6 +4,7 @@ import {
   addCard, saveCardChanges, getOrder, listHistory, listOrders, matchesQuery, payOrder, quote, resetStore, subscribeTracking,
   type Order, type Promo, type TrackingUpdate,
 } from '@/api';
+import { detectBrand, isValidCardNumber } from '@/api/cards';
 import { smoothRoute } from '@/api/fixtures/route';
 
 test.beforeEach(resetStore);
@@ -92,6 +93,14 @@ test('tracking runs stages to delivered', async () => {
   expect(updates[0].route.length).toBeGreaterThan(1);
   expect(updates.at(-1)!.position).toEqual(updates[0].route.at(-1));
   expect((await getOrder(o.id)).status).toBe('delivered');
+});
+
+test('card number: spaces and dashes are ignored, Mastercard only in 51–55 and 2221–2720', () => {
+  expect(isValidCardNumber('5555-5555-5555-4444')).toBe(true);
+  expect(detectBrand('5555-5555-5555-4444')).toBe('mastercard');
+  expect(detectBrand('4242 4242 4242 4242')).toBe('visa');
+  for (const mc of ['5100', '5599', '2221', '2500', '2720']) expect(detectBrand(`${mc}000000000000`)).toBe('mastercard');
+  for (const not of ['5000', '5600', '2220', '2721', '2799']) expect(detectBrand(`${not}000000000000`)).toBeNull();
 });
 
 test('saveCardChanges can be retried after a partial failure (already removed card = 404 = ok)', async () => {

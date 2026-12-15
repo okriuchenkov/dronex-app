@@ -3,7 +3,7 @@ import { api } from './http';
 import type { Card, NewCardInput } from './types';
 
 // Card data rule: validate the full number and CVV here, keep only brand + last4. Never store or log them.
-const digits = (n: string) => n.replace(/\s/g, '');
+const digits = (n: string) => n.replace(/[\s-]/g, ''); // as pasted from a password manager: spaces or dashes
 
 export function isValidCardNumber(n: string): boolean {
   const d = digits(n);
@@ -20,7 +20,7 @@ export function isValidCardNumber(n: string): boolean {
 export function detectBrand(n: string): 'visa' | 'mastercard' | null {
   const d = digits(n);
   if (/^4/.test(d)) return 'visa';
-  if (/^(5[1-5]|2[2-7])/.test(d)) return 'mastercard';
+  if (/^(5[1-5]|222[1-9]|22[3-9]\d|2[3-6]\d\d|27[01]\d|2720)/.test(d)) return 'mastercard'; // 51–55, 2221–2720
   return null;
 }
 

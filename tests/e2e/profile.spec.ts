@@ -22,8 +22,31 @@ test('Julia sees her personal data, accounts and cards', async ({ page }) => {
   await expect(page.getByText('Disconnected')).toBeVisible();
   await expect(page.getByRole('group', { name: 'visa card ending 0055' })).toBeVisible();
   await expect(page.getByRole('group', { name: 'visa card ending 8668' })).toBeVisible();
+  await expect(page.getByRole('group', { name: /card ending/ })).toHaveCount(2); // exactly the seeded two: no test adds to hers
   await expect(page.getByRole('link', { name: /Notifications, 1 unread/ })).toBeVisible();
   await shot(page, 'profile');
+});
+
+test('profile, edit profile and edit cards: a failed load says so and "Try again" loads it', async ({ page }) => {
+  await signUp(page);
+  await addCards(page, twoVisas);
+  // The API is down until "Try again" (the side menu asks for the profile too, so failing one request is not enough).
+  const fail = (url: string) => page.route(url, (r) => r.fulfill({ status: 503, json: { message: 'Unavailable', field: null } }));
+  for (const [path, url, text, loaded] of [
+    ['/profile', '**/api/me', 'Couldn’t load your profile.', page.getByText('E2E User')],
+    ['/profile', '**/api/cards', 'Couldn’t load your cards.', page.getByRole('group', { name: 'visa card ending 0055' })],
+    ['/profile/edit', '**/api/me', 'Couldn’t load your profile.', page.getByRole('textbox', { name: 'Name' })],
+    ['/profile/cards', '**/api/cards', 'Couldn’t load your cards.', page.getByRole('radio', { name: /0055/ })],
+  ] as const) {
+    await fail(url);
+    await page.goto(path);
+    const alert = page.getByRole('alert').filter({ hasText: text }); // not Next's empty route announcer
+    await expect(alert).toBeVisible();
+    await page.unroute(url);
+    await page.getByRole('button', { name: 'Try again' }).click();
+    await expect(loaded).toBeVisible();
+    await expect(alert).toHaveCount(0);
+  }
 });
 
 test('edit profile: errors at the field (empty name, e-mail taken), new name kept after reload', async ({ page }) => {
@@ -117,6 +140,7 @@ test('remove all cards, saved with "Save changes", shows "Add credit card" after
   await page.reload();
   await expect(page.getByText('Add credit card')).toBeVisible(); // the full-width row, shown only without cards
   await expect(page.getByRole('group', { name: /card ending/ })).toHaveCount(0);
+  await expect(page.getByText('E2E User')).toBeVisible(); // the profile has loaded too, as in 32-profile-no-cards
   await shot(page, 'profile-no-cards');
 });
 
