@@ -57,11 +57,16 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 export async function api<T>(method: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE', path: string, body?: unknown, readOnly = false): Promise<T> {
   const end = trackSlow();
   const deadline = Date.now() + GIVE_UP;
+  // A GET that hangs (retries included) is aborted at GIVE_UP: the screen gets an error instead of an endless spinner.
+  // Other methods are never aborted: the server may still have done the work.
+  const ctrl = new AbortController();
+  const abortTimer = method === 'GET' ? setTimeout(() => ctrl.abort(), GIVE_UP) : undefined;
   try {
     let res: Response;
     for (let attempt = 1; ; attempt++) {
       res = await fetch(`/api${path}`, {
         method,
+        signal: ctrl.signal,
         credentials: 'same-origin',
         ...(body !== undefined && { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }),
       });
@@ -75,7 +80,11 @@ export async function api<T>(method: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE'
     }
     if (method !== 'GET' && !readOnly) invalidate(); // readOnly: a POST that changes nothing (quote), else useApi would refetch it forever
     return (res.status === 204 || res.status === 202 ? undefined : await res.json()) as T;
+  } catch (e) {
+    if (ctrl.signal.aborted) throw new ApiError(504, 'The server is not responding');
+    throw e;
   } finally {
+    clearTimeout(abortTimer);
     end();
   }
 }

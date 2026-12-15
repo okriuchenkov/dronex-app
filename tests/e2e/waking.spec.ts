@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-import { loginAs, shot } from '../helpers';
+import { loginAs, shot, signUp } from '../helpers';
 
 test('slow API shows the waking screen once, the demo request is sent once', async ({ page }) => {
   let calls = 0;
@@ -46,4 +46,29 @@ test('GET 503 is retried, POST is not', async ({ page }) => {
   await expect(page.locator('form').getByRole('alert')).toHaveText('Demo is not available');
   await page.waitForTimeout(2500); // longer than any retry delay
   expect(posts).toBe(1);
+});
+
+test('a request hanging for 90 s ends in "Try again", not in an endless spinner', async ({ page }) => {
+  await signUp(page);
+  await page.route('**/api/me', () => {}); // never answers
+  await page.clock.install();
+  await page.goto('/profile');
+  await expect(page.getByText('Waking up the server…')).toBeVisible({ timeout: 10_000 }).catch(() => {});
+  await page.clock.fastForward(91_000);
+  await expect(page.getByText('Waking up the server…')).toBeHidden();
+  await expect(page.getByRole('alert').filter({ hasText: 'Couldn’t load your profile.' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Try again' })).toBeVisible();
+});
+
+test('focus returns to Try demo after the waking screen and an error', async ({ page }) => {
+  await page.route('**/api/auth/demo', async (r) => {
+    await new Promise((done) => setTimeout(done, 4000));
+    await r.fulfill({ status: 429, json: { message: 'Too many attempts. Try again in 10 minutes.' } });
+  });
+  await page.goto('/sign');
+  await page.getByRole('button', { name: 'Try demo' }).focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByText('Waking up the server…')).toBeVisible();
+  await expect(page.getByText('Waking up the server…')).toBeHidden({ timeout: 10_000 });
+  await expect(page.getByRole('button', { name: 'Try demo' })).toBeFocused();
 });
