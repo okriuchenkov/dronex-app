@@ -51,7 +51,14 @@ async def test_shop_with_orders_cannot_be_deleted():
 
 
 async def test_catalog_only():  # python -m app.seed --catalog
-    await main(catalog_only=True)
+    await main(["--catalog"])
     async with session_factory() as s:
         count = lambda m: s.scalar(select(func.count()).select_from(m))  # noqa: E731
         assert (await count(Shop), await count(Promo), await count(User), await count(Order)) == (6, 3, 0, 0)
+
+
+async def test_unknown_argument_seeds_nothing():
+    with pytest.raises(SystemExit, match="usage"):
+        await main(["--catalgo"])
+    async with session_factory() as s:
+        assert await s.scalar(select(func.count()).select_from(Shop)) == 0

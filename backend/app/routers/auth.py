@@ -53,9 +53,10 @@ async def login(body: LoginIn, db: SessionDep, request: Request, response: Respo
 
 @router.post("/demo", status_code=201)
 async def demo(db: SessionDep, request: Request, response: Response) -> Session:
+    shops = await demo_accounts.catalog(db)  # before the limits: a missing catalog must not use up attempts
     await hit(db, [(DEMO, client_ip(request)), (DEMO_ALL, "all")])  # under a lock: parallel requests cannot pass
     await demo_accounts.purge_old(db)
-    user = await demo_accounts.create(db)
+    user = await demo_accounts.create(db, shops)
     await start_session(db, user, response)  # commits the purge, the user and the data together
     return Session(email=user.email, name=user.name)
 

@@ -62,7 +62,7 @@ async def fill_demo(s: AsyncSession, user: User, shops: dict[str, Shop], *, uniq
     """Julia's cards, orders (1 awaiting payment, 2 in flight, the rest delivered) and notice marks for `user`.
     unique_tracking: fresh random digits in each tracking number (same letters and length), for many demo users."""
     now = clock.now()
-    # ponytail: random digits, no retry: ~1e-9 per pair collides, the unique index turns that into a failed request
+    # random digits: collisions are retried by app/demo.py
     track_no = (lambda t: re.sub(r"\d", lambda _: secrets.choice(string.digits), t)) if unique_tracking else str
     for brand, last4, exp, default in CARDS:
         s.add(Card(user_id=user.id, brand=brand, last4=last4, holder=user.name, exp=exp, is_default=default))
@@ -95,8 +95,10 @@ async def fill_demo(s: AsyncSession, user: User, shops: dict[str, Shop], *, uniq
     user.notices_read_at = done[-2] + (done[-1] - done[-2]) / 2
 
 
-async def main(catalog_only: bool) -> None:
-    if catalog_only:  # production: shops and promos only, no Julia
+async def main(args: list[str]) -> None:
+    if args not in ([], ["--catalog"]):
+        raise SystemExit("usage: python -m app.seed [--catalog]")
+    if args:  # production: shops and promos only, no Julia
         async with session_factory() as s, s.begin():
             await seed_catalog(s)
     else:
@@ -105,4 +107,4 @@ async def main(catalog_only: bool) -> None:
 
 
 if __name__ == "__main__":
-    asyncio.run(main(sys.argv[1:] == ["--catalog"]))
+    asyncio.run(main(sys.argv[1:]))

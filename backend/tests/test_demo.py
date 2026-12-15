@@ -5,14 +5,15 @@ from datetime import UTC, datetime, timedelta
 
 import httpx
 import pytest
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 
+from app import demo as demo_module
 from app.db import session_factory
 from app.limits import Rule
 from app.main import app
-from app.models import Card, Order, User
+from app.models import Attempt, Card, Order, Promo, Shop, User
 from app.routers import auth as auth_router
-from app.seed import DEMO_EMAIL, seed, seed_catalog
+from app.seed import DEMO_EMAIL, fill_demo, seed, seed_catalog
 from test_auth import PASSWORD, register
 from test_me import send
 
@@ -128,3 +129,30 @@ async def test_purge_old_demos(client, clock):
         # only the new demo's orders and Julia's remain: the old demo's went with it
         assert await s.scalar(select(func.count()).select_from(Order)) == \
             2 * await s.scalar(select(func.count()).select_from(Order).where(Order.user_id == julia))
+
+
+async def test_demo_without_catalog_is_503_and_free(client):
+    async with session_factory() as s, s.begin():
+        await s.execute(delete(Promo))
+        await s.execute(delete(Shop))
+    r = await client.post("/api/auth/demo")
+    assert r.status_code == 503 and r.json() == {"message": "Demo is not available", "field": None}
+    async with session_factory() as s:
+        assert await s.scalar(select(func.count()).select_from(Attempt)) == 0  # no attempt used up
+        assert await s.scalar(select(func.count()).select_from(User)) == 0
+
+
+async def test_demo_retries_tracking_collision(client, monkeypatch):
+    await seed("demo-pass-1")
+    calls = []
+
+    async def first_collides(s, user, shops, *, unique_tracking):
+        calls.append(user.email)  # the first try reuses Julia's tracking numbers: the unique index rejects it
+        await fill_demo(s, user, shops, unique_tracking=len(calls) > 1)
+
+    monkeypatch.setattr(demo_module, "fill_demo", first_collides)
+    body = await demo(client)
+    assert len(calls) == 2 and body["email"] == calls[1]
+    async with session_factory() as s:
+        assert set(await s.scalars(select(User.email).where(User.is_demo))) == {calls[1]}
+        assert await s.scalar(select(func.count()).select_from(Order)) == 2 * 24
