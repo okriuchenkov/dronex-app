@@ -2,10 +2,10 @@
 import asyncio
 from datetime import timedelta
 
-from argon2 import PasswordHasher
 from sqlalchemy import delete, select
 
 from app import clock
+from app.auth import hasher
 from app.db import session_factory, engine
 from app.models import Card, Order, Promo, Shop, User
 from app.geo import build_route
@@ -37,7 +37,7 @@ async def seed(password: str | None = None) -> None:
             s.add(promo)
 
         await s.execute(delete(User).where(User.email == DEMO_EMAIL))  # FKs cascade to orders, cards, sessions
-        user = User(name="Julia Mayer", email=DEMO_EMAIL, password_hash=PasswordHasher().hash(password),
+        user = User(name="Julia Mayer", email=DEMO_EMAIL, password_hash=hasher.hash(password),
                     city="New York City", avatar_url="/avatar.png")
         s.add(user)
         await s.flush()

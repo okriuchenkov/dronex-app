@@ -5,7 +5,6 @@ from datetime import timedelta
 from typing import Annotated
 
 from argon2 import PasswordHasher
-from argon2.exceptions import InvalidHashError, VerificationError
 from fastapi import Depends, Request, Response
 from sqlalchemy import delete, select
 from starlette.concurrency import run_in_threadpool
@@ -32,7 +31,7 @@ async def verify_password(password_hash: str | None, password: str) -> bool:
     def check() -> bool:
         try:
             return hasher.verify(password_hash or _DUMMY_HASH, password) and password_hash is not None
-        except (VerificationError, InvalidHashError):
+        except Exception:  # mismatch, broken hash, unencodable input: fail closed, never 500
             return False
     return await run_in_threadpool(check)
 

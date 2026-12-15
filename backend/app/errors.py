@@ -28,7 +28,7 @@ def install(app: FastAPI) -> None:
     @app.exception_handler(RequestValidationError)
     async def _validation(_: Request, e: RequestValidationError):
         first = e.errors()[0]
-        loc = [p for p in first["loc"] if p not in ("body", "query", "path")]
+        loc = [p for p in first["loc"] if isinstance(p, str) and p not in ("body", "query", "path")]  # no JSON offsets
         field = to_camel(str(loc[-1])) if loc else None
         return _err(422, first["msg"].removeprefix("Value error, "), field)
 

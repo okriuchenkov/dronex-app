@@ -1,4 +1,5 @@
 import hashlib
+import json
 from datetime import timedelta
 
 from sqlalchemy import func, select
@@ -11,12 +12,17 @@ from app.settings import settings
 PASSWORD = "secret-pass-1"
 
 
+def post(client, url, body):
+    # json.dumps escapes lone surrogates ("\\ud800") like a browser would; httpx's json= cannot encode them
+    return client.post(url, content=json.dumps(body), headers={"content-type": "application/json"})
+
+
 async def register(client, name="Julia", email="julia@gmail.com", password=PASSWORD):
-    return await client.post("/api/auth/register", json={"name": name, "email": email, "password": password})
+    return await post(client, "/api/auth/register", {"name": name, "email": email, "password": password})
 
 
 async def login(client, email="julia@gmail.com", password=PASSWORD):
-    return await client.post("/api/auth/login", json={"email": email, "password": password})
+    return await post(client, "/api/auth/login", {"email": email, "password": password})
 
 
 async def test_register_login_session_logout(client):
@@ -124,7 +130,7 @@ async def test_validation_fields(client):
 
 async def test_password_reset_is_202(client):
     r = await client.post("/api/auth/password-reset", json={"email": "nobody@x.io"})
-    assert r.status_code == 202
+    assert r.status_code == 202 and r.content == b""
     r = await client.post("/api/auth/password-reset", json={"email": "nope"})
     assert r.status_code == 422 and r.json()["field"] == "email"
 
@@ -135,3 +141,47 @@ async def test_seeded_demo_user_can_sign_in(client):
     await seed("demo-pass-1")
     r = await login(client, DEMO_EMAIL.upper(), "demo-pass-1")
     assert r.status_code == 200 and r.json() == {"email": DEMO_EMAIL, "name": "Julia Mayer"}
+
+
+async def test_nul_and_lone_surrogates_never_500(client):
+    bad_name = await register(client, name="zzq\u0000")
+    bad_reg_email = await register(client, email="zzq\ud800@x.io")
+    assert bad_name.status_code == bad_reg_email.status_code == 422
+    assert bad_name.json()["field"] == "name" and bad_reg_email.json()["field"] == "email"
+    assert (await register(client, password="zzqzzqzzq\u0000")).json()["field"] == "password"
+
+    await register(client)
+    client.cookies.clear()
+    for r in (await login(client, "zzq\ud800@x.io"), await login(client, "julia@gmail.com", "zzqzzqzzq\ud800"),
+              await login(client, "zzq\u0000@x.io"), await login(client, "julia@gmail.com", "zzqzzqzzq\u0000")):
+        assert r.status_code == 401 and r.json() == {"message": "Wrong e-mail or password", "field": None}
+    for r in (bad_name, bad_reg_email):
+        assert "zzq" not in r.text
+
+
+async def test_verify_password_never_raises():
+    assert await auth.verify_password(None, "\ud800") is False
+    assert await auth.verify_password("not-a-hash", "x") is False
+
+
+async def test_db_errors_do_not_leak_parameters():
+    import pytest
+    from sqlalchemy.exc import DBAPIError
+
+    async with session_factory() as s:
+        with pytest.raises(DBAPIError) as e:
+            await s.execute(select(User).where(User.email == "zzq-secret\u0000"))
+    assert "zzq-secret" not in str(e.value)
+
+
+async def test_long_email_has_plain_message(client):
+    r = await register(client, email="a" * 400 + "@x.io")
+    assert r.status_code == 422 and r.json() == {"message": "Enter a valid e-mail", "field": "email"}
+
+
+async def test_email_is_unicode_normalized(client):
+    nfd, nfc = "josé@x.io", "josé@x.io"
+    assert (await register(client, email=nfd)).json()["email"] == nfc
+    client.cookies.clear()
+    assert (await login(client, nfc)).status_code == 200
+    assert (await register(client, email=nfc)).status_code == 409
