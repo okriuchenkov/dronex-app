@@ -6,6 +6,7 @@ from sqlalchemy.exc import IntegrityError
 from app.auth import CurrentUser
 from app.db import SessionDep
 from app.errors import ApiError
+from app.models import User
 from app.schemas import Api, Email, Name
 
 router = APIRouter(prefix="/api/me", tags=["me"])
@@ -24,7 +25,7 @@ class MeIn(Api):  # other fields (city, avatar, id) are server-owned and ignored
     email: Email | None = None
 
 
-def _out(user) -> UserOut:
+def _out(user: User) -> UserOut:
     return UserOut.model_validate(user, from_attributes=True)
 
 

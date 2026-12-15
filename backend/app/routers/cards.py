@@ -12,7 +12,7 @@ from app.auth import CurrentUser
 from app.db import SessionDep
 from app.errors import ApiError
 from app.models import Card, User
-from app.schemas import Api, Text
+from app.schemas import Api, Line
 
 router = APIRouter(prefix="/api/cards", tags=["cards"])
 
@@ -36,7 +36,7 @@ def _exp(v: str) -> str:
 
 class CardIn(Api):
     model_config = ConfigDict(extra="forbid")  # `number`, `cvv` or anything else → 422
-    holder: Annotated[Text, Field(max_length=100), AfterValidator(_holder)]
+    holder: Annotated[Line, AfterValidator(_holder)]
     brand: Literal["visa", "mastercard"]
     last4: Annotated[str, Field(pattern=r"^[0-9]{4}$")]
     exp: Annotated[str, AfterValidator(_exp)]

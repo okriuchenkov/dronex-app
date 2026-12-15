@@ -36,7 +36,8 @@ async def test_profile_validation(client):
     assert r.status_code == 422 and r.json() == {"message": "Enter your name", "field": "name"}
     r = await send(client, "PATCH", "/api/me", {"email": "nope"})
     assert r.status_code == 422 and r.json() == {"message": "Enter a valid e-mail", "field": "email"}
-    for body in ({"name": "zzq\u0000"}, {"name": "zzq\ud800"}, {"email": "zzq\ud800@x.io"}):
+    for body in ({"name": "zzq\u0000"}, {"name": "zzq\ud800"}, {"email": "zzq\ud800@x.io"},
+                 {"name": "zzq\nX"}, {"name": "zzq\tX"}, {"name": "zzq\x01"}, {"name": "zzq\x9b"}):
         r = await send(client, "PATCH", "/api/me", body)
         assert r.status_code == 422 and r.json()["field"] == next(iter(body)) and "zzq" not in r.text
     assert (await client.get("/api/me")).json()["name"] == "Julia"

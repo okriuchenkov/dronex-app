@@ -107,13 +107,17 @@ async def test_validation_fields(client, clock):
     await register(client)
     cases = [({"exp": "11/26"}, "exp"), ({"exp": "13/30"}, "exp"), ({"exp": "1/30"}, "exp"), ({"exp": "00/30"}, "exp"),
              ({"holder": "  "}, "holder"), ({"holder": "zzq\u0000"}, "holder"), ({"holder": "zzq\ud800"}, "holder"),
-             ({"holder": "x" * 101}, "holder"), ({"brand": "amex"}, "brand")]
+             ({"holder": "x" * 101}, "holder"), ({"brand": "amex"}, "brand"),
+             ({"holder": "Julia\nMayer"}, "holder"), ({"holder": "Julia\tMayer"}, "holder"),
+             ({"holder": "Julia\x01"}, "holder"), ({"holder": "Julia\x7f"}, "holder")]
     for patch, field in cases:
         r = await send(client, "POST", "/api/cards", {**CARD, **patch})
         assert r.status_code == 422 and r.json()["field"] == field, (patch, r.text)
         assert "zzq" not in r.text
     r = await send(client, "POST", "/api/cards", {**CARD, "exp": "11/26"})
     assert r.json() == {"message": "Check the expiry date", "field": "exp"}
+    r = await send(client, "POST", "/api/cards", {**CARD, "holder": "x" * 101})
+    assert r.json() == {"message": "String should have at most 100 characters", "field": "holder"}
     assert (await add(client, holder="  Julia  "))["holder"] == "Julia"
     r = await send(client, "POST", "/api/cards", {k: v for k, v in CARD.items() if k != "last4"})
     assert r.status_code == 422 and r.json()["field"] == "last4"
