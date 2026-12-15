@@ -1,0 +1,258 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>M3b: Try demo + Waking up the server</title>
+<style>
+@font-face{font-family:Kallisto;src:url(../../../public/fonts/kallisto.otf)}
+[data-theme=dark]{--color-accent:#BA1B1D;--color-accent-pressed:#7D1213;--color-on-accent:#fff;--color-bg:#101010;--color-surface:#323334;--color-surface-2:#404040;--color-text:#fff;--color-text-secondary:#B3B3B3;--color-link:#FF6B6D;--color-border:#404040;--color-chip:#595959;--color-overlay:rgb(0 0 0/60%)}
+[data-theme=light]{--color-accent:#BA1B1D;--color-accent-pressed:#7D1213;--color-on-accent:#fff;--color-bg:#fff;--color-surface:#F1F1F1;--color-surface-2:#fff;--color-text:#101010;--color-text-secondary:#595959;--color-link:#BA1B1D;--color-border:#DDD;--color-chip:#fff;--color-overlay:rgb(0 0 0/40%)}
+body{margin:0;padding:24px;background:#777;font-family:Inter,system-ui,sans-serif}
+.sec{color:#fff;font:700 22px Kallisto,sans-serif;margin:24px 0 8px}
+.row{display:flex;flex-wrap:wrap;gap:32px;align-items:flex-start}
+figure{margin:0}figcaption{color:#fff;font:600 14px system-ui;margin-bottom:8px;max-width:390px}
+.frame{position:relative;box-sizing:border-box;width:390px;height:852px;overflow:hidden;border-radius:40px;background:var(--color-bg);color:var(--color-text)}
+.screen{box-sizing:border-box;height:100%;display:flex;flex-direction:column;padding:0 12px 24px}
+.status{display:flex;justify-content:space-between;padding:14px 28px 0;margin:0 -12px;font:600 16px system-ui;height:30px}
+h1{margin:70px 0 28px;font:700 32px/1.15 Kallisto,sans-serif}
+.form{display:flex;flex-direction:column;gap:16px}
+.field{box-sizing:border-box;height:54px;display:flex;align-items:center;justify-content:space-between;padding:0 16px;background:var(--color-surface);border:1px solid var(--color-border);border-radius:6px;color:var(--color-text-secondary);font-size:18px}
+.eye{width:24px;height:24px;opacity:.7}
+[data-theme=dark] .eye{filter:invert(1)}
+.aside{align-self:flex-end;margin:-16px 0 -4px;min-height:44px;display:flex;align-items:center;color:var(--color-text-secondary);font-size:12px}
+.btn{box-sizing:border-box;width:100%;height:54px;display:flex;justify-content:center;align-items:center;border:1px solid transparent;border-radius:6px;font:700 18px Kallisto,sans-serif}
+.primary{background:var(--color-accent);color:var(--color-on-accent)}
+.ghost{background:transparent;color:var(--color-text);border-color:var(--color-border)}
+.btn:disabled{background:var(--color-surface);color:var(--color-text-secondary)}
+.ghost:disabled{background:transparent}
+.btn.focus{outline:2px solid var(--color-link);outline-offset:2px}
+.hint{margin:-6px 0 0;text-align:center;color:var(--color-text-secondary);font-size:14px}
+.error{margin:0;color:var(--color-link);font-size:14px}
+.policy{margin:16px 0 0;text-align:center;color:var(--color-text-secondary);font-size:16px;line-height:26px}
+.ul{display:inline-block;padding-bottom:4px;border-bottom:1px solid;color:var(--color-link);font-weight:500}
+.soc-t{margin:28px 0 8px;text-align:center;font:700 14px Kallisto,sans-serif}
+.soc{display:flex;justify-content:space-around}
+.soc span{display:flex;align-items:center;gap:12px;min-height:44px;font-size:18px;font-weight:500}
+.soc img{width:24px;height:24px}
+[data-theme=light] .soc img{filter:invert(1)}
+.footer{margin:auto 0 0;text-align:center;color:var(--color-text-secondary);font-size:16px}
+.link{color:var(--color-link);font-weight:500;text-decoration:underline;text-underline-offset:8px;margin-left:8px}
+.spinner{width:22px;height:22px;box-sizing:border-box;border:3px solid var(--color-accent);border-right-color:transparent;border-radius:50%;animation:spin .8s linear infinite}
+.spinner.big{width:44px;height:44px;border-width:4px}
+@keyframes spin{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.spinner{animation-duration:2.4s}}
+.scrim{position:absolute;inset:0;background:var(--color-overlay);backdrop-filter:blur(6px);display:flex;align-items:center;justify-content:center;padding:24px}
+.card{box-sizing:border-box;width:100%;padding:32px 24px;border-radius:20px;background:var(--color-surface);color:var(--color-text);text-align:center;display:flex;flex-direction:column;align-items:center;gap:16px}
+[data-theme=light] .card{background:var(--color-bg);border:1px solid var(--color-border)}
+.card h2{margin:0;font:700 22px/1.2 Kallisto,sans-serif}
+.card p{margin:0;color:var(--color-text-secondary);font-size:16px;line-height:1.4}
+/* home mock */
+.home{padding-bottom:0}
+.hd{display:flex;justify-content:space-between;margin-top:14px}
+.pill{display:flex;align-items:center;gap:8px;height:44px;padding:0 12px 0 6px;border-radius:60px;background:var(--color-surface)}
+.badge{width:24px;height:24px;border-radius:50%;background:var(--color-accent);color:#fff;display:flex;align-items:center;justify-content:center;font-size:14px}
+.round{width:44px;height:44px;border-radius:50%;background:var(--color-surface);display:flex;align-items:center;justify-content:center}
+.pill img,.round img{width:24px;height:24px}
+[data-theme=dark] .pill img,[data-theme=dark] .round img{filter:invert(1)}
+.h2{margin:24px 0 16px;font-size:22px}
+.search{height:44px;border-radius:60px;background:var(--color-surface);color:var(--color-text-secondary);display:flex;align-items:center;padding:0 16px;font-size:16px;margin-bottom:24px}
+.sheet{flex:1;margin:0 -12px;padding:0 12px;background:var(--color-surface)}
+[data-theme=light] .sheet{background:var(--color-bg)}
+.sheet h3{margin:20px 0 12px;font:700 20px Kallisto,sans-serif}
+.pc{display:flex;gap:16px;align-items:center;height:80px;box-sizing:border-box;padding:0 16px;margin-bottom:12px;border-radius:16px;background:var(--color-surface-2);font-size:14px}
+[data-theme=light] .pc{background:var(--color-surface)}
+.ic{width:48px;height:48px;border-radius:50%;background:#fff;border:1px solid var(--color-border)}
+.pt{color:var(--color-text-secondary);margin-left:6px}
+.pn{margin-bottom:4px}
+</style></head><body>
+<h1 style="margin:0;color:#fff;font:700 24px Kallisto,sans-serif">M3b: Try demo + Waking up the server (390 px, dark and light)</h1>
+<h2 class="sec">Dark theme</h2><div class="row"><figure><figcaption>Sign In · dark · normal</figcaption><div class="frame" data-theme="dark">
+<div class="screen">
+<div class="status"><span>9:41</span><span>●●●</span></div>
+<h1>Sign In</h1>
+<div class="form">
+<div class="field">E-mail</div>
+<div class="field">Password<img class="eye" src="../../../public/icons/eye-closed.svg" alt=""></div>
+<span class="aside">Forgot password?</span>
+<button class="btn primary" >Next</button>
+<button class="btn ghost" >Try demo</button>
+<p class="hint">No sign-up needed: we create a demo account for you.</p>
+
+</div>
+<p class="policy">By continuing, I agree to <span class="ul">Privacy Policy and Terms of Use</span></p>
+<p class="soc-t">Or Log in using</p>
+<div class="soc"><span><img src="../../../public/facebook.svg" alt="">Facebook</span><span><img src="../../../public/google.svg" alt="">Google</span></div>
+<p class="footer">Have no account? <span class="link">Sign up</span></p>
+</div></div></figure><figure><figcaption>Sign In · dark · focus on Try demo (keyboard)</figcaption><div class="frame" data-theme="dark">
+<div class="screen">
+<div class="status"><span>9:41</span><span>●●●</span></div>
+<h1>Sign In</h1>
+<div class="form">
+<div class="field">E-mail</div>
+<div class="field">Password<img class="eye" src="../../../public/icons/eye-closed.svg" alt=""></div>
+<span class="aside">Forgot password?</span>
+<button class="btn primary" >Next</button>
+<button class="btn ghost focus" >Try demo</button>
+<p class="hint">No sign-up needed: we create a demo account for you.</p>
+
+</div>
+<p class="policy">By continuing, I agree to <span class="ul">Privacy Policy and Terms of Use</span></p>
+<p class="soc-t">Or Log in using</p>
+<div class="soc"><span><img src="../../../public/facebook.svg" alt="">Facebook</span><span><img src="../../../public/google.svg" alt="">Google</span></div>
+<p class="footer">Have no account? <span class="link">Sign up</span></p>
+</div></div></figure><figure><figcaption>Sign In · dark · loading (both buttons disabled, spinner)</figcaption><div class="frame" data-theme="dark">
+<div class="screen">
+<div class="status"><span>9:41</span><span>●●●</span></div>
+<h1>Sign In</h1>
+<div class="form">
+<div class="field">E-mail</div>
+<div class="field">Password<img class="eye" src="../../../public/icons/eye-closed.svg" alt=""></div>
+<span class="aside">Forgot password?</span>
+<button class="btn primary" disabled aria-busy='true'>Next</button>
+<button class="btn ghost" disabled aria-busy='true'><span class="spinner"></span></button>
+<p class="hint">No sign-up needed: we create a demo account for you.</p>
+
+</div>
+<p class="policy">By continuing, I agree to <span class="ul">Privacy Policy and Terms of Use</span></p>
+<p class="soc-t">Or Log in using</p>
+<div class="soc"><span><img src="../../../public/facebook.svg" alt="">Facebook</span><span><img src="../../../public/google.svg" alt="">Google</span></div>
+<p class="footer">Have no account? <span class="link">Sign up</span></p>
+</div></div></figure><figure><figcaption>Sign In · dark · error 429 in the usual form-error place</figcaption><div class="frame" data-theme="dark">
+<div class="screen">
+<div class="status"><span>9:41</span><span>●●●</span></div>
+<h1>Sign In</h1>
+<div class="form">
+<div class="field">E-mail</div>
+<div class="field">Password<img class="eye" src="../../../public/icons/eye-closed.svg" alt=""></div>
+<span class="aside">Forgot password?</span>
+<button class="btn primary" >Next</button>
+<button class="btn ghost" >Try demo</button>
+<p class="hint">No sign-up needed: we create a demo account for you.</p>
+<p role="alert" class="error">Too many attempts. Try again in 42 minutes.</p>
+</div>
+<p class="policy">By continuing, I agree to <span class="ul">Privacy Policy and Terms of Use</span></p>
+<p class="soc-t">Or Log in using</p>
+<div class="soc"><span><img src="../../../public/facebook.svg" alt="">Facebook</span><span><img src="../../../public/google.svg" alt="">Google</span></div>
+<p class="footer">Have no account? <span class="link">Sign up</span></p>
+</div></div></figure><figure><figcaption>Sign In · dark · «Waking up the server…» over Sign In</figcaption><div class="frame" data-theme="dark">
+<div class="screen">
+<div class="status"><span>9:41</span><span>●●●</span></div>
+<h1>Sign In</h1>
+<div class="form">
+<div class="field">E-mail</div>
+<div class="field">Password<img class="eye" src="../../../public/icons/eye-closed.svg" alt=""></div>
+<span class="aside">Forgot password?</span>
+<button class="btn primary" >Next</button>
+<button class="btn ghost" >Try demo</button>
+<p class="hint">No sign-up needed: we create a demo account for you.</p>
+
+</div>
+<p class="policy">By continuing, I agree to <span class="ul">Privacy Policy and Terms of Use</span></p>
+<p class="soc-t">Or Log in using</p>
+<div class="soc"><span><img src="../../../public/facebook.svg" alt="">Facebook</span><span><img src="../../../public/google.svg" alt="">Google</span></div>
+<p class="footer">Have no account? <span class="link">Sign up</span></p>
+</div><div class="scrim"><div class="card" role="status" aria-live="polite"><span class="spinner big"></span><h2>Waking up the server…</h2><p>Our free server sleeps when idle. It can take up to a minute to wake up.</p></div></div></div></figure><figure><figcaption>Home · dark · «Waking up the server…» over /home</figcaption><div class="frame" data-theme="dark">
+<div class="screen home">
+<div class="status"><span>9:41</span><span>●●●</span></div>
+<div class="hd"><span class="pill"><span class="badge">5</span><img src="../../../public/bell_icon.svg" alt=""></span><span class="round"><img src="../../../public/menu_icon.svg" alt=""></span></div>
+<h1 class="h2">Stay informed about your package's location</h1>
+<div class="search">Enter your tracking number</div>
+<div class="sheet">
+<h3>Expecting payment</h3><div class="pc"><span class="ic"></span><div><div class="pn">American Eagle</div><b>FD554385773PW</b> <span class="pt">06/06/2023</span></div></div>
+<h3>Current activity</h3><div class="pc"><span class="ic"></span><div><div class="pn">DXL</div><b>FG345633445PN</b> <span class="pt">1:15 PM</span></div></div><div class="pc"><span class="ic"></span><div><div class="pn">Colson Patisserie</div><b>GF838777484HH</b> <span class="pt">3:43 PM</span></div></div>
+<h3>Tracking history</h3><div class="pc"><span class="ic"></span><div><div class="pn">Pet Supplies Plus</div><b>YY5433748333RF</b> <span class="pt">06/06/2023</span></div></div>
+</div></div><div class="scrim"><div class="card" role="status" aria-live="polite"><span class="spinner big"></span><h2>Waking up the server…</h2><p>Our free server sleeps when idle. It can take up to a minute to wake up.</p></div></div></div></figure></div>
+<h2 class="sec">Light theme</h2><div class="row"><figure><figcaption>Sign In · light · normal</figcaption><div class="frame" data-theme="light">
+<div class="screen">
+<div class="status"><span>9:41</span><span>●●●</span></div>
+<h1>Sign In</h1>
+<div class="form">
+<div class="field">E-mail</div>
+<div class="field">Password<img class="eye" src="../../../public/icons/eye-closed.svg" alt=""></div>
+<span class="aside">Forgot password?</span>
+<button class="btn primary" >Next</button>
+<button class="btn ghost" >Try demo</button>
+<p class="hint">No sign-up needed: we create a demo account for you.</p>
+
+</div>
+<p class="policy">By continuing, I agree to <span class="ul">Privacy Policy and Terms of Use</span></p>
+<p class="soc-t">Or Log in using</p>
+<div class="soc"><span><img src="../../../public/facebook.svg" alt="">Facebook</span><span><img src="../../../public/google.svg" alt="">Google</span></div>
+<p class="footer">Have no account? <span class="link">Sign up</span></p>
+</div></div></figure><figure><figcaption>Sign In · light · focus on Try demo (keyboard)</figcaption><div class="frame" data-theme="light">
+<div class="screen">
+<div class="status"><span>9:41</span><span>●●●</span></div>
+<h1>Sign In</h1>
+<div class="form">
+<div class="field">E-mail</div>
+<div class="field">Password<img class="eye" src="../../../public/icons/eye-closed.svg" alt=""></div>
+<span class="aside">Forgot password?</span>
+<button class="btn primary" >Next</button>
+<button class="btn ghost focus" >Try demo</button>
+<p class="hint">No sign-up needed: we create a demo account for you.</p>
+
+</div>
+<p class="policy">By continuing, I agree to <span class="ul">Privacy Policy and Terms of Use</span></p>
+<p class="soc-t">Or Log in using</p>
+<div class="soc"><span><img src="../../../public/facebook.svg" alt="">Facebook</span><span><img src="../../../public/google.svg" alt="">Google</span></div>
+<p class="footer">Have no account? <span class="link">Sign up</span></p>
+</div></div></figure><figure><figcaption>Sign In · light · loading (both buttons disabled, spinner)</figcaption><div class="frame" data-theme="light">
+<div class="screen">
+<div class="status"><span>9:41</span><span>●●●</span></div>
+<h1>Sign In</h1>
+<div class="form">
+<div class="field">E-mail</div>
+<div class="field">Password<img class="eye" src="../../../public/icons/eye-closed.svg" alt=""></div>
+<span class="aside">Forgot password?</span>
+<button class="btn primary" disabled aria-busy='true'>Next</button>
+<button class="btn ghost" disabled aria-busy='true'><span class="spinner"></span></button>
+<p class="hint">No sign-up needed: we create a demo account for you.</p>
+
+</div>
+<p class="policy">By continuing, I agree to <span class="ul">Privacy Policy and Terms of Use</span></p>
+<p class="soc-t">Or Log in using</p>
+<div class="soc"><span><img src="../../../public/facebook.svg" alt="">Facebook</span><span><img src="../../../public/google.svg" alt="">Google</span></div>
+<p class="footer">Have no account? <span class="link">Sign up</span></p>
+</div></div></figure><figure><figcaption>Sign In · light · error 429 in the usual form-error place</figcaption><div class="frame" data-theme="light">
+<div class="screen">
+<div class="status"><span>9:41</span><span>●●●</span></div>
+<h1>Sign In</h1>
+<div class="form">
+<div class="field">E-mail</div>
+<div class="field">Password<img class="eye" src="../../../public/icons/eye-closed.svg" alt=""></div>
+<span class="aside">Forgot password?</span>
+<button class="btn primary" >Next</button>
+<button class="btn ghost" >Try demo</button>
+<p class="hint">No sign-up needed: we create a demo account for you.</p>
+<p role="alert" class="error">Too many attempts. Try again in 42 minutes.</p>
+</div>
+<p class="policy">By continuing, I agree to <span class="ul">Privacy Policy and Terms of Use</span></p>
+<p class="soc-t">Or Log in using</p>
+<div class="soc"><span><img src="../../../public/facebook.svg" alt="">Facebook</span><span><img src="../../../public/google.svg" alt="">Google</span></div>
+<p class="footer">Have no account? <span class="link">Sign up</span></p>
+</div></div></figure><figure><figcaption>Sign In · light · «Waking up the server…» over Sign In</figcaption><div class="frame" data-theme="light">
+<div class="screen">
+<div class="status"><span>9:41</span><span>●●●</span></div>
+<h1>Sign In</h1>
+<div class="form">
+<div class="field">E-mail</div>
+<div class="field">Password<img class="eye" src="../../../public/icons/eye-closed.svg" alt=""></div>
+<span class="aside">Forgot password?</span>
+<button class="btn primary" >Next</button>
+<button class="btn ghost" >Try demo</button>
+<p class="hint">No sign-up needed: we create a demo account for you.</p>
+
+</div>
+<p class="policy">By continuing, I agree to <span class="ul">Privacy Policy and Terms of Use</span></p>
+<p class="soc-t">Or Log in using</p>
+<div class="soc"><span><img src="../../../public/facebook.svg" alt="">Facebook</span><span><img src="../../../public/google.svg" alt="">Google</span></div>
+<p class="footer">Have no account? <span class="link">Sign up</span></p>
+</div><div class="scrim"><div class="card" role="status" aria-live="polite"><span class="spinner big"></span><h2>Waking up the server…</h2><p>Our free server sleeps when idle. It can take up to a minute to wake up.</p></div></div></div></figure><figure><figcaption>Home · light · «Waking up the server…» over /home</figcaption><div class="frame" data-theme="light">
+<div class="screen home">
+<div class="status"><span>9:41</span><span>●●●</span></div>
+<div class="hd"><span class="pill"><span class="badge">5</span><img src="../../../public/bell_icon.svg" alt=""></span><span class="round"><img src="../../../public/menu_icon.svg" alt=""></span></div>
+<h1 class="h2">Stay informed about your package's location</h1>
+<div class="search">Enter your tracking number</div>
+<div class="sheet">
+<h3>Expecting payment</h3><div class="pc"><span class="ic"></span><div><div class="pn">American Eagle</div><b>FD554385773PW</b> <span class="pt">06/06/2023</span></div></div>
+<h3>Current activity</h3><div class="pc"><span class="ic"></span><div><div class="pn">DXL</div><b>FG345633445PN</b> <span class="pt">1:15 PM</span></div></div><div class="pc"><span class="ic"></span><div><div class="pn">Colson Patisserie</div><b>GF838777484HH</b> <span class="pt">3:43 PM</span></div></div>
+<h3>Tracking history</h3><div class="pc"><span class="ic"></span><div><div class="pn">Pet Supplies Plus</div><b>YY5433748333RF</b> <span class="pt">06/06/2023</span></div></div>
+</div></div><div class="scrim"><div class="card" role="status" aria-live="polite"><span class="spinner big"></span><h2>Waking up the server…</h2><p>Our free server sleeps when idle. It can take up to a minute to wake up.</p></div></div></div></figure></div>
+</body></html>
