@@ -25,7 +25,7 @@ services:
       bash -c 'export DATABASE_URL=$${DATABASE_URL/@localhost:/@db:} SMTP_HOST=$${SMTP_HOST:-localhost} &&
       export SMTP_HOST=$${SMTP_HOST/localhost/mail} &&
       alembic upgrade head && python -m app.seed &&
-      uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload'
+      uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload --no-proxy-headers'
     volumes: ["./backend:/app", "/app/.venv"]
     ports: ["8000:8000"]
     depends_on:

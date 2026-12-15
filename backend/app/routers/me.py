@@ -1,4 +1,5 @@
 import uuid
+from datetime import timedelta
 
 from fastapi import APIRouter, Request
 from sqlalchemy.exc import IntegrityError
@@ -6,10 +7,12 @@ from sqlalchemy.exc import IntegrityError
 from app.auth import CurrentUser, drop_sessions, verify_password
 from app.db import SessionDep
 from app.errors import ApiError
+from app.limits import Rule, forgive, hit
 from app.models import User
 from app.schemas import Api, Email, Name, Password
 
 router = APIRouter(prefix="/api/me", tags=["me"])
+CURRENT_PASSWORD = Rule("current_password", 5, timedelta(minutes=15))  # failed checks per user
 
 
 class UserOut(Api):
@@ -40,8 +43,11 @@ async def update_me(body: MeIn, user: CurrentUser, db: SessionDep, request: Requ
     # body.email is normalized like sign-up (NFC, trimmed, lower case), so another case of the same address is no change
     new_email = body.email is not None and body.email != user.email
     # the password goes first: a wrong one must not reveal whether the new address is taken
-    if new_email and not await verify_password(user.password_hash, body.current_password or ""):
-        raise ApiError(400, "Wrong password", "currentPassword")
+    if new_email:
+        tried = await hit(db, [(CURRENT_PASSWORD, str(user.id))])
+        if not await verify_password(user.password_hash, body.current_password or ""):
+            raise ApiError(400, "Wrong password", "currentPassword")
+        await forgive(db, tried)
     if body.name is not None:
         user.name = body.name
     try:
