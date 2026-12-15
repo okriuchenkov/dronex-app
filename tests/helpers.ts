@@ -69,3 +69,16 @@ export function payBodies(page: Page): unknown[] {
   page.on('request', (r) => /\/api\/orders\/[^/]+\/pay$/.test(r.url()) && bodies.push(r.postDataJSON()));
   return bodies;
 }
+
+// The newest letter to `to` in Mailpit (e2e SMTP target, :8025). The letter leaves after the API answer, so poll up to 10 s.
+export async function readMail(to: string): Promise<{ subject: string; text: string }> {
+  const base = 'http://localhost:8025/api/v1';
+  let id: string | undefined;
+  await expect.poll(async () => {
+    const found = await (await fetch(`${base}/search?query=${encodeURIComponent(`to:"${to}"`)}`)).json();
+    id = found.messages?.[0]?.ID; // newest first
+    return id;
+  }, { timeout: 10_000, message: `no mail to ${to}` }).toBeTruthy();
+  const m = await (await fetch(`${base}/message/${id}`)).json();
+  return { subject: m.Subject, text: m.Text };
+}

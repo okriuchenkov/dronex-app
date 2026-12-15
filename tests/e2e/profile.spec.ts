@@ -49,8 +49,8 @@ test('profile, edit profile and edit cards: a failed load says so and "Try again
   }
 });
 
-test('edit profile: errors (empty name, e-mail change without password), new name kept after reload', async ({ page }) => {
-  await signUp(page);
+test('edit profile: errors (empty name, e-mail change needs the password), new name kept after reload', async ({ page }) => {
+  const user = await signUp(page);
   await page.goto('/profile');
   await page.getByRole('link', { name: 'Edit personal information' }).click();
   await expect(page).toHaveURL('/profile/edit');
@@ -66,12 +66,25 @@ test('edit profile: errors (empty name, e-mail change without password), new nam
 
   const mine = await email.inputValue();
   await name.fill('Julia Smith');
-  // a new e-mail needs the current password; the password is checked before "taken", so no 409 leaks out.
-  // There is no "Current password" field yet (#87 API, field comes with the profile screen task): the error is an alert.
+  // a new e-mail needs the current password: the field shows up only for a changed e-mail (case and spaces alone do not count)
+  const password = page.getByRole('textbox', { name: 'Current password' });
+  await email.fill(` ${mine.toUpperCase()} `);
+  await expect(password).toHaveCount(0);
   await email.fill(DEMO_EMAIL);
+  await expect(password).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Save changes' })).toBeDisabled();
+  await shot(page, 'edit-profile-current-password');
+  await password.fill('not-my-password');
   await page.getByRole('button', { name: 'Save changes' }).click();
-  await expect(page.getByRole('alert').filter({ hasText: 'Wrong password' })).toBeVisible();
+  await expect(password).toHaveAttribute('aria-invalid', 'true');
+  await expect(page.getByText('Wrong password')).toBeVisible();
   await expect(email).not.toHaveAttribute('aria-invalid');
+  await shot(page, 'edit-profile-wrong-password');
+  // right password: the taken e-mail is a 409 at the e-mail field
+  await password.fill(user.password);
+  await page.getByRole('button', { name: 'Save changes' }).click();
+  await expect(email).toHaveAttribute('aria-invalid', 'true');
+  await expect(password).not.toHaveAttribute('aria-invalid');
   await expect(name).not.toHaveAttribute('aria-invalid');
 
   await email.fill(mine);
