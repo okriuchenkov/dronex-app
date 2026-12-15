@@ -6,7 +6,7 @@ from app.auth import CurrentUser, end_session, hash_password, start_session, ver
 from app.db import SessionDep
 from app.errors import ApiError
 from app.models import User
-from app.schemas import LoginIn, RegisterIn, ResetIn, Session
+from app.schemas import LoginIn, RegisterIn, Session
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
 
@@ -41,8 +41,3 @@ async def logout(db: SessionDep, request: Request, response: Response) -> None:
 async def session(user: CurrentUser) -> Session:
     return Session(email=user.email, name=user.name)
 
-
-@router.post("/password-reset", status_code=202)
-async def password_reset(body: ResetIn) -> Response:
-    """Stub as in M1: the same answer for any e-mail, no letter is sent."""
-    return Response(status_code=202)

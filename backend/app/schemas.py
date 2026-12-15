@@ -73,10 +73,13 @@ Id = Annotated[str, Field(max_length=100), AfterValidator(_text)]
 Password = Annotated[str, Field(max_length=1024)]
 
 
+NewPassword = Annotated[Password, AfterValidator(_text), AfterValidator(_min_password)]
+
+
 class RegisterIn(Api):
     name: Name
     email: Email
-    password: Annotated[Password, AfterValidator(_text), AfterValidator(_min_password)]
+    password: NewPassword
 
 
 class LoginIn(Api):
@@ -86,6 +89,11 @@ class LoginIn(Api):
 
 class ResetIn(Api):
     email: Email
+
+
+class ResetConfirmIn(Api):
+    token: Annotated[str, Field(max_length=200), AfterValidator(_text)]
+    password: NewPassword
 
 
 class Session(Api):
