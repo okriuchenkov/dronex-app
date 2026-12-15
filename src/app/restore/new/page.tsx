@@ -22,8 +22,9 @@ export default function NewPassword() {
   useEffect(() => {
     if (read.current) return;
     read.current = true;
-    setToken(new URLSearchParams(location.search).get('token') ?? '');
-    history.replaceState(null, '', location.pathname); // the token leaves the address bar (history, shoulder surfing)
+    // #token= (the fragment never reaches the server or Referer); ?token= — letters sent before M3.
+    setToken(new URLSearchParams(location.hash.slice(1)).get('token') ?? new URLSearchParams(location.search).get('token') ?? '');
+    history.replaceState(null, '', location.pathname); // both leave the address bar (history, shoulder surfing)
   }, []);
   const { errors, loading, submit } = useSubmit(async () => {
     try {

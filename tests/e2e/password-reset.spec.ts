@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 
 import { readMail, shot, signUp } from '../helpers';
 
-// Asks for a link for a fresh user (signed out first) and returns the path of the link from the letter.
+// Asks for a link for a fresh user (signed out first) and returns the path of the link from the letter (with #token=).
 async function requestLink(page: Page, email: string): Promise<string> {
   await page.request.post('/api/auth/logout');
   await page.goto('/restore');
@@ -10,8 +10,8 @@ async function requestLink(page: Page, email: string): Promise<string> {
   await page.getByRole('button', { name: 'Send' }).click();
   await expect(page.getByText('Check your e-mail')).toBeVisible();
   const { text } = await readMail(email);
-  const url = new URL(/https?:\/\/\S+\/restore\/new\?token=\S+/.exec(text)![0]);
-  return url.pathname + url.search;
+  const url = new URL(/https?:\/\/\S+\/restore\/new#token=\S+/.exec(text)![0]);
+  return url.pathname + url.hash;
 }
 
 test('reset password by e-mail link', async ({ page }) => {
@@ -22,13 +22,13 @@ test('reset password by e-mail link', async ({ page }) => {
   expect((await referrer).headers()['referrer-policy']).toBe('no-referrer');
   const field = page.getByPlaceholder('New password');
   await expect(field).toHaveAttribute('autocomplete', 'new-password');
-  await expect(page).toHaveURL('/restore/new'); // the token is gone from the address bar
+  await expect(page).toHaveURL('/restore/new'); // the token is gone from the address bar: no #token, no ?token
   await expect(page.getByRole('button', { name: 'Save' })).toBeDisabled();
+  await shot(page, 'new-password');
   await field.fill('short');
   await page.getByRole('button', { name: 'Save' }).click();
   await expect(page.getByText('Password must be at least 8 characters')).toBeVisible();
   await shot(page, 'new-password-error');
-  await shot(page, 'new-password');
   await field.fill('brand-new-password');
   await page.getByRole('button', { name: 'Save' }).click(); // the same link still works after the 422
   await expect(page).toHaveURL('/home');
@@ -37,6 +37,16 @@ test('reset password by e-mail link', async ({ page }) => {
   const login = (password: string) => page.request.post('/api/auth/login', { data: { email: user.email, password } });
   expect((await login(user.password)).status()).toBe(401);
   expect((await login('brand-new-password')).status()).toBe(200);
+});
+
+test('old ?token= link still works', async ({ page }) => {
+  const user = await signUp(page);
+  const link = (await requestLink(page, user.email)).replace('#', '?'); // letters sent before M3
+  await page.goto(link);
+  await expect(page).toHaveURL('/restore/new');
+  await page.getByPlaceholder('New password').fill('brand-new-password');
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect(page).toHaveURL('/home');
 });
 
 test('used link shows invalid state', async ({ page }) => {
