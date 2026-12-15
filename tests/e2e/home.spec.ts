@@ -135,3 +135,15 @@ test.describe('fresh user', () => {
     await expect(sheet.getByRole('alert')).toHaveText('This order has already been paid');
   });
 });
+
+test('a failed orders load says so, "Try again" loads the data', async ({ page }) => {
+  await loginAs(page);
+  await page.route('**/api/orders*', (r) => r.fulfill({ status: 500, json: { message: 'Unavailable', field: null } }));
+  await page.goto('/home');
+  await expect(page.getByRole('alert').filter({ hasText: 'Couldn’t load your orders.' })).toBeVisible();
+  await shot(page, 'home-load-error');
+  await page.unroute('**/api/orders*');
+  await page.getByRole('button', { name: 'Try again' }).click();
+  await expect(page.getByRole('article').first()).toBeVisible();
+  await expect(page.getByRole('alert').filter({ hasText: 'Couldn’t load' })).toHaveCount(0);
+});
