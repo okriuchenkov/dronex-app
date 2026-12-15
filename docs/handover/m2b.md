@@ -31,7 +31,7 @@ e-mail без пароля.
 2. Фон: своя сессия БД, пользователь блокируется `FOR NO KEY UPDATE` (гонка лимита закрыта, вход и заказы не ждут),
    лимит — не чаще 1 письма в 60 с и не больше 5 за час. Блокировка снимается до отправки письма.
 3. Токен `secrets.token_urlsafe(32)`, в базе — только sha256. Письмо: тема `Reset your Dronex password`, ссылка
-   `{APP_URL}/restore/new?token=…`, срок 30 минут.
+   `{APP_URL}/restore/new?token=…`, срок 30 минут. *(С M3 — `/restore/new#token=…`, см. [`m3.md`](m3.md).)*
 4. `POST /api/auth/password-reset/confirm {token, password}` → действует только самая новая неиспользованная ссылка
    пользователя (строка блокируется, гонка двух подтверждений — один 200). Успех: новый пароль, все ссылки погашены,
    все сессии удалены, новая сессия → `200 {email, name}`. Иначе — `400 This link is invalid or expired`. Короткий пароль
@@ -46,8 +46,9 @@ e-mail без пароля.
 
 **Фронтенд.**
 - `/restore/new` (`src/app/restore/new/page.tsx`): токен читается из адреса и сразу убирается (`history.replaceState`);
-  для пути задан `Referrer-Policy: no-referrer` в `next.config.js`. Нет токена или ответ 400 — экран «This link is invalid or
-  expired» с подписью «Password recovery links work once and for 30 minutes.» и ссылкой «Request a new link».
+  для пути задан `Referrer-Policy: no-referrer` в `next.config.js` *(с M3 — в `src/proxy.ts`)*. Нет токена или ответ 400 —
+  экран «This link is invalid or expired» с подписью «Password recovery links work once and for 30 minutes.» и ссылкой
+  «Request a new link».
 - Профиль: поле «Current password» появляется только при изменённом e-mail; ошибка — под полем.
 - Клиент: `confirmPasswordReset(token, password)`, `updateMe({ name?, email?, currentPassword? })`.
 - `PasswordField` принимает `placeholder`.
@@ -78,7 +79,8 @@ API, который поднимает Playwright, всегда шлёт в Mail
 ключ Resend из `backend/.env` в тесты не попадает.
 
 **Живая проверка API агентами** — только тем же способом, что Playwright, адрес базы не печатается:
-`tests/e2e/e2e_db.py setup`, затем `DATABASE_URL="$(… e2e_db.py url)" uvicorn …`, в конце `e2e_db.py drop`.
+`tests/e2e/e2e_db.py setup`, затем `DATABASE_URL="$(… e2e_db.py url)" uvicorn … --no-proxy-headers` (с M3 обязательно:
+иначе uvicorn берёт IP из `X-Forwarded-For` и лимиты попыток обходятся), в конце `e2e_db.py drop`.
 Тестовые адреса — `@example.org`.
 
 ## 5. Уроки вехи
@@ -91,9 +93,11 @@ API, который поднимает Playwright, всегда шлёт в Mail
 
 ## 6. Отложено (M3 и позже)
 
-- Перебор пароля на входе и в `PATCH /api/me` не ограничен — M3 (rate limiting).
-- Токен сброса остаётся в журнале запросов Next при первом открытии ссылки — M3 (логи, CSP).
-- Старые строки `password_resets` не удаляются (не больше 5 в час на пользователя, удаляются вместе с пользователем).
-- Скриншот пустой формы «New password» в e2e снимается после ошибки — переставить `shot` перед вводом.
+Что закрыто в M3 — [`m3.md`](m3.md).
+
+- ~~Перебор пароля на входе и в `PATCH /api/me` не ограничен~~ — закрыто в M3 (#99, лимиты попыток).
+- ~~Токен сброса остаётся в журнале запросов Next при первом открытии ссылки~~ — закрыто в M3 (#101, `#token=`).
+- ~~Старые строки `password_resets` не удаляются~~ — закрыто в M3 (#103, `app/cleanup.py`).
+- ~~Скриншот пустой формы «New password» в e2e снимается после ошибки~~ — исправлено в M3 (PR #109).
 - Подтверждение e-mail при регистрации и нового e-mail письмом, смена пароля из профиля — не делались.
 - Остальное отложенное из M2 — [`m2.md`](m2.md), раздел 6.

@@ -1,7 +1,10 @@
 import json
 from urllib.parse import urlsplit
 
-from app.errors import MAX_BODY
+import httpx
+from fastapi import FastAPI
+
+from app.errors import MAX_BODY, install
 from app.settings import settings
 
 JSON = {"content-type": "application/json"}
@@ -100,3 +103,19 @@ async def test_origins_case_insensitive(client, monkeypatch):
     assert (await client.post("/api/auth/logout", headers={"origin": "http://myhost:3000"})).status_code == 204
     monkeypatch.setattr(settings, "allowed_origins", "HTTP://Phone.Local:3000")
     assert (await client.post("/api/auth/logout", headers={"origin": "http://phone.local:3000"})).status_code == 204
+
+
+async def test_unhandled_error_is_500_json_without_details():
+    a = FastAPI()
+    install(a)
+
+    @a.get("/boom")
+    async def boom():
+        raise RuntimeError("db password in traceback")
+
+    # ServerErrorMiddleware re-raises after answering (so the server logs it); the transport must not.
+    transport = httpx.ASGITransport(app=a, raise_app_exceptions=False)
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as c:
+        r = await c.get("/boom")
+    assert r.status_code == 500 and r.json() == {"message": "Internal server error", "field": None}
+    assert_api_headers(r)
