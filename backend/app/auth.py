@@ -43,6 +43,7 @@ def hash_token(token: str) -> str:
 
 async def start_session(db: SessionDep, user: User, response: Response) -> None:
     token = secrets.token_urlsafe(32)
+    await db.execute(delete(AuthSession).where(AuthSession.user_id == user.id, AuthSession.expires_at <= clock.now()))
     db.add(AuthSession(user_id=user.id, token_hash=hash_token(token), expires_at=clock.now() + TTL))
     await db.commit()
     response.set_cookie(COOKIE, token, max_age=int(TTL.total_seconds()), path="/", httponly=True, samesite="lax",

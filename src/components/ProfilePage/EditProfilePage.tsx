@@ -45,7 +45,8 @@ const Form = ({ me }: { me: User }) => {
         <span aria-hidden="true">E-mail</span>
         <TextField placeholder="E-mail" name="email" type="email" inputMode="email" autoComplete="email" value={email} onChange={setEmail} error={fieldError('email')} />
       </div>
-      {error && !error.field && <p role="alert" className={s.alert}>{error.message}</p>}
+      {/* errors for fields this form has no input for (currentPassword) must not vanish */}
+      {error && error.field !== 'name' && error.field !== 'email' && <p role="alert" className={s.alert}>{error.message}</p>}
       <div className={s.submit}>
         <Button type="submit" loading={busy}>Save changes</Button>
       </div>

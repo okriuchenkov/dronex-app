@@ -488,6 +488,8 @@ export interface components {
             name?: string | null;
             /** Email */
             email?: string | null;
+            /** Currentpassword */
+            currentPassword?: string | null;
         };
         /** NoticeOut */
         NoticeOut: {

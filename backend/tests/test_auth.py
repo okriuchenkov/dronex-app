@@ -2,10 +2,12 @@ import hashlib
 import json
 from datetime import timedelta
 
+import httpx
 from sqlalchemy import func, select
 
 from app import auth
 from app.db import session_factory
+from app.main import app
 from app.models import AuthSession, User
 from app.settings import settings
 
@@ -103,6 +105,24 @@ async def test_expired_session_is_401_and_deleted(client, clock):
     assert r.status_code == 401 and r.json() == {"message": "Sign in again", "field": None}
     async with session_factory() as s:
         assert await s.scalar(select(func.count()).select_from(AuthSession)) == 0
+
+
+async def test_login_drops_expired_sessions(client, clock):
+    clock.set(auth.clock.now())
+    await register(client)  # julia's session that will expire
+    client.cookies.clear()
+    await register(client, name="Other", email="other@x.io")  # someone else's session that will expire
+    clock.advance(timedelta(days=20).total_seconds())
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as other:
+        assert (await login(other)).status_code == 200  # julia's second device: still valid at day 31
+    clock.advance(timedelta(days=11).total_seconds())
+    assert (await login(client)).status_code == 200
+    async with session_factory() as s:
+        def rows(email):
+            return select(AuthSession.expires_at).join(User).where(User.email == email)
+        julia = (await s.scalars(rows("julia@gmail.com"))).all()
+        assert len(julia) == 2 and all(e > auth.clock.now() for e in julia)  # the valid one + the new one
+        assert len((await s.scalars(rows("other@x.io"))).all()) == 1  # not julia's: untouched, though expired
 
 
 async def test_forged_cookie_is_401(client):
