@@ -6,22 +6,31 @@
   color: var(--color-text);
 }
 
+/* Header and address over the map, fading into it as in the design. */
 .top {
   position: relative;
   z-index: 1;
+  padding-bottom: 56px;
   pointer-events: none;
 }
 
-.top > * { pointer-events: auto; }
+.fade {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(var(--color-bg) 45%, transparent);
+  pointer-events: none;
+}
+
+.top > :not(.fade) { pointer-events: auto; }
+
+.top > header { background: none; }
 
 .address {
-  width: fit-content;
-  margin: 16px auto 0;
-  padding: 6px 12px;
-  border-radius: var(--radius-pill);
-  background: var(--color-bg);
+  margin: 16px 0 0;
   color: var(--color-text);
   font-size: 18px;
+  text-align: center;
 }
 
 .panel {
