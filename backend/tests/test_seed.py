@@ -5,13 +5,13 @@ from sqlalchemy import delete, func, select
 from sqlalchemy.exc import IntegrityError
 
 from app import clock
-from app.db import _session
+from app.db import session_factory
 from app.models import Card, Order, Promo, Shop, User
 from app.seed import DEMO_EMAIL, seed
 
 
 async def test_seed_is_idempotent_and_keeps_foreign_data():
-    async with _session() as s:
+    async with session_factory() as s:
         other = User(name="Bob", email="bob@x.io", password_hash="x", city="NYC", avatar_url="")
         s.add(other)
         await s.flush()
@@ -25,7 +25,7 @@ async def test_seed_is_idempotent_and_keeps_foreign_data():
     await seed("demo-pass-1")
     await seed("demo-pass-1")
 
-    async with _session() as s:
+    async with session_factory() as s:
         count = lambda m: s.scalar(select(func.count()).select_from(m))  # noqa: E731
         demo = (await s.scalars(select(User).where(User.email == DEMO_EMAIL))).one()
         assert await count(Shop) == 7  # 6 partners + Other Shop

@@ -6,7 +6,7 @@ from argon2 import PasswordHasher
 from sqlalchemy import delete, select
 
 from app import clock
-from app.db import _session, engine
+from app.db import session_factory, engine
 from app.models import Card, Order, Promo, Shop, User
 from app.seed_data import ADDRESS, CARDS, ORDERS, PAST_SHOPS, PROMOS, SHOPS, smooth
 from app.settings import settings
@@ -20,7 +20,7 @@ async def seed(password: str | None = None) -> None:
     if not password:
         raise SystemExit("DEMO_PASSWORD is empty: set it in backend/.env")
     now = clock.now()
-    async with _session() as s, s.begin():
+    async with session_factory() as s, s.begin():
         shops = {}
         for name, (category, address, lng, lat) in SHOPS.items():
             shop = await s.scalar(select(Shop).where(Shop.name == name)) or Shop(name=name)
