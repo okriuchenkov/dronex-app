@@ -1,3 +1,4 @@
+import hmac
 from urllib.parse import urlsplit
 
 from fastapi import FastAPI, Request
@@ -56,7 +57,7 @@ def _allowed_origins() -> set[str]:
 
 class _Boundaries:
     """Pure ASGI middleware (BaseHTTPMiddleware would wrap errors from `receive` in an ExceptionGroup):
-    no-store/nosniff on every response, Origin check, JSON-only bodies, 16 KB body cap.
+    no-store/nosniff on every response, proxy secret, Origin check, JSON-only bodies, 16 KB body cap.
 
     The body is counted chunk by chunk as the app pulls it from `receive`, so a streamed body without
     Content-Length is cut off at the limit instead of being read into memory.
@@ -77,6 +78,11 @@ class _Boundaries:
             await send(message)
 
         h = Headers(scope=scope)
+        if settings.proxy_secret:  # first: without the secret nothing else is looked at
+            if hmac.compare_digest(h.get("x-proxy-secret", "").encode(), settings.proxy_secret.encode()):
+                scope.setdefault("state", {})["via_proxy"] = True  # limits.client_ip trusts X-Client-IP
+            elif not (scope["method"] == "GET" and scope["path"] == "/api/health"):
+                return await _err(403, "Forbidden")(scope, receive, send_with_headers)
         try:
             length = int(h.get("content-length") or 0)
         except ValueError:

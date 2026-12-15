@@ -37,4 +37,5 @@ app.include_router(promos.router)
 
 @app.get("/api/health")
 async def health():
-    return {"status": "ok"}
+    # The host's health check: no database, no proxy secret (see errors._Boundaries).
+    return {"ok": True}

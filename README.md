@@ -28,7 +28,7 @@ API отклоняет изменяющие запросы (`POST/PATCH/PUT/DELE
 
 После обновления до M3 перезапустите API: `docker compose up -d api`. При старте применится миграция `0003` (таблица попыток `attempts`), а uvicorn запустится с `--no-proxy-headers`.
 
-Ручная проверка production-сборки: `API_URL` для `/api/*` фиксируется при `next build`, поэтому задавайте его при сборке: `API_URL=http://localhost:8000 npm run build && npx next start` (на :3000 вместо `npm run dev`; другой порт `-p` добавьте в `ALLOWED_ORIGINS`). Строгая CSP (без `'unsafe-eval'`) и HSTS включены только в такой сборке.
+Ручная проверка production-сборки: `API_URL` (и `PROXY_SECRET`, если он задан у API) `src/proxy.ts` читает во время работы, поэтому задавайте их при запуске: `npm run build && API_URL=http://localhost:8000 npx next start` (на :3000 вместо `npm run dev`; другой порт `-p` добавьте в `ALLOWED_ORIGINS`). Строгая CSP (без `'unsafe-eval'`) и HSTS включены только в такой сборке.
 
 ## Проверки (локально перед PR)
 

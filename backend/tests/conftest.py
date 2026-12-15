@@ -25,6 +25,7 @@ from app import clock as clock_module  # noqa: E402
 from app import mail  # noqa: E402
 from app.db import Base, engine  # noqa: E402
 from app.main import app  # noqa: E402
+from app.settings import settings  # noqa: E402
 
 
 @pytest.fixture(scope="session", autouse=True)
@@ -59,6 +60,12 @@ class Clock:
 
     def advance(self, seconds):
         self.value += timedelta(seconds=seconds)
+
+
+@pytest.fixture(autouse=True)
+def _no_proxy_secret(monkeypatch):
+    """A PROXY_SECRET in backend/.env must not turn every test into a 403; tests that need one set it themselves."""
+    monkeypatch.setattr(settings, "proxy_secret", "")
 
 
 @pytest.fixture

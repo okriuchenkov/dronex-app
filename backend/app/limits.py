@@ -1,5 +1,6 @@
 """Attempt limits against guessing: sliding windows over the `attempts` table; keys are stored only as sha256."""
 import hashlib
+import ipaddress
 import math
 from dataclasses import dataclass
 from datetime import timedelta
@@ -23,9 +24,26 @@ class Rule:
 
 
 def client_ip(request: Request) -> str:
-    # The connection's address: uvicorn runs with --no-proxy-headers and X-Forwarded-For is never read.
-    # The "Deploy" milestone replaces this with the hosting proxy's header, trusted only from the proxy itself.
-    return request.client.host if request.client else ""
+    # Through the Next proxy (secret checked in errors._Boundaries): the visitor's IP that the proxy put in X-Client-IP.
+    # Otherwise the connection's address: uvicorn runs with --no-proxy-headers and X-Forwarded-For is never read.
+    # The result is only ever a limit key: IPv6 comes as its /64 (see ip_key), for every rule that has the IP in its key.
+    if getattr(request.state, "via_proxy", False) and request.headers.get("x-client-ip"):
+        return ip_key(request.headers["x-client-ip"])
+    return ip_key(request.client.host) if request.client else ""
+
+
+def ip_key(ip: str) -> str:
+    """IPv6 → its /64 network (one host usually owns a whole /64: otherwise it gets a fresh counter with every address),
+    IPv4 and anything else (also an already made "<net>/64") as is."""
+    try:
+        a = ipaddress.ip_address(ip)
+    except ValueError:
+        return ip
+    if a.version == 4:
+        return ip
+    if a.ipv4_mapped:
+        return str(a.ipv4_mapped)
+    return str(ipaddress.IPv6Network((int(a), 64), strict=False))
 
 
 async def hit(db: AsyncSession, rules: list[tuple[Rule, str]]) -> list[int]:

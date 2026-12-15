@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { defineConfig, devices } from '@playwright/test';
 
 import { DEMO_PASSWORD } from './tests/helpers';
@@ -12,6 +12,11 @@ while (badPorts.includes(port) || badPorts.includes(port + 1000)) port++;
 const apiPort = port + 1000;
 const url = `http://localhost:${port}`;
 const apiUrl = `http://localhost:${apiPort}`;
+// Tests that call the API directly (no proxy) read its address from here; workers inherit the env.
+process.env.PW_API_URL = apiUrl;
+// One random secret per run, for the API and Next alike: every e2e request goes through the proxy's secret check.
+process.env.PW_PROXY_SECRET ||= randomUUID();
+const proxySecret = process.env.PW_PROXY_SECRET;
 
 // Mobile-only app: browser tests run at the design width (375 px) in both themes.
 const mobile = { ...devices['iPhone 13 Mini'], browserName: 'chromium' as const, viewport: { width: 375, height: 812 } };
@@ -50,6 +55,7 @@ export default defineConfig({
         RATE_LIMIT_IP_FACTOR: '1000',
         // An ALLOWED_ORIGINS from backend/.env would not list this port: every POST would get 403.
         ALLOWED_ORIGINS: url,
+        PROXY_SECRET: proxySecret,
       },
     },
     {
@@ -57,7 +63,7 @@ export default defineConfig({
       url,
       reuseExistingServer: !process.env.CI,
       // No Mapbox token so tests never touch the network.
-      env: { API_URL: apiUrl, NEXT_PUBLIC_MAPBOX_TOKEN: '' },
+      env: { API_URL: apiUrl, PROXY_SECRET: proxySecret, NEXT_PUBLIC_MAPBOX_TOKEN: '' },
     },
   ],
 });

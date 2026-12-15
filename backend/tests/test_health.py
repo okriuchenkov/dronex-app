@@ -1,6 +1,6 @@
 async def test_health(client):
     r = await client.get("/api/health")
-    assert r.status_code == 200 and r.json() == {"status": "ok"}
+    assert r.status_code == 200 and r.json() == {"ok": True}
 
 
 async def test_unknown_route_has_error_shape(client):
