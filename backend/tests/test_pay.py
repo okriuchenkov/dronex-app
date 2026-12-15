@@ -1,4 +1,5 @@
 import asyncio
+import logging
 import uuid
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
@@ -152,12 +153,16 @@ async def test_card_must_be_own(client, clock):
     assert (await row(order_id)).paid_at is None
 
 
-async def test_card_details_are_refused(client, clock):
+async def test_card_details_are_refused(client, clock, caplog):
     order_id, card = await setup(client, clock)
+    caplog.set_level(logging.DEBUG)  # nothing of the pay body reaches any log, at any level
     for extra in ({"cvv": "123"}, {"CVC": "123"}, {"number": "4242424242424242"}, {"cardNumber": "4242424242424242"}):
         r = await pay(client, order_id, {"cardId": card, **extra})
         assert r.status_code == 422 and "4242" not in r.text and "123" not in r.text, extra
     assert (await row(order_id)).paid_at is None
+    assert (await pay(client, order_id, {"cardId": card, "promoId": await promo_id()})).status_code == 200
+    assert "/pay" in caplog.text  # logging is on: httpx logged the request line
+    assert not any(s in caplog.text for s in ("4242424242424242", "cvv", "CVC", card)), caplog.text
 
 
 async def test_bad_strings_are_422_not_500(client, clock):
@@ -168,6 +173,9 @@ async def test_bad_strings_are_422_not_500(client, clock):
             assert r.status_code == 422, (body, r.text)
     for body in ({"cardId": 5}, {"cardId": card, "promoId": 5}, {"cardId": None}):
         assert (await pay(client, order_id, body)).status_code == 422, body
+    for field, body in (("cardId", {"cardId": "\x00" * 101}), ("promoId", {"cardId": card, "promoId": "x" * 101})):
+        r = await pay(client, order_id, body)  # length is checked before the content
+        assert r.json() == {"message": "String should have at most 100 characters", "field": field}
 
 
 async def test_foreign_or_missing_order_is_404(client, clock):
