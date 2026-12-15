@@ -4,10 +4,10 @@ from decimal import ROUND_HALF_UP, Decimal
 
 # (lng, lat): Lower Manhattan south of Houston St, along the shores.
 SERVICE_AREA: list[tuple[float, float]] = [
-    (-74.0115, 40.7253), (-74.0150, 40.7190), (-74.0190, 40.7110), (-74.0190, 40.7040),
+    (-74.0105, 40.7285), (-74.0150, 40.7190), (-74.0190, 40.7110), (-74.0190, 40.7040),
     (-74.0160, 40.7005), (-74.0130, 40.7005), (-74.0090, 40.7020), (-74.0030, 40.7030),
     (-73.9985, 40.7085), (-73.9930, 40.7110), (-73.9830, 40.7120), (-73.9760, 40.7160),
-    (-73.9735, 40.7253),
+    (-73.9735, 40.7253), (-73.9935, 40.7262),
 ]
 
 ADDRESS_SUGGESTIONS: list[dict] = [
@@ -57,7 +57,7 @@ def price(km: float) -> tuple[Decimal, Decimal]:
 
 
 def flight_seconds(km: float, scale: float) -> int:
-    return max(1, round((km / 40 * 3600 + 120) * scale))
+    return max(1, math.floor((km / 40 * 3600 + 120) * scale + 0.5))  # half up, not banker's
 
 
 def smooth_route(points: list[list[float]] | list[tuple[float, float]], steps: int = 16) -> list[list[float]]:
@@ -80,6 +80,8 @@ def smooth_route(points: list[list[float]] | list[tuple[float, float]], steps: i
 
 def build_route(shop: tuple[float, float], dest: tuple[float, float]) -> list[list[float]]:
     """Two control points at 1/3 and 2/3, shifted +-15 % of the length sideways: a gentle S-curve."""
+    if shop == dest:  # no direction to offset along: straight two-point route
+        return [list(shop), list(dest)]
     k = math.cos(math.radians((shop[1] + dest[1]) / 2))  # degrees of lng are shorter than lat
     dx, dy = (dest[0] - shop[0]) * k, dest[1] - shop[1]
     nx, ny = -dy * 0.15 / k, dx * 0.15  # perpendicular, back in lng/lat degrees
