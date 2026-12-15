@@ -13,12 +13,16 @@ services:
       interval: 3s
       retries: 20
 
+  mail:
+    image: axllent/mailpit
+    ports: ["1025:1025", "8025:8025"]
+
   api:
     build: backend
     env_file: backend/.env
-    # .env points at localhost (for host-side pytest); inside compose the host is `db`.
+    # .env points at localhost (for host-side pytest); inside compose the hosts are `db` and `mail`.
     command: >
-      bash -c 'export DATABASE_URL=$${DATABASE_URL/@localhost:/@db:} &&
+      bash -c 'export DATABASE_URL=$${DATABASE_URL/@localhost:/@db:} SMTP_HOST=$${SMTP_HOST/localhost/mail} &&
       alembic upgrade head && python -m app.seed &&
       uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload'
     volumes: ["./backend:/app", "/app/.venv"]
