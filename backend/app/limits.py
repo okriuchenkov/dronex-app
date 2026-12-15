@@ -26,13 +26,15 @@ class Rule:
 def client_ip(request: Request) -> str:
     # Through the Next proxy (secret checked in errors._Boundaries): the visitor's IP that the proxy put in X-Client-IP.
     # Otherwise the connection's address: uvicorn runs with --no-proxy-headers and X-Forwarded-For is never read.
+    # The result is only ever a limit key: IPv6 comes as its /64 (see ip_key), for every rule that has the IP in its key.
     if getattr(request.state, "via_proxy", False) and request.headers.get("x-client-ip"):
-        return request.headers["x-client-ip"]
-    return request.client.host if request.client else ""
+        return ip_key(request.headers["x-client-ip"])
+    return ip_key(request.client.host) if request.client else ""
 
 
 def ip_key(ip: str) -> str:
-    """IPv6 → its /64 network (one host usually owns a whole /64), IPv4 and anything else as is."""
+    """IPv6 → its /64 network (one host usually owns a whole /64: otherwise it gets a fresh counter with every address),
+    IPv4 and anything else (also an already made "<net>/64") as is."""
     try:
         a = ipaddress.ip_address(ip)
     except ValueError:
@@ -48,9 +50,7 @@ async def hit(db: AsyncSession, rules: list[tuple[Rule, str]]) -> list[int]:
     """Check every (rule, key); if all fit, record one attempt per rule, commit, return their ids.
     Over a limit: ApiError(429) with Retry-After, nothing recorded."""
     now = clock.now()
-    # Per-IP rules count an IPv6 visitor by /64: otherwise one host gets a fresh counter with every address.
-    keyed = [(rule, hashlib.sha256(f"{rule.kind}|{ip_key(key) if rule.per_ip else key}".encode()).hexdigest())
-             for rule, key in rules]
+    keyed = [(rule, hashlib.sha256(f"{rule.kind}|{key}".encode()).hexdigest()) for rule, key in rules]
     # Check and record under a lock per key (held till commit), so concurrent requests cannot all pass the check.
     # Sorted: two requests never wait on each other's locks in opposite order.
     for h in sorted({h for _, h in keyed}):

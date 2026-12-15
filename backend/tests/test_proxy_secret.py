@@ -54,6 +54,13 @@ async def test_ipv6_grouped_by_64(client, secret):
     assert (await wrong(client, "u31@x.io", **via("2001:db8:0:1::1"))).status_code == 401  # next /64: own counter
 
 
+async def test_ipv6_email_ip_key_grouped_by_64(client, secret):
+    # login_email_ip (5 per e-mail and IP) too: a new address in the same /64 is the same counter.
+    for i in range(1, 6):
+        assert (await wrong(client, **via(f"2001:db8::{i}"))).status_code == 401
+    assert (await wrong(client, **via("2001:db8::ffff"))).status_code == 429
+
+
 def test_ip_key():
     assert ip_key("2001:db8:1:2:3::1") == "2001:db8:1:2::/64"
     assert ip_key("::ffff:1.2.3.4") == "1.2.3.4"  # IPv4 written as IPv6: its own address, not one shared /64
