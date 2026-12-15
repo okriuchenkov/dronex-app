@@ -1,90 +1,135 @@
 import { expect, test, type Page } from '@playwright/test';
 
-import { loginAs, shot } from '../helpers';
+import { loginAs, newCard, newOrder, payBodies, shot, signUp } from '../helpers';
 
-test.beforeEach(async ({ page }) => {
-  await loginAs(page);
-  await page.goto('/home');
-});
-
+// The demo account is shared by every test in the run: tests here only read it. Payments go to fresh users
+// (their own card and order through the API); the demo's own payment is in promo.spec.ts (@demo-writes).
 const section = (page: Page, name: string) => page.locator('section', { has: page.getByRole('heading', { name }) });
+const usd = (n: number) => `$${Number.isInteger(n) ? n : n.toFixed(2)}`;
 
-test('three sections, search trims and ignores case, empty result, clear', async ({ page }) => {
-  for (const name of ['Expecting payment', 'Current activity', 'Tracking history']) await expect(section(page, name)).toBeVisible();
-  await expect(page.getByText('American Eagle')).toBeVisible();
-  await shot(page, 'home');
+test.describe('demo', () => {
+  test.beforeEach(async ({ page }) => {
+    await loginAs(page);
+    await page.goto('/home');
+  });
 
-  const search = page.getByPlaceholder('Enter your tracking number');
-  await search.fill(' fg3456 ');
-  await expect(page.getByText('FG345633445PN')).toBeVisible();
-  await expect(page.getByRole('article')).toHaveCount(1);
+  test('three sections, search trims and ignores case, empty result, clear', async ({ page }) => {
+    for (const name of ['Expecting payment', 'Current activity', 'Tracking history']) await expect(section(page, name)).toBeVisible();
+    await expect(page.getByText('American Eagle')).toBeVisible();
+    await shot(page, 'home');
 
-  await search.fill('zzz');
-  await expect(page.getByText('Nothing found')).toBeVisible();
-  await expect(page.getByRole('article')).toHaveCount(0);
+    const search = page.getByPlaceholder('Enter your tracking number');
+    await search.fill(' fg3456 ');
+    await expect(page.getByText('FG345633445PN')).toBeVisible();
+    await expect(page.getByRole('article')).toHaveCount(1);
 
-  await search.fill('');
-  await expect(page.getByRole('article')).toHaveCount(6);
+    await search.fill('zzz');
+    await expect(page.getByText('Nothing found')).toBeVisible();
+    await expect(page.getByRole('article')).toHaveCount(0);
+
+    await search.fill('');
+    await expect(page.getByRole('article')).toHaveCount(6);
+  });
+
+  test('track and show all links', async ({ page }) => {
+    await expect(section(page, 'Tracking history').getByRole('link', { name: 'Show all' })).toHaveAttribute('href', '/history');
+    await page.getByRole('button', { name: 'Track FG345633445PN' }).click();
+    await expect(page).toHaveURL(/\/track\/[0-9a-f-]{36}$/);
+  });
+
+  test('payment sheet: totals from the server, a bad CVV is stopped in the browser', async ({ page }) => {
+    const bodies = payBodies(page);
+    await page.getByRole('button', { name: 'Pay FD554385773PW' }).click();
+    const sheet = page.getByRole('dialog', { name: 'Payment' });
+    await expect(sheet.getByText('Credit card: **** **** **** 0055')).toBeVisible();
+    await expect(sheet.getByText('Amount:')).toBeVisible();
+    await expect(sheet.getByText('$22', { exact: true })).toBeVisible();
+    await expect(sheet.getByText('$2.84')).toBeVisible();
+    const pay = sheet.getByRole('button', { name: 'Pay $24.84' });
+    await expect(pay).toBeVisible();
+    await shot(page, 'payment');
+
+    const cvv = sheet.getByPlaceholder('Enter CVV');
+    await cvv.fill('12');
+    await pay.click();
+    await expect(sheet.getByText('CVV must be 3 or 4 digits')).toBeVisible();
+    await expect(cvv).toHaveAttribute('aria-invalid', 'true');
+    expect(bodies).toEqual([]); // nothing was sent
+  });
 });
 
-test('track and show all links', async ({ page }) => {
-  await expect(section(page, 'Tracking history').getByRole('link', { name: 'Show all' })).toHaveAttribute('href', '/history');
-  await page.getByRole('button', { name: 'Track FG345633445PN' }).click();
-  await expect(page).toHaveURL('/track/order-2');
-});
+test.describe('fresh user', () => {
+  let card: { id: string; last4: string };
+  let order: Awaited<ReturnType<typeof newOrder>>;
 
-test('payment: totals, CVV error at the field, double click pays once', async ({ page }) => {
-  const errors: string[] = [];
-  page.on('pageerror', (e) => errors.push(e.message));
+  test.beforeEach(async ({ page }) => {
+    await signUp(page);
+    card = await newCard(page);
+    order = await newOrder(page);
+    await page.goto('/home');
+  });
 
-  await page.getByRole('button', { name: 'Pay FD554385773PW' }).click();
-  const sheet = page.getByRole('dialog', { name: 'Payment' });
-  await expect(sheet).toBeVisible();
-  await expect(sheet.getByText('Credit card: **** **** **** 0055')).toBeVisible();
-  await expect(sheet.getByText('Amount:')).toBeVisible();
-  await expect(sheet.getByText('$22', { exact: true })).toBeVisible();
-  await expect(sheet.getByText('$2.84')).toBeVisible();
-  const pay = sheet.getByRole('button', { name: 'Pay $24.84' });
-  await expect(pay).toBeVisible();
-  await shot(page, 'payment');
+  test('payment: only the card id leaves the browser, double click pays once', async ({ page }) => {
+    const errors: string[] = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    const bodies = payBodies(page);
 
-  const cvv = sheet.getByPlaceholder('Enter CVV');
-  await cvv.fill('12');
-  await pay.click();
-  await expect(sheet.getByText('CVV must be 3 or 4 digits')).toBeVisible();
-  await expect(cvv).toHaveAttribute('aria-invalid', 'true');
+    await page.getByRole('button', { name: `Pay ${order.trackingNumber}` }).click();
+    const sheet = page.getByRole('dialog', { name: 'Payment' });
+    await expect(sheet.getByText(`Credit card: **** **** **** ${card.last4}`)).toBeVisible();
+    await sheet.getByPlaceholder('Enter CVV').fill('123');
+    await sheet.getByRole('button', { name: `Pay ${usd(Math.round((order.amount + order.taxes) * 100) / 100)}` }).dblclick();
+    await expect(sheet).toBeHidden();
+    await expect(section(page, 'Expecting payment').getByText('All paid')).toBeVisible();
+    expect(bodies).toEqual([{ cardId: card.id }]); // one request, no CVV, no empty promoId
+    await expect(page.getByText('already been paid')).toHaveCount(0);
+    expect(errors).toEqual([]);
+  });
 
-  await cvv.fill('123');
-  await pay.dblclick();
-  await expect(sheet).toBeHidden();
-  await expect(section(page, 'Current activity').getByText('American Eagle')).toBeVisible();
-  await expect(section(page, 'Expecting payment').getByText('All paid')).toBeVisible();
-  await expect(page.getByText('already been paid')).toHaveCount(0);
-  expect(errors).toEqual([]);
-});
+  test('payment is locked while the request runs: button disabled, sheet stays open', async ({ page }) => {
+    let release = () => {};
+    const held = new Promise<void>((r) => (release = r));
+    await page.route('**/api/orders/*/pay', async (route) => (await held, route.continue()));
+    await page.getByRole('button', { name: `Pay ${order.trackingNumber}` }).click();
+    const sheet = page.getByRole('dialog', { name: 'Payment' });
+    await sheet.getByPlaceholder('Enter CVV').fill('123');
+    await sheet.locator('button[type=submit]').click();
+    await expect(sheet.locator('button[type=submit]')).toBeDisabled();
+    await page.keyboard.press('Escape');
+    await expect(sheet).toBeVisible();
+    release();
+    await expect(sheet).toBeHidden();
+  });
 
-test('payment is locked while the request runs: button disabled, sheet stays open', async ({ page }) => {
-  await page.getByRole('button', { name: 'Pay FD554385773PW' }).click();
-  const sheet = page.getByRole('dialog', { name: 'Payment' });
-  await sheet.getByPlaceholder('Enter CVV').fill('123');
-  await page.clock.install();
-  await sheet.getByRole('button', { name: 'Pay $24.84' }).click();
-  await expect(sheet.locator('button[type=submit]')).toBeDisabled();
-  await page.keyboard.press('Escape');
-  await expect(sheet).toBeVisible();
-  await page.clock.runFor(1000);
-  await expect(sheet).toBeHidden();
-});
+  test('pay stays locked while the list reloads after a payment', async ({ page }) => {
+    let hold = false;
+    let release = () => {};
+    const held = new Promise<void>((r) => (release = r));
+    await page.route('**/api/orders', async (route) => (hold && (await held), route.continue()));
+    await page.getByRole('button', { name: `Pay ${order.trackingNumber}` }).click();
+    const sheet = page.getByRole('dialog', { name: 'Payment' });
+    await sheet.getByPlaceholder('Enter CVV').fill('123');
+    hold = true;
+    await sheet.locator('button[type=submit]').click();
+    await expect(sheet).toBeHidden(); // payment answered, the list refetch is still pending
+    await expect(page.getByRole('button', { name: `Pay ${order.trackingNumber}` })).toBeDisabled();
+    release();
+    await expect(section(page, 'Expecting payment').getByText('All paid')).toBeVisible();
+  });
 
-test('pay stays locked while the list reloads after a payment', async ({ page }) => {
-  await page.getByRole('button', { name: 'Pay FD554385773PW' }).click();
-  const sheet = page.getByRole('dialog', { name: 'Payment' });
-  await sheet.getByPlaceholder('Enter CVV').fill('123');
-  await page.clock.install();
-  await sheet.getByRole('button', { name: 'Pay $24.84' }).click();
-  await page.clock.runFor(200); // payment answered, the list refetch is still pending
-  await expect(sheet).toBeHidden();
-  await expect(page.getByRole('button', { name: 'Pay FD554385773PW' })).toBeDisabled();
-  await page.clock.runFor(1000);
-  await expect(section(page, 'Expecting payment').getByText('All paid')).toBeVisible();
+  test('server refusals are shown in words: card gone, order already paid', async ({ page }) => {
+    await page.getByRole('button', { name: `Pay ${order.trackingNumber}` }).click();
+    const sheet = page.getByRole('dialog', { name: 'Payment' });
+    await expect(sheet.getByText(`Credit card: **** **** **** ${card.last4}`)).toBeVisible();
+    await sheet.getByPlaceholder('Enter CVV').fill('123');
+
+    expect((await page.request.delete(`/api/cards/${card.id}`)).status()).toBe(204); // removed in another tab
+    await sheet.locator('button[type=submit]').click();
+    await expect(sheet.getByRole('alert')).toHaveText('Choose a card');
+
+    const other = await newCard(page);
+    expect((await page.request.post(`/api/orders/${order.id}/pay`, { data: { cardId: other.id } })).status()).toBe(200);
+    await sheet.locator('button[type=submit]').click();
+    await expect(sheet.getByRole('alert')).toHaveText('This order has already been paid');
+  });
 });

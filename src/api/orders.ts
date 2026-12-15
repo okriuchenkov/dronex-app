@@ -1,29 +1,17 @@
 import { ApiError } from './errors';
-import { commit, db, delay } from './store';
+import { api } from './http';
+import { db, delay } from './store';
 import type { Order, OrderStatus, Promo, Quote } from './types';
 
-export async function listOrders(status?: OrderStatus): Promise<Order[]> {
-  await delay();
-  return db.orders.filter((o) => !status || o.status === status);
-}
+export const listOrders = (status?: OrderStatus) => api<Order[]>('GET', `/orders${status ? `?status=${status}` : ''}`);
 
-export async function getOrder(id: string): Promise<Order> {
-  await delay();
-  const order = db.orders.find((o) => o.id === id);
-  if (!order) throw new ApiError(404, 'Order not found');
-  return order;
-}
+export const getOrder = (id: string) => api<Order>('GET', `/orders/${encodeURIComponent(id)}`);
 
-// Mock payment: the CVV is only checked here and goes nowhere else.
+// Test-mode payment: the CVV is checked here and goes nowhere; the server gets only the card id and the promo id
+// (it answers 422 to a body with `cvv`). Status, paid time and discount come back from the server.
 export async function payOrder(id: string, { cardId, cvv, promoId }: { cardId: string; cvv: string; promoId?: string }): Promise<Order> {
-  const order = await getOrder(id); // awaits delay(), so the status check below sees any payment that won the race
-  if (order.status !== 'awaiting_payment') throw new ApiError(409, 'This order has already been paid');
   if (!/^\d{3,4}$/.test(cvv)) throw new ApiError(400, 'CVV must be 3 or 4 digits', 'cvv');
-  if (!cardId) throw new ApiError(400, 'Choose a card', 'cardId'); // which card: the server checks it from Task 11
-  if (promoId && !db.promos.some((p) => p.id === promoId)) throw new ApiError(400, 'Promo not found', 'promoId');
-  const paid: Order = { ...order, status: 'in_progress' };
-  commit({ orders: db.orders.map((o) => (o.id === id ? paid : o)) });
-  return paid;
+  return api<Order>('POST', `/orders/${encodeURIComponent(id)}/pay`, promoId ? { cardId, promoId } : { cardId });
 }
 
 const cents = (n: number) => Math.round(n * 100) / 100;

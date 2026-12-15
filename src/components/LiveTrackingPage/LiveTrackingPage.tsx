@@ -35,6 +35,14 @@ export const LiveTrackingPage = ({ orderId }: { orderId: string }) => {
       </div>
     );
   }
+  if (found?.status === 'awaiting_payment') {
+    return (
+      <div className={s.page}>
+        <AppHeader title="Live tracking" back="/home" />
+        <EmptyState title="Not paid yet" text="Pay for the order on the home screen to track it" />
+      </div>
+    );
+  }
   if (!found || !update) return <div className={s.page}><Spinner /></div>;
 
   return (

@@ -1,31 +1,69 @@
 import { expect, test } from '@playwright/test';
 
-import { loginAs, shot } from '../helpers';
+import { demoOrderId, loginAs, newCard, newOrder, shot, signUp } from '../helpers';
 
-test('live tracking: details, steps, drone arrives, order lands in history', async ({ page }) => {
+test('live tracking of a demo order in flight: details, steps from the server', async ({ page }) => {
   const mapbox: string[] = []; // without a token mapbox-gl is not even downloaded
   page.on('request', (r) => /mapbox/i.test(r.url()) && mapbox.push(r.url()));
   await loginAs(page);
-  await page.clock.install({ time: new Date('2026-06-01T10:00:00') }); // same stage times on the screenshots every run
-  await page.goto('/track/order-2');
+  await page.goto(`/track/${await demoOrderId(page, 'FG345633445PN')}`);
   await expect(page.getByRole('heading', { name: 'Live tracking' })).toBeVisible();
   await expect(page.getByText('New York, 34, Worth St.')).toBeVisible();
   await expect(page.getByRole('region', { name: 'Delivery status' }).getByText('Estimated time')).toBeVisible();
   await expect(page.getByText('Map is unavailable')).toBeVisible(); // no token in tests
-  const current = page.locator('[aria-current="step"]');
-  await expect(current).toBeVisible();
+  await expect(page.locator('[aria-current="step"]')).toBeVisible();
   await shot(page, 'tracking');
 
   await page.getByRole('button', { name: 'Delivery steps' }).click();
-  const steps = page.getByRole('listitem');
-  await expect(steps).toHaveText([/Delivered/, /Arriving/, /Sent/, /Accepted/]);
+  await expect(page.getByRole('listitem')).toHaveText([/Delivered/, /Arriving/, /Sent/, /Accepted/]);
   await shot(page, 'tracking-steps');
+  expect(mapbox).toEqual([]);
+});
 
-  await expect(current).toContainText('Delivered', { timeout: 6000 });
+test('a failed first tracking request is retried: the screen comes up instead of an endless spinner', async ({ page }) => {
+  await loginAs(page);
+  // every tracking request of the first 1.5 s fails (dev React mounts the page twice: both subscriptions get a 503)
+  const id = await demoOrderId(page, 'FG345633445PN');
+  const start = Date.now();
+  let failed = 0;
+  await page.route('**/api/orders/*/tracking', (route) => Date.now() - start < 1500
+    ? (failed++, route.fulfill({ status: 503, contentType: 'application/json', body: '{"message":"Down"}' }))
+    : route.continue());
+  await page.goto(`/track/${id}`);
+  await expect(page.getByText('Estimated time')).toBeVisible({ timeout: 10_000 });
+  expect(failed).toBeGreaterThan(0);
+  expect(Date.now() - start).toBeGreaterThan(1500); // came up on a retry, not on the first request
+});
+
+test('a new paid order flies to Delivered (FLIGHT_SCALE) and lands in the home history', async ({ page }) => {
+  await signUp(page);
+  const order = await newOrder(page, { cardId: (await newCard(page)).id });
+  await page.goto(`/track/${order.id}`);
+  await expect(page.locator('[aria-current="step"]')).toContainText('Delivered', { timeout: 10_000 });
+  await page.getByRole('button', { name: 'Delivery steps' }).click();
+  for (const step of await page.getByRole('listitem').all()) await expect(step).toContainText(/\d:\d\d [AP]M/); // every stage has its time
   await page.getByRole('link', { name: 'Back' }).click();
   await expect(page).toHaveURL('/home');
-  await expect(page.locator('section').filter({ has: page.getByRole('heading', { name: 'Tracking history' }) }).getByText('DXL')).toBeVisible();
-  expect(mapbox).toEqual([]);
+  await expect(page.locator('section').filter({ has: page.getByRole('heading', { name: 'Tracking history' }) }).getByText(order.trackingNumber)).toBeVisible();
+});
+
+test("someone else's order by a direct link: Order not found, none of its data", async ({ page }) => {
+  await signUp(page);
+  const theirs = await newOrder(page, { cardId: (await newCard(page)).id });
+  await signUp(page); // the cookie now belongs to another user
+  await page.goto(`/track/${theirs.id}`);
+  await expect(page.getByText('Order not found')).toBeVisible();
+  await expect(page.getByText('Worth St')).toHaveCount(0);
+  await expect(page.getByText('Estimated time')).toHaveCount(0);
+});
+
+test('an unpaid order has nothing to track yet', async ({ page }) => {
+  await signUp(page);
+  const order = await newOrder(page);
+  await page.goto(`/track/${order.id}`);
+  await expect(page.getByText('Not paid yet')).toBeVisible();
+  await page.getByRole('link', { name: 'Back' }).click();
+  await expect(page).toHaveURL('/home');
 });
 
 test('unknown order shows a message and a way back', async ({ page }) => {
