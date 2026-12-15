@@ -107,3 +107,10 @@
 :root[data-theme='light'] .close {
   background: var(--color-border);
 }
+
+.error {
+  margin: 0;
+  padding: 0 16px;
+  color: var(--color-link);
+  font-size: 14px;
+}

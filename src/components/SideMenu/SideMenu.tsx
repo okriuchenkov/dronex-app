@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 
-import { getMe, logout, useApi } from '@/api';
+import { ApiError, getMe, logout, useApi } from '@/api';
 import { getTheme, setTheme, subscribeTheme } from '@/lib/theme';
 
 import { Avatar } from '../Avatar/Avatar';
@@ -24,7 +24,6 @@ const items = [
 export const SideMenu = ({ open, onClose }: { open: boolean; onClose: () => void }) => {
   const ref = useRef<HTMLDialogElement>(null);
   const path = usePathname();
-  const router = useRouter();
   const { data: me } = useApi(getMe, []);
   const dark = useSyncExternalStore(subscribeTheme, () => getTheme() === 'dark', () => true);
   const [rate, setRate] = useState(false);
@@ -87,17 +86,7 @@ export const SideMenu = ({ open, onClose }: { open: boolean; onClose: () => void
               <Icon src="/rate_icon.svg" />
               Rate Us
             </button>
-            <button
-              type="button"
-              className={s.item}
-              onClick={async () => {
-                await logout().catch(() => {}); // a session that is already gone is still a log out
-                router.push('/sign');
-              }}
-            >
-              <Icon src="/log_out_icon.svg" />
-              Log out
-            </button>
+            <LogoutButton />
           </nav>
         </div>
       )}
@@ -106,3 +95,32 @@ export const SideMenu = ({ open, onClose }: { open: boolean; onClose: () => void
     </>
   );
 };
+
+// Inside the open panel, so its error resets when the menu closes.
+function LogoutButton() {
+  const router = useRouter();
+  const [error, setError] = useState('');
+  return (
+    <>
+      <button
+        type="button"
+        className={s.item}
+        onClick={async () => {
+          setError('');
+          try {
+            await logout();
+          } catch (e) {
+            // 401: the session is already gone, which is a log out too. Anything else (network, 5xx): the server
+            // may still hold the session, so stay in the menu and say so.
+            if (!(e instanceof ApiError && e.status === 401)) return setError('Couldn’t log out. Try again.');
+          }
+          router.push('/sign');
+        }}
+      >
+        <Icon src="/log_out_icon.svg" />
+        Log out
+      </button>
+      {error && <p role="alert" className={s.error}>{error}</p>}
+    </>
+  );
+}

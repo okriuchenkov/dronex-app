@@ -43,6 +43,21 @@ test('log out clears the session and leads to /sign', async ({ page }) => {
   await expect(page).toHaveURL('/sign');
 });
 
+test('log out failing on the server: error in the menu, still signed in; retry logs out', async ({ page }) => {
+  await page.route('**/api/auth/logout', (r) => r.fulfill({ status: 500, json: { message: 'Internal error', field: null } }));
+  await page.getByRole('button', { name: 'Menu' }).click();
+  await page.getByRole('button', { name: 'Log out' }).click();
+  await expect(page.getByRole('dialog', { name: 'Menu' }).getByRole('alert')).toHaveText('Couldn’t log out. Try again.');
+  await expect(page).toHaveURL('/home');
+  expect(await page.context().cookies()).toHaveLength(1);
+  await shot(page, 'menu-logout-error');
+
+  await page.unroute('**/api/auth/logout');
+  await page.getByRole('button', { name: 'Log out' }).click();
+  await expect(page).toHaveURL('/sign');
+  expect(await page.context().cookies()).toEqual([]);
+});
+
 test('tab bar navigates to promo and profile', async ({ page }) => {
   const tabs = page.getByRole('navigation', { name: 'Main' });
   await tabs.getByRole('link', { name: 'Profile' }).click();
