@@ -3,6 +3,8 @@ export { ApiError } from './errors';
 export { resetStore } from './store';
 export { login, register, requestPasswordReset, getSession, logout } from './auth';
 export { listOrders, listHistory, getOrder, payOrder, quote, matchesQuery } from './orders';
+export { listShops, suggestAddresses, quoteDelivery, createOrder } from './delivery';
+export type { Shop, AddressSuggestion, DeliveryQuote } from './delivery';
 export { subscribeTracking } from './tracking';
 export { getMe, updateMe } from './profile';
 export { listCards, addCard, saveCardChanges } from './cards';
