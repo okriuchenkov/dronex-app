@@ -8,7 +8,7 @@ API принимает запросы только с общим `PROXY_SECRET`;
 
 `openssl rand -hex 32` — одно значение. Его вписывают в Render и в Vercel под именем `PROXY_SECRET` (должны совпадать).
 
-## Порядок (адреса зависят друг от друга)
+## Порядок шагов (адреса зависят друг от друга)
 
 1. Сгенерировать `PROXY_SECRET` (шаг 1) и сохранить: он понадобится в Render и в Vercel.
 2. Neon (шаг 2) → строка `DATABASE_URL`.
@@ -41,7 +41,7 @@ API принимает запросы только с общим `PROXY_SECRET`;
 
 ## 4. Render (API)
 
-New → Web Service из репозитория, Runtime **Docker**, Dockerfile `backend/Dockerfile`, контекст `backend`, ветка `main`, автодеплой.
+New → Web Service из репозитория, Language **Docker**, Root Directory `backend` (тогда Dockerfile Path `./Dockerfile`, Docker Build Context Directory `.`), ветка `main`, автодеплой.
 
 - **Docker Command**: `./start-prod.sh` (миграции, сид магазинов и промо без демо-пользователя, uvicorn на `$PORT`).
 - **Health Check Path**: `/api/health`. Render ходит на него методом `GET` (документация Render, «Health checks»), поэтому
