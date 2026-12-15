@@ -1,0 +1,73 @@
+"""Passwords (Argon2id) and cookie sessions (random token, only its sha256 in the DB)."""
+import hashlib
+import secrets
+from datetime import timedelta
+from typing import Annotated
+
+from argon2 import PasswordHasher
+from argon2.exceptions import InvalidHashError, VerificationError
+from fastapi import Depends, Request, Response
+from sqlalchemy import delete, select
+from starlette.concurrency import run_in_threadpool
+
+from app import clock
+from app.db import SessionDep
+from app.errors import ApiError
+from app.models import AuthSession, User
+from app.settings import settings
+
+COOKIE = "dronex_session"
+TTL = timedelta(days=30)
+
+hasher = PasswordHasher()  # defaults: Argon2id
+# Unknown e-mails are checked against this, so a miss costs as much time as a wrong password.
+_DUMMY_HASH = hasher.hash(secrets.token_urlsafe(16))
+
+
+async def hash_password(password: str) -> str:
+    return await run_in_threadpool(hasher.hash, password)  # CPU-heavy: keep it off the event loop
+
+
+async def verify_password(password_hash: str | None, password: str) -> bool:
+    def check() -> bool:
+        try:
+            return hasher.verify(password_hash or _DUMMY_HASH, password) and password_hash is not None
+        except (VerificationError, InvalidHashError):
+            return False
+    return await run_in_threadpool(check)
+
+
+def _token_hash(token: str) -> str:
+    return hashlib.sha256(token.encode()).hexdigest()
+
+
+async def start_session(db: SessionDep, user: User, response: Response) -> None:
+    token = secrets.token_urlsafe(32)
+    db.add(AuthSession(user_id=user.id, token_hash=_token_hash(token), expires_at=clock.now() + TTL))
+    await db.commit()
+    response.set_cookie(COOKIE, token, max_age=int(TTL.total_seconds()), path="/", httponly=True, samesite="lax",
+                        secure=settings.session_cookie_secure)
+
+
+async def end_session(db: SessionDep, request: Request, response: Response) -> None:
+    if token := request.cookies.get(COOKIE):
+        await db.execute(delete(AuthSession).where(AuthSession.token_hash == _token_hash(token)))
+        await db.commit()
+    response.delete_cookie(COOKIE, path="/", httponly=True, samesite="lax", secure=settings.session_cookie_secure)
+
+
+async def current_user(db: SessionDep, request: Request) -> User:
+    token = request.cookies.get(COOKIE)
+    row = token and (await db.execute(
+        select(AuthSession, User).join(User).where(AuthSession.token_hash == _token_hash(token)))).first()
+    if not row:
+        raise ApiError(401, "Sign in again")
+    session, user = row
+    if session.expires_at <= clock.now():
+        await db.delete(session)
+        await db.commit()
+        raise ApiError(401, "Sign in again")
+    return user
+
+
+CurrentUser = Annotated[User, Depends(current_user)]
