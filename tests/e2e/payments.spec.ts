@@ -109,7 +109,7 @@ test('demo card: paid at once, cancel before takeoff → Cancelled, both transac
   await expect(rows.nth(0)).toContainText(order.trackingNumber);
   await expect(rows.nth(0)).toContainText('Refunded');
   await expect(rows.nth(1)).toContainText('Payment');
-  await expect(rows.nth(1)).toContainText('Paid'); // the demo payment stays paid; the refund is its own row
+  await expect(rows.nth(1)).toContainText('Refunded'); // the refunded demo payment, like mono's (#152)
   await expect(rows.nth(1)).toContainText('$');
   await shot(page, 'transactions');
 });

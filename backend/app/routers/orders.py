@@ -349,8 +349,8 @@ async def cancel(order_id: str, user: CurrentUser, db: SessionDep) -> OrderOut:
         if not isinstance(answer, dict) or answer.get("status") not in ("processing", "success"):
             raise ApiError(502, "Could not cancel, try again")
         refund.status, order.payment_status = "processing", "cancelling"
-    else:  # demo_card / demo_seed: no provider, the refund is instant
-        order.payment_status = "cancelled"
+    else:  # demo_card / demo_seed: no provider, the refund is instant; the payment is refunded, like mono's
+        paid.status, order.payment_status = "reversed", "cancelled"
     db.add(refund)
     await db.commit()
     return out(order, await db.get(Shop, order.shop_id))
