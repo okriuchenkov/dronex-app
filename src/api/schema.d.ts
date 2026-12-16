@@ -307,9 +307,31 @@ export interface paths {
         put?: never;
         /**
          * Pay
-         * @description Demo payment: no payment provider, the order is just marked paid; card data never reaches the server.
+         * @description card: the demo payment, no provider, the order is paid at once (the answer is the order).
+         *     mono: an invoice at plata by mono (the answer is its page); paid only when mono says so (payments.apply_mono).
+         *     Card data never reaches the server.
          */
         post: operations["pay_api_orders__order_id__pay_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/orders/{order_id}/payment/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Payment Check
+         * @description The return page from mono polls this: no webhook after CHECK_AFTER_S → ask mono (the webhook's path).
+         */
+        post: operations["payment_check_api_orders__order_id__payment_check_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -328,6 +350,7 @@ export interface paths {
         /**
          * Cancel
          * @description Cancel with a full refund while the drone is still at the shop (now < departs_at). The promo is not given back.
+         *     Demo card: refunded at once. mono: mono is asked to refund; "cancelling" till its answer (payments.apply_mono).
          */
         post: operations["cancel_api_orders__order_id__cancel_post"];
         delete?: never;
@@ -452,6 +475,27 @@ export interface paths {
         get: operations["list_payments_api_payments_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/payments/mono/webhook": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Mono Webhook
+         * @description mono's webhook (through the site's proxy, no session). Only a body signed by mono changes anything; the
+         *     signature is over the raw bytes. 200 = handled (mono stops retrying); the body is never logged.
+         */
+        post: operations["mono_webhook_api_payments_mono_webhook_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -621,6 +665,11 @@ export interface components {
             taxes: number;
             /** Discount */
             discount: number;
+        };
+        /** PageOut */
+        PageOut: {
+            /** Pageurl */
+            pageUrl: string;
         };
         /** PayIn */
         PayIn: {
@@ -1419,6 +1468,37 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
+                    "application/json": components["schemas"]["OrderOut"] | components["schemas"]["PageOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    payment_check_api_orders__order_id__payment_check_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                order_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
                     "application/json": components["schemas"]["OrderOut"];
                 };
             };
@@ -1611,6 +1691,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PaymentOut"][];
+                };
+            };
+        };
+    };
+    mono_webhook_api_payments_mono_webhook_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-sign"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

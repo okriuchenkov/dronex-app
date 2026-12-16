@@ -8,10 +8,14 @@ import { DEMO_PASSWORD } from './tests/helpers';
 // Ports that browsers, fetch and Next refuse ("bad ports" of the Fetch spec) are skipped, for Next and the API (+1000) alike.
 const badPorts = [3659, 4045, 4190, 5060, 5061, 6000, 6566, 6665, 6666, 6667, 6668, 6669, 6679, 6697, 10080];
 let port = Number(process.env.PW_PORT) || 3100 + (createHash('md5').update(process.cwd()).digest().readUInt16BE(0) % 900);
-while (badPorts.includes(port) || badPorts.includes(port + 1000)) port++;
+while ([port, port + 1000, port + 2000].some((p) => badPorts.includes(p))) port++;
 const apiPort = port + 1000;
 const url = `http://localhost:${port}`;
 const apiUrl = `http://localhost:${apiPort}`;
+// The stand-in for plata by mono's API (tests/e2e/mono_stub.py): the e2e API never talks to the real mono.
+const monoPort = port + 2000;
+const monoUrl = `http://127.0.0.1:${monoPort}`;
+const monoToken = 'e2e-mono-token'; // test-only, the stub accepts nothing else
 // Tests that call the API directly (no proxy) read its address from here; workers inherit the env.
 process.env.PW_API_URL = apiUrl;
 // One random secret per run, for the API and Next alike: every e2e request goes through the proxy's secret check.
@@ -58,7 +62,16 @@ export default defineConfig({
         // An ALLOWED_ORIGINS from backend/.env would not list this port: every POST would get 403.
         ALLOWED_ORIGINS: url,
         PROXY_SECRET: proxySecret,
+        // A MONO_TOKEN from backend/.env would reach the real mono: the stub instead.
+        MONO_TOKEN: monoToken,
+        MONO_API_URL: monoUrl,
       },
+    },
+    {
+      command: 'uv run --quiet --directory backend python ../tests/e2e/mono_stub.py',
+      url: `${monoUrl}/health`,
+      reuseExistingServer: !process.env.CI,
+      env: { MONO_STUB_PORT: String(monoPort), MONO_TOKEN: monoToken },
     },
     {
       command: `npm run dev -- --port ${port}`,
