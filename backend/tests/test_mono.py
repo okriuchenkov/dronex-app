@@ -5,6 +5,8 @@ import base64
 import json
 import logging
 import math
+import subprocess
+import sys
 import uuid
 from datetime import timedelta
 from decimal import Decimal
@@ -15,9 +17,10 @@ from cryptography.hazmat.primitives.asymmetric import ec
 from sqlalchemy import func, select
 
 from app import flight, mono, payments
-from app.db import session_factory
+from app.db import engine, session_factory
 from app.models import Order, Payment
 from app.settings import settings
+from conftest import BACKEND
 from helpers import add_orders
 from test_cards import register
 from test_pay import NOW, new_order, pay, promo_id, redemptions, row, setup
@@ -366,6 +369,65 @@ async def test_refund_failed_kept_cancelled(client, clock, fake):
     assert (refund["kind"], refund["status"], payment["status"]) == ("refund", "failure", "success")
     clock.set(DEP + timedelta(days=1))  # never flies, never delivered
     assert await status(client, order_id) == "cancelled"
+
+
+@pytest.mark.parametrize("first,then", [("processing", "reversed"), ("reversed", "processing"), ("success", "hold")])
+async def test_confirmed_refund_is_final(client, clock, fake, first, then):
+    """#148: while refunding mono sends other invoice statuses; once cancelList (or reversed) confirms the refund the
+    payment is Refunded, and newer webhooks or reconcile() never bring it back to Pending or Paid."""
+    order_id, inv = await paid(client, clock, fake)
+    clock.set(DEP - timedelta(seconds=1))
+    assert (await cancel(client, order_id)).status_code == 200
+    [refund, _] = await mine(client, "mono")
+    item = {"extRef": refund["id"], "status": "success", "createdDate": at(20), "modifiedDate": at(25)}
+    for t, s in ((25, first), (30, then), (35, "success"), (40, "processing")):
+        assert (await webhook(client, fake, invoice(inv, s, t, cancelList=[item]))).status_code == 200
+        refund, payment = await mine(client, "mono")
+        assert (refund["status"], payment["status"]) == ("success", "reversed"), (t, s)
+    assert await status(client, order_id) == "cancelled"
+    fake.status[inv] = invoice(inv, "processing", 50, cancelList=[item])
+    clock.advance(600)
+    await payments.reconcile()
+    assert [p["status"] for p in await mine(client, "mono")] == ["success", "reversed"]
+
+
+async def test_failed_refund_keeps_payment_paid(client, clock, fake):
+    """#148: a refund mono refused leaves the payment Paid, whatever in-between status comes later."""
+    order_id, inv = await paid(client, clock, fake)
+    clock.set(DEP - timedelta(seconds=1))
+    assert (await cancel(client, order_id)).status_code == 200
+    [refund, _] = await mine(client, "mono")
+    item = {"extRef": refund["id"], "status": "failure", "createdDate": at(20), "modifiedDate": at(21)}
+    for t, s in ((21, "processing"), (30, "success"), (35, "hold")):
+        assert (await webhook(client, fake, invoice(inv, s, t, cancelList=[item]))).status_code == 200
+        refund, payment = await mine(client, "mono")
+        assert (refund["status"], payment["status"]) == ("failure", "success"), (t, s)
+
+
+async def test_migration_0009_fixes_refunded_payments(client, clock, fake):
+    """Rows written before #148: a mono payment left in between although its refund succeeded → reversed."""
+    order_id, inv = await paid(client, clock, fake)
+    clock.set(DEP - timedelta(seconds=1))
+    assert (await cancel(client, order_id)).status_code == 200
+    failed_id = await new_order()  # its refund was refused: the payment stays as mono said
+    inv2 = (await pay_mono(client, failed_id)).json()["pageUrl"].rsplit("/", 1)[1]
+    assert (await webhook(client, fake, invoice(inv2, "success", 1))).status_code == 200
+    assert (await cancel(client, failed_id)).status_code == 200
+    async with session_factory() as s:
+        rows = (await s.scalars(select(Payment).where(Payment.provider == "mono"))).all()
+        for p in rows:
+            if p.kind == "refund":
+                p.status = "success" if str(p.order_id) == order_id else "failure"
+            else:
+                p.status = "processing"
+        await s.commit()
+    await engine.dispose()
+    for step, to in (("downgrade", "0008"), ("upgrade", "head")):
+        subprocess.run([sys.executable, "-m", "alembic", step, to], cwd=BACKEND, check=True)
+    await engine.dispose()
+    async with session_factory() as s:
+        got = {(str(p.order_id), p.kind): p.status for p in await s.scalars(select(Payment))}
+    assert got[(order_id, "payment")] == "reversed" and got[(failed_id, "payment")] == "processing"
 
 
 async def test_cancel_paid_without_transaction_409(client, clock):
