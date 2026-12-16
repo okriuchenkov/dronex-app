@@ -8,7 +8,7 @@ from app.errors import MAX_BODY, install
 from app.settings import settings
 
 JSON = {"content-type": "application/json"}
-TOO_LARGE = {"message": "Request is too large", "field": None}
+TOO_LARGE = {"message": "Request is too large", "field": None, "code": None}
 
 
 def login_body(size):
@@ -58,7 +58,7 @@ async def test_body_at_limit_passes(client):
 
 async def test_foreign_origin_rejected(client):
     r = await client.post("/api/auth/logout", headers={"origin": "https://evil.example"})
-    assert r.status_code == 403 and r.json() == {"message": "Forbidden origin", "field": None}
+    assert r.status_code == 403 and r.json() == {"message": "Forbidden origin", "field": None, "code": None}
     assert_api_headers(r)
     r = await client.patch("/api/me", json={"name": "x"}, headers={"origin": "null"})
     assert r.status_code == 403
@@ -94,7 +94,7 @@ async def test_bad_content_length(client):
     for value in ("abc", "-1"):
         r = await client.post("/api/auth/logout", headers={"content-length": value})
         assert r.request.headers["content-length"] == value
-        assert r.status_code == 400 and r.json() == {"message": "Invalid Content-Length", "field": None}
+        assert r.status_code == 400 and r.json() == {"message": "Invalid Content-Length", "field": None, "code": None}
         assert_api_headers(r)
 
 
@@ -117,5 +117,5 @@ async def test_unhandled_error_is_500_json_without_details():
     transport = httpx.ASGITransport(app=a, raise_app_exceptions=False)
     async with httpx.AsyncClient(transport=transport, base_url="http://test") as c:
         r = await c.get("/boom")
-    assert r.status_code == 500 and r.json() == {"message": "Internal server error", "field": None}
+    assert r.status_code == 500 and r.json() == {"message": "Internal server error", "field": None, "code": None}
     assert_api_headers(r)

@@ -136,7 +136,7 @@ async def test_demo_without_catalog_is_503_and_free(client):
         await s.execute(delete(Promo))
         await s.execute(delete(Shop))
     r = await client.post("/api/auth/demo")
-    assert r.status_code == 503 and r.json() == {"message": "Demo is not available", "field": None}
+    assert r.status_code == 503 and r.json() == {"message": "Demo is not available", "field": None, "code": None}
     async with session_factory() as s:
         assert await s.scalar(select(func.count()).select_from(Attempt)) == 0  # no attempt used up
         assert await s.scalar(select(func.count()).select_from(User)) == 0

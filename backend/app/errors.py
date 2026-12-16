@@ -16,18 +16,21 @@ MAX_BODY = 16 * 1024
 
 
 class ApiError(Exception):
-    def __init__(self, status: int, message: str, field: str | None = None, headers: dict[str, str] | None = None):
-        self.status, self.message, self.field, self.headers = status, message, field, headers
+    def __init__(self, status: int, message: str, field: str | None = None, headers: dict[str, str] | None = None,
+                 code: str | None = None):
+        self.status, self.message, self.field, self.headers, self.code = status, message, field, headers, code
 
 
-def _err(status: int, message: str, field: str | None = None, headers: dict[str, str] | None = None) -> JSONResponse:
-    return JSONResponse({"message": message, "field": field}, status_code=status, headers=headers)
+def _err(status: int, message: str, field: str | None = None, headers: dict[str, str] | None = None,
+         code: str | None = None) -> JSONResponse:
+    # code: a machine-readable reason where the client must tell errors of one status apart (assistant_*)
+    return JSONResponse({"message": message, "field": field, "code": code}, status_code=status, headers=headers)
 
 
 def install(app: FastAPI) -> None:
     @app.exception_handler(ApiError)
     async def _api(_: Request, e: ApiError):
-        return _err(e.status, e.message, e.field, e.headers)
+        return _err(e.status, e.message, e.field, e.headers, e.code)
 
     @app.exception_handler(HTTPException)
     async def _http(_: Request, e: HTTPException):

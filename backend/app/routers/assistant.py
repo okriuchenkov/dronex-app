@@ -1,0 +1,179 @@
+import json
+import logging
+import time
+import uuid
+from datetime import datetime, timedelta
+from typing import Annotated
+from zoneinfo import ZoneInfo
+
+from fastapi import APIRouter, Depends, Request
+from fastapi.responses import StreamingResponse
+from pydantic import AfterValidator, Field
+from pydantic_ai.exceptions import (ModelHTTPError, ModelQuotaExceededError, ModelRateLimitError, RunTimedOut,
+                                    UsageLimitExceeded)
+from sqlalchemy import delete, select
+
+from app import assistant, clock, limits
+from app.assistant import DeltaEvent, Deps, DoneEvent, StatusEvent
+from app.auth import CurrentUser
+from app.db import SessionDep, session_factory
+from app.errors import ApiError
+from app.limits import Rule, client_ip
+from app.models import AssistantMessage, User
+from app.schemas import Api, Text
+from app.settings import settings
+
+router = APIRouter(prefix="/api/assistant", tags=["assistant"])
+log = logging.getLogger(__name__)
+
+DAY = timedelta(days=1)
+# The kinds are the error codes the chat shows (limits.hit puts the firing rule's kind in `code`).
+USER_LIMIT = Rule("assistant_user_limit", 20, DAY)
+IP_LIMIT = Rule("assistant_ip_limit", 60, DAY, per_ip=True)
+SERVICE_LIMIT = Rule("assistant_service_limit", 150, DAY)  # under the free tier's daily quota (2-3 requests a message)
+
+RESTING = "The assistant is resting — try again tomorrow"
+TEXTS = {
+    "assistant_user_limit": "You've used today's messages",
+    "assistant_ip_limit": "You've used today's messages",
+    "assistant_service_limit": RESTING,
+    "assistant_resting": RESTING,
+    "assistant_timeout": "The assistant took too long, try again",
+    "assistant_failed": "Something went wrong, try again",
+}
+
+# ponytail: one API process (M4); several instances need a pg advisory lock.
+# user id → when its turn started; a turn whose stream never started (client gone) frees itself after BUSY_S.
+_busy: dict[uuid.UUID, float] = {}
+BUSY_S = assistant.TURN_S + 10
+
+
+def _question(v: str) -> str:
+    v = v.strip()
+    if not v:
+        raise ValueError("Enter a question")
+    if len(v) > 500:
+        raise ValueError("The question must be at most 500 characters")
+    return v
+
+
+class ChatIn(Api):
+    message: Annotated[Text, AfterValidator(_question)]
+    time_zone: Annotated[str, Field(max_length=100)] | None = None  # IANA zone; read by the tools (M5 task 2)
+
+
+class ButtonOut(Api):
+    kind: str
+    order_id: str
+
+
+class MessageOut(Api):
+    id: str
+    role: str
+    text: str
+    button: ButtonOut | None
+    created_at: datetime
+
+
+async def assistant_user(user: CurrentUser) -> User:
+    """A dependency, so these come before the body is validated: session → demo only → configured."""
+    if settings.assistant_demo_only and not user.is_demo:
+        raise ApiError(403, "The assistant is available in the demo", code="assistant_demo_only")
+    if not settings.gemini_api_key and settings.assistant_model != "test":
+        raise ApiError(503, "The assistant is not available", code="assistant_unavailable")
+    return user
+
+
+AssistantUser = Annotated[User, Depends(assistant_user)]
+
+
+def _sse(event: str, data: dict) -> str:
+    return f"event: {event}\ndata: {json.dumps(data, ensure_ascii=False)}\n\n"
+
+
+def _code(e: Exception) -> str:
+    if isinstance(e, ModelRateLimitError | ModelQuotaExceededError) or (
+            isinstance(e, ModelHTTPError) and e.status_code == 429):
+        return "assistant_resting"
+    if isinstance(e, UsageLimitExceeded | RunTimedOut | TimeoutError):
+        return "assistant_timeout"
+    return "assistant_failed"
+
+
+async def _turn(user_id: uuid.UUID, question: str, history: list, attempts: list[int]):
+    sent = ""
+    try:
+        async with session_factory() as db:
+            asked_at = clock.now()
+            deps = Deps(db=db, user_id=user_id, now=asked_at, tz=ZoneInfo("UTC"))
+            asked = AssistantMessage(user_id=user_id, role="user", text=question, created_at=asked_at)
+            try:
+                async for e in assistant.run_turn(deps, question, history):
+                    if isinstance(e, StatusEvent):
+                        yield _sse("status", {"text": e.text})
+                    elif isinstance(e, DeltaEvent):
+                        sent += e.text
+                        yield _sse("delta", {"text": e.text})
+                    elif isinstance(e, DoneEvent):
+                        done = e
+            except Exception as e:
+                code = _code(e)
+                # The type and status only: the message can carry the provider's response, never logged with the key
+                log.warning("assistant turn failed: %s %s -> %s", type(e).__name__,
+                            getattr(e, "status_code", ""), code)
+                await db.rollback()
+                if sent:  # an answer was partly shown: it counts and stays
+                    db.add_all([asked, AssistantMessage(user_id=user_id, role="assistant", text=sent, error=code,
+                                                        model=settings.assistant_model, created_at=clock.now())])
+                    await db.commit()
+                else:  # nothing shown: the attempt is forgiven, nothing stored, the user may ask again
+                    await limits.forgive(db, attempts)
+                yield _sse("error", {"code": code, "message": TEXTS[code]})
+                return
+            db.add_all([asked, AssistantMessage(
+                user_id=user_id, role="assistant", text=done.reply.answer, intent=done.reply.intent,
+                tools=done.tools, usage=done.usage, model=settings.assistant_model, messages=done.messages,
+                created_at=clock.now())])
+            await db.commit()
+            yield _sse("done", {})
+    finally:
+        _busy.pop(user_id, None)
+
+
+@router.post("/chat")
+async def chat(body: ChatIn, user: AssistantUser, db: SessionDep, request: Request) -> StreamingResponse:
+    """Checks that need no model answer as plain JSON errors; then the turn streams as server-sent events."""
+    if time.monotonic() - _busy.get(user.id, -BUSY_S) < BUSY_S:
+        raise ApiError(409, "Wait for the answer to your previous message", code="assistant_busy")
+    _busy[user.id] = time.monotonic()
+    try:
+        try:
+            attempts = await limits.hit(db, [(USER_LIMIT, str(user.id)), (IP_LIMIT, client_ip(request)),
+                                             (SERVICE_LIMIT, "all")])  # commits
+        except ApiError as e:
+            e.message = TEXTS.get(e.code, e.message)
+            raise
+        rows = (await db.scalars(select(AssistantMessage).where(AssistantMessage.user_id == user.id)
+                                 .order_by(AssistantMessage.created_at.desc(), AssistantMessage.role)
+                                 .limit(assistant.HISTORY))).all()
+    except BaseException:
+        _busy.pop(user.id, None)
+        raise
+    return StreamingResponse(_turn(user.id, body.message, assistant.history_messages(rows[::-1]), attempts),
+                             media_type="text/event-stream", headers={"X-Accel-Buffering": "no"})
+
+
+@router.get("/messages")
+async def messages(user: AssistantUser, db: SessionDep) -> list[MessageOut]:
+    """The conversation for the screen: the last 50 messages, oldest first."""
+    rows = (await db.scalars(select(AssistantMessage).where(AssistantMessage.user_id == user.id)
+                             .order_by(AssistantMessage.created_at.desc(), AssistantMessage.role).limit(50))).all()
+    return [MessageOut(id=str(m.id), role=m.role, text=m.text, created_at=m.created_at,
+                       button=ButtonOut(kind=m.button, order_id=str(m.order_id)) if m.button and m.order_id else None)
+            for m in reversed(rows)]
+
+
+@router.post("/clear", status_code=204)
+async def clear(user: AssistantUser, db: SessionDep) -> None:
+    await db.execute(delete(AssistantMessage).where(AssistantMessage.user_id == user.id))
+    await db.commit()

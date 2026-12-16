@@ -2,12 +2,12 @@ import asyncio
 import json
 import re
 from contextlib import asynccontextmanager
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 import httpx
 from sqlalchemy import select
 
-from app import auth
+from app import auth, limits
 from app.db import session_factory
 from app.main import app
 from app.models import Attempt
@@ -16,7 +16,8 @@ from test_auth import PASSWORD, login, post, register
 from test_me import send
 
 T0 = datetime(2026, 12, 15, 12, 0, tzinfo=UTC)
-TOO_MANY = {"message": "Too many attempts. Try again in 15 minutes.", "field": None}
+def too_many(kind):
+    return {"message": "Too many attempts. Try again in 15 minutes.", "field": None, "code": kind}
 
 
 @asynccontextmanager
@@ -47,7 +48,7 @@ async def test_login_limit_per_email_and_ip(client):
     for _ in range(5):
         assert (await wrong(client)).status_code == 401
     r = await wrong(client)
-    assert r.status_code == 429 and r.json() == TOO_MANY
+    assert r.status_code == 429 and r.json() == too_many("login_email_ip")
     assert 0 < int(r.headers["retry-after"]) <= 15 * 60
     assert r.headers["cache-control"] == "no-store" and r.headers["x-content-type-options"] == "nosniff"
     assert (await login(client)).status_code == 429  # the right password too, until the window ends
@@ -61,7 +62,7 @@ async def test_login_429_same_for_unknown_email(client, clock, monkeypatch):
             await wrong(client, email)
     calls = count_verify(monkeypatch)
     known, unknown = await wrong(client), await wrong(client, "nobody@x.io")
-    assert known.status_code == unknown.status_code == 429 and known.json() == unknown.json() == TOO_MANY
+    assert known.status_code == unknown.status_code == 429 and known.json() == unknown.json() == too_many("login_email_ip")
     assert known.headers["retry-after"] == unknown.headers["retry-after"] == "900"
     assert calls == []  # over the limit the password is not checked at all
 
@@ -131,7 +132,7 @@ async def test_current_password_limit(client):
     for _ in range(5):
         assert (await change("wrong-pass-1")).status_code == 400
     r = await change("wrong-pass-1")
-    assert r.status_code == 429 and r.json() == TOO_MANY and int(r.headers["retry-after"]) > 0
+    assert r.status_code == 429 and r.json() == too_many("current_password") and int(r.headers["retry-after"]) > 0
     assert (await change(PASSWORD)).status_code == 429
     assert (await client.get("/api/me")).json()["email"] == "julia@gmail.com"
 
@@ -160,7 +161,7 @@ async def test_reset_confirm_limit(client):
     for _ in range(20):
         assert (await confirm()).status_code == 400
     r = await confirm()
-    assert r.status_code == 429 and r.json() == TOO_MANY
+    assert r.status_code == 429 and r.json() == too_many("reset_confirm")
 
 
 async def test_ip_factor(client, monkeypatch):
@@ -185,3 +186,15 @@ async def test_keys_are_hashed(client):
     for r in rows:
         assert re.fullmatch(r"[0-9a-f]{64}", r.key_hash)
         assert not any(x in f"{r.kind}{r.key_hash}" for x in ("10.1.2.3", "julia", "@"))
+
+
+async def test_code_is_the_rule_with_the_longest_wait():
+    short, long = limits.Rule("short", 1, timedelta(minutes=1)), limits.Rule("long", 1, timedelta(hours=1))
+    async with session_factory() as s:
+        await limits.hit(s, [(short, "k"), (long, "k")])
+        try:
+            await limits.hit(s, [(short, "k"), (long, "k")])
+        except limits.ApiError as e:
+            assert e.status == 429 and e.code == "long"
+        else:
+            raise AssertionError("no 429")

@@ -135,7 +135,7 @@ async def test_token_works_once(client, outbox):
     token = await user_with_link(client, outbox)
     assert (await confirm(client, token)).status_code == 200
     r = await confirm(client, token, "another-pass-3")
-    assert r.status_code == 400 and r.json() == {"message": "This link is invalid or expired", "field": None}
+    assert r.status_code == 400 and r.json() == {"message": "This link is invalid or expired", "field": None, "code": None}
 
 
 async def test_only_newest_token_works(client, outbox, clock):
@@ -162,13 +162,13 @@ async def test_token_expires_after_30_minutes(client, outbox, clock):
 async def test_short_password_keeps_token(client, outbox):
     token = await user_with_link(client, outbox)
     r = await confirm(client, token, "short")
-    assert r.status_code == 422 and r.json() == {"message": "Password must be at least 8 characters", "field": "password"}
+    assert r.status_code == 422 and r.json() == {"message": "Password must be at least 8 characters", "field": "password", "code": None}
     assert (await confirm(client, token)).status_code == 200
 
 
 async def test_garbage_token(client):
     r = await confirm(client, "x")
-    assert r.status_code == 400 and r.json() == {"message": "This link is invalid or expired", "field": None}
+    assert r.status_code == 400 and r.json() == {"message": "This link is invalid or expired", "field": None, "code": None}
     r = await confirm(client, "x" * 201)
     assert r.status_code == 422 and r.json()["field"] == "token"
     assert (await confirm(client, "x\ud800")).status_code == 422

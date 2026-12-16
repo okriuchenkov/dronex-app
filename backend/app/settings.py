@@ -30,6 +30,9 @@ class Settings(BaseSettings):
     mono_token: str = ""  # plata by mono X-Token (test token from api.monobank.ua); empty = paying with mono is off (503)
     mono_api_url: str = "https://api.monobank.ua"
     mono_uah_per_usd: float = 41.5  # fixed UAH per $ for mono invoices (test mode: a round rate near the market, not a live one)
+    gemini_api_key: str = ""  # Gemini API (free tier); empty = the assistant is off (503) unless assistant_model is "test"
+    assistant_model: str = "google:gemini-3.5-flash-lite"  # "test" = the scripted offline model (tests, e2e)
+    assistant_demo_only: bool = True  # only "Try demo" accounts may chat (their data is generated)
 
 
 settings = Settings()

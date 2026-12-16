@@ -38,7 +38,7 @@ async def test_register_login_session_logout(client):
     async with session_factory() as s:
         assert await s.scalar(select(func.count()).select_from(AuthSession)) == 0
     r = await client.get("/api/auth/session")
-    assert r.status_code == 401 and r.json() == {"message": "Sign in again", "field": None}
+    assert r.status_code == 401 and r.json() == {"message": "Sign in again", "field": None, "code": None}
 
     r = await login(client)
     assert r.status_code == 200 and r.json()["email"] == "julia@gmail.com"
@@ -64,7 +64,7 @@ async def test_wrong_password_and_unknown_email_look_the_same(client, monkeypatc
     monkeypatch.setattr(type(auth.hasher), "verify", lambda self, h, p: calls.append(h) or real(self, h, p))
 
     a, b = await login(client, "julia@gmail.com", "bad-pass1"), await login(client, "nobody@x.io", "bad-pass1")
-    expected = {"message": "Wrong e-mail or password", "field": None}
+    expected = {"message": "Wrong e-mail or password", "field": None, "code": None}
     assert a.status_code == b.status_code == 401 and a.json() == b.json() == expected
     assert len(calls) == 2  # unknown e-mail still pays for a hash check: timing does not reveal the account
     assert "set-cookie" not in a.headers and "set-cookie" not in b.headers
@@ -102,7 +102,7 @@ async def test_expired_session_is_401_and_deleted(client, clock):
     assert (await client.get("/api/auth/session")).status_code == 200
     clock.advance(timedelta(days=2).total_seconds())
     r = await client.get("/api/auth/session")
-    assert r.status_code == 401 and r.json() == {"message": "Sign in again", "field": None}
+    assert r.status_code == 401 and r.json() == {"message": "Sign in again", "field": None, "code": None}
     async with session_factory() as s:
         assert await s.scalar(select(func.count()).select_from(AuthSession)) == 0
 
@@ -139,11 +139,11 @@ async def test_mutation_requires_json(client):
 
 async def test_validation_fields(client):
     r = await register(client, name="   ")
-    assert r.status_code == 422 and r.json() == {"message": "Enter your name", "field": "name"}
+    assert r.status_code == 422 and r.json() == {"message": "Enter your name", "field": "name", "code": None}
     r = await register(client, password="1234567")
-    assert r.status_code == 422 and r.json() == {"message": "Password must be at least 8 characters", "field": "password"}
+    assert r.status_code == 422 and r.json() == {"message": "Password must be at least 8 characters", "field": "password", "code": None}
     r = await register(client, email="not-an-email")
-    assert r.status_code == 422 and r.json() == {"message": "Enter a valid e-mail", "field": "email"}
+    assert r.status_code == 422 and r.json() == {"message": "Enter a valid e-mail", "field": "email", "code": None}
     r = await register(client, password="x" * 1025)
     assert r.status_code == 422 and r.json()["field"] == "password"
 
@@ -174,7 +174,7 @@ async def test_nul_and_lone_surrogates_never_500(client):
     client.cookies.clear()
     for r in (await login(client, "zzq\ud800@x.io"), await login(client, "julia@gmail.com", "zzqzzqzzq\ud800"),
               await login(client, "zzq\u0000@x.io"), await login(client, "julia@gmail.com", "zzqzzqzzq\u0000")):
-        assert r.status_code == 401 and r.json() == {"message": "Wrong e-mail or password", "field": None}
+        assert r.status_code == 401 and r.json() == {"message": "Wrong e-mail or password", "field": None, "code": None}
     for r in (bad_name, bad_reg_email):
         assert "zzq" not in r.text
 
@@ -196,7 +196,7 @@ async def test_db_errors_do_not_leak_parameters():
 
 async def test_long_email_has_plain_message(client):
     r = await register(client, email="a" * 400 + "@x.io")
-    assert r.status_code == 422 and r.json() == {"message": "Enter a valid e-mail", "field": "email"}
+    assert r.status_code == 422 and r.json() == {"message": "Enter a valid e-mail", "field": "email", "code": None}
 
 
 async def test_email_is_unicode_normalized(client):

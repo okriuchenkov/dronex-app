@@ -81,6 +81,14 @@ def _no_real_mono(monkeypatch):
     monkeypatch.setattr(settings, "mono_api_url", "http://mono.invalid")
 
 
+@pytest.fixture(autouse=True)
+def _no_real_gemini(monkeypatch):
+    """A GEMINI_API_KEY in backend/.env must never reach Google from tests: the assistant runs on the scripted model."""
+    monkeypatch.setattr(settings, "gemini_api_key", "")
+    monkeypatch.setattr(settings, "assistant_model", "test")
+    monkeypatch.setattr(settings, "assistant_demo_only", True)
+
+
 @pytest.fixture
 def clock(monkeypatch):
     c, real = Clock(), clock_module.now

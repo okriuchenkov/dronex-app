@@ -88,7 +88,7 @@ async def test_paying_twice_is_409_and_keeps_paid_at(client, clock):
     assert (await pay(client, order_id, {"cardId": card})).status_code == 200
     clock.advance(60)
     r = await pay(client, order_id, {"cardId": card, "promoId": await promo_id()})
-    assert r.status_code == 409 and r.json() == {"message": "This order has already been paid", "field": None}
+    assert r.status_code == 409 and r.json() == {"message": "This order has already been paid", "field": None, "code": None}
     db = await row(order_id)
     assert db.paid_at == NOW and db.discount == 0 and await redemptions() == 0
 
@@ -115,7 +115,7 @@ async def test_promo_once_per_user(client, clock):
     assert (await pay(client, order_id, {"cardId": card, "promoId": promo})).status_code == 200
     other = await new_order()
     r = await pay(client, other, {"cardId": card, "promoId": promo})
-    assert r.status_code == 409 and r.json() == {"message": "Promo already used", "field": "promoId"}
+    assert r.status_code == 409 and r.json() == {"message": "Promo already used", "field": "promoId", "code": None}
     assert (await row(other)).paid_at is None and await redemptions() == 1
 
 
@@ -132,7 +132,7 @@ async def test_promo_not_found_or_out_of_date(client, clock):
         await s.commit()
     for p in (str(old.id), str(soon.id), NO_ID, "nope", ""):
         r = await pay(client, order_id, {"cardId": card, "promoId": p})
-        assert r.status_code == 422 and r.json() == {"message": "Promo not found", "field": "promoId"}, p
+        assert r.status_code == 422 and r.json() == {"message": "Promo not found", "field": "promoId", "code": None}, p
     assert (await row(order_id)).paid_at is None
 
 
@@ -153,7 +153,7 @@ async def test_card_must_be_own(client, clock):
     order_id, _ = await setup(client, clock)
     for c in (foreign, NO_ID, "nope", ""):
         r = await pay(client, order_id, {"cardId": c})
-        assert r.status_code == 422 and r.json() == {"message": "Choose a card", "field": "cardId"}, c
+        assert r.status_code == 422 and r.json() == {"message": "Choose a card", "field": "cardId", "code": None}, c
     assert (await pay(client, order_id, {})).json()["field"] == "cardId"
     assert (await row(order_id)).paid_at is None
 
@@ -180,7 +180,7 @@ async def test_bad_strings_are_422_not_500(client, clock):
         assert (await pay(client, order_id, body)).status_code == 422, body
     for field, body in (("cardId", {"cardId": "\x00" * 101}), ("promoId", {"cardId": card, "promoId": "x" * 101})):
         r = await pay(client, order_id, body)  # length is checked before the content
-        assert r.json() == {"message": "String should have at most 100 characters", "field": field}
+        assert r.json() == {"message": "String should have at most 100 characters", "field": field, "code": None}
 
 
 async def test_foreign_or_missing_order_is_404(client, clock):
@@ -189,7 +189,7 @@ async def test_foreign_or_missing_order_is_404(client, clock):
     card = (await post(client, "/api/cards", CARD)).json()["id"]
     for oid in (order_id, NO_ID, "nope"):
         r = await pay(client, oid, {"cardId": card})
-        assert r.status_code == 404 and r.json() == {"message": "Order not found", "field": None}, oid
+        assert r.status_code == 404 and r.json() == {"message": "Order not found", "field": None, "code": None}, oid
     assert (await row(order_id)).paid_at is None
 
 
@@ -209,7 +209,7 @@ async def test_one_promo_on_two_orders_concurrently(client, clock):
                               pay(client, b, {"cardId": card, "promoId": promo}))
     assert sorted(r.status_code for r in rs) == [200, 409]
     loser = [r for r in rs if r.status_code == 409][0]
-    assert loser.json() == {"message": "Promo already used", "field": "promoId"}
+    assert loser.json() == {"message": "Promo already used", "field": "promoId", "code": None}
     assert await redemptions() == 1
     assert sorted([(await row(a)).paid_at is None, (await row(b)).paid_at is None]) == [False, True]
 
