@@ -1,174 +1,174 @@
-# M3b «Деплой»: живое демо по ссылке, «Try demo», защита на настоящем HTTPS
+# M3b "Deployment": a live demo by link, "Try demo", protection on real HTTPS
 
-Статус: черновик, ждёт утверждения владельца. Дата: 2026-12-15.
+Status: draft, awaiting the owner's approval. Date: 2026-12-15.
 
-## Зачем
+## Why
 
-Dronex — портфолио под AI Full-Stack вакансии. Работодатель должен открыть ссылку и за один клик увидеть живое
-приложение: заказы, трекинг дрона на карте, профиль, уведомления. Заодно на настоящем HTTPS проверяется то, что в M3
-локально проверить было нельзя (передаточный список — `docs/handover/m3.md`, раздел 6): HSTS, Secure-cookie, IP клиента за
-прокси, строгая CSP с настоящей картой Mapbox.
+Dronex is a portfolio project aimed at AI Full-Stack job openings. An employer should open a link and see the live
+app in one click: orders, drone tracking on the map, profile, notifications. At the same time, real HTTPS is used to verify what could not be
+verified locally in M3 (the handover is `docs/handover/m3.md`, section 6): HSTS, Secure cookie, client IP behind a
+proxy, a strict CSP with the real Mapbox map.
 
-Решения владельца (2026-12-15): веха идёт сразу после M3, раньше M7; домен — бесплатный `*.vercel.app`; хостинг —
-**бесплатный, со сном** API (первый заход после паузы — до минуты); посетители входят через кнопку **«Try demo»**, у каждого
-свой демо-аккаунт; Resend без своего домена (письма сброса на проде доходят только владельцу — принято).
+Owner's decisions (2026-12-15): the milestone comes right after M3, before M7; the domain is a free `*.vercel.app`; the hosting is
+**free, with the API sleeping** (the first visit after a pause takes up to a minute); visitors sign in via a **"Try demo"** button, each gets
+their own demo account; Resend without its own domain (reset e-mails on production reach only the owner: accepted).
 
-## Цели
+## Goals
 
-1. Живой адрес `https://<проект>.vercel.app`: фронтенд на Vercel, API на Render (Free, Docker), PostgreSQL на Neon (Free).
-2. Кнопка «Try demo» на экране входа: за один клик — личный демо-аккаунт с демо-данными и вход.
-3. API доступен только через сайт: прокси Next передаёт API настоящий IP посетителя и общий секрет; без секрета API на
-   проде отвечает 403. Лимиты попыток считаются по настоящим IP.
-4. Сон сервера не выглядит как поломка: пока API просыпается, на экране «Waking up the server…», запрос повторяется.
-5. На живом адресе подтверждены: HTTPS, HSTS, `Secure` у cookie сессии, CSP без нарушений (включая карту Mapbox), лимиты
-   по IP, отказ прямых запросов в API, «Try demo» в обеих темах.
-6. Выкладка автоматическая: вливание в `main` выкладывает фронтенд (Vercel) и API (Render); миграции применяются при старте
-   API. Инструкция для владельца по созданию аккаунтов и секретов — по шагам.
+1. A live address `https://<project>.vercel.app`: frontend on Vercel, API on Render (Free, Docker), PostgreSQL on Neon (Free).
+2. A "Try demo" button on the sign-in screen: in one click, a personal demo account with demo data and sign-in.
+3. The API is reachable only through the site: the Next proxy passes the API the visitor's real IP and a shared secret; without the secret the API on
+   production answers 403. Attempt limits are counted by real IPs.
+4. Server sleep does not look like a breakage: while the API wakes up, the screen shows "Waking up the server…" and the request is retried.
+5. On the live address the following are confirmed: HTTPS, HSTS, `Secure` on the session cookie, CSP without violations (including the Mapbox map), limits
+   by IP, rejection of direct requests to the API, "Try demo" in both themes.
+6. Deployment is automatic: merging into `main` deploys the frontend (Vercel) and the API (Render); migrations are applied at API
+   start. Step-by-step instructions for the owner on creating accounts and secrets.
 
-## Не цели
+## Non-goals
 
-- Свой домен, отправка писем посетителям (нужен домен для Resend).
-- Платные тарифы, «будильник» против сна (внешний пинг), CI/GitHub Actions (решение владельца — проверки локально).
-- Мониторинг, алерты, бэкапы сверх того, что Neon даёт бесплатно, — M7.
-- Изменения продукта, кроме «Try demo» и экрана пробуждения.
+- A custom domain, sending e-mails to visitors (a domain is needed for Resend).
+- Paid plans, an "alarm clock" against sleep (an external ping), CI/GitHub Actions (owner's decision: checks are local).
+- Monitoring, alerts, backups beyond what Neon gives for free: M7.
+- Product changes other than "Try demo" and the wake-up screen.
 
-## Анти-цели
+## Anti-goals
 
-- Секреты в репозитории, в логах, в выводе агентов или в чате (`.env*`, ключи хостингов, `PROXY_SECRET`, URL базы).
-- API, доступный в обход сайта с подделанным IP (`X-Forwarded-For` на веру) — та же дыра, что закрыта в M3.
-- Демо-посетители видят или меняют данные друг друга либо данные владельца.
-- Кнопка «Try demo» позволяет заполнить базу (нет лимита на создание демо-аккаунтов) или исчерпать бесплатные 1 ГБ Neon.
-- Ошибка вместо экрана пробуждения на первом заходе после сна.
-- Агент создаёт аккаунты, вводит секреты или ходит в панели хостингов — это делает только владелец.
+- Secrets in the repository, in logs, in agent output or in chat (`.env*`, hosting keys, `PROXY_SECRET`, the database URL).
+- An API reachable bypassing the site with a forged IP (`X-Forwarded-For` on trust): the same hole that was closed in M3.
+- Demo visitors see or change each other's data or the owner's data.
+- The "Try demo" button lets one fill the database (no limit on creating demo accounts) or exhaust Neon's free 1 GB.
+- An error instead of the wake-up screen on the first visit after sleep.
+- An agent creates accounts, enters secrets or goes into hosting dashboards: only the owner does this.
 
-## Ограничения
+## Constraints
 
-- Без новых пакетов (npm/Python) и без новых сервисов, кроме Vercel, Render, Neon (и уже выбранных Resend, Mapbox).
-- Бесплатные тарифы: Render Free — сон через 15 мин без запросов, пробуждение ~1 мин, без cron; Neon Free — 1 ГБ,
-  100 CU-часов в месяц, без срока. Условия сверить с официальными страницами цен при настройке.
-- Next 16 (`src/proxy.ts` — уже есть для CSP), FastAPI, Python 3.13, `uv`.
-- Задачи с прокси/секретом, «Try demo» и проверкой на проде — 🔒 (Opus).
-- Все проверки (`pytest`, `lint`, `build`, `test:e2e`) — локально перед PR, как раньше.
+- No new packages (npm/Python) and no new services other than Vercel, Render, Neon (and the already chosen Resend, Mapbox).
+- Free plans: Render Free sleeps after 15 min without requests, wake-up ~1 min, no cron; Neon Free is 1 GB,
+  100 CU-hours per month, no expiry. Verify the terms against the official pricing pages during setup.
+- Next 16 (`src/proxy.ts` already exists for CSP), FastAPI, Python 3.13, `uv`.
+- Tasks with the proxy/secret, "Try demo" and the production check are 🔒 (Opus).
+- All checks (`pytest`, `lint`, `build`, `test:e2e`) are local before the PR, as before.
 
-## Подходы
+## Approaches
 
-**Хостинг API (выбор владельца — бесплатно со сном).** ✅ Render Free (Docker, без карты, 750 ч/мес — хватает на 24/7 одного
-сервиса). Отклонено: платный Render Starter/Fly.io (~$5–7/мес, без сна) — владелец выбрал бесплатно; Koyeb — требует карту
-(холд $29); Railway — сон через 5–10 мин.
+**API hosting (owner's choice: free, with sleep).** ✅ Render Free (Docker, no card, 750 h/month, enough for 24/7 of one
+service). Rejected: paid Render Starter/Fly.io (~$5–7/month, no sleep), since the owner chose free; Koyeb requires a card
+(a $29 hold); Railway sleeps after 5–10 min.
 
-**База.** ✅ Neon Free (без срока). Отклонено: Render Free Postgres — удаляется через 30 дней.
+**Database.** ✅ Neon Free (no expiry). Rejected: Render Free Postgres, which is deleted after 30 days.
 
-**Вход посетителей (выбор владельца).** ✅ «Try demo» — личный демо-аккаунт на посетителя. Отклонено: общий аккаунт Julia с
-паролем на экране (любой меняет пароль/e-mail или блокирует вход всем 5 неверными попытками); только регистрация (пустой
-аккаунт ничего не показывает).
+**Visitor sign-in (owner's choice).** ✅ "Try demo": a personal demo account per visitor. Rejected: a shared Julia account with the
+password on screen (anyone changes the password/e-mail or locks everyone out with 5 wrong attempts); registration only (an empty
+account shows nothing).
 
-**Как API узнаёт IP и защищён от прямых запросов (одно разумное решение).** ✅ Прокси Next (`src/proxy.ts`, Vercel) сам
-пересылает `/api/*` в API и добавляет заголовки `X-Client-IP` (IP посетителя, как его определяет Vercel) и `X-Proxy-Secret`
-(общий секрет). API на проде (`PROXY_SECRET` задан) принимает только запросы с правильным секретом (сравнение за постоянное
-время), иначе `403 {"message": "Forbidden", "field": null}`; IP клиента = `X-Client-IP` такого запроса. Без `PROXY_SECRET`
-(локально, e2e) — как сейчас: IP соединения, заголовки игнорируются. Отклонено: верить `X-Forwarded-For` от Vercel (запрос
-напрямую в Render подделывает его); браузер ходит в API напрямую (теряем «один адрес» — нужны CORS и `SameSite=None`).
+**How the API learns the IP and is protected from direct requests (one reasonable solution).** ✅ The Next proxy (`src/proxy.ts`, Vercel) itself
+forwards `/api/*` to the API and adds the headers `X-Client-IP` (the visitor's IP as Vercel determines it) and `X-Proxy-Secret`
+(a shared secret). The API on production (`PROXY_SECRET` set) accepts only requests with the correct secret (constant-time
+comparison), otherwise `403 {"message": "Forbidden", "field": null}`; the client IP is `X-Client-IP` of such a request. Without `PROXY_SECRET`
+(locally, e2e) it is as now: the connection IP, headers ignored. Rejected: trusting `X-Forwarded-For` from Vercel (a request
+straight to Render forges it); the browser calling the API directly (we lose "one address" and need CORS and `SameSite=None`).
 
-## Как устроено
+## How it works
 
-### Прокси и секрет
+### Proxy and secret
 
-- `src/proxy.ts`: для `/api/*` — переписать запрос на `${API_URL}/api/*` и добавить `X-Client-IP` и `X-Proxy-Secret`;
-  заголовки с такими именами от клиента удаляются/перезаписываются. Rewrite из `next.config.js` убирается (одно место).
-  В матчере `proxy.ts` — отдельная запись для `/api/:path*` (без исключения prefetch).
-- **Сначала проверить на Vercel**, что заголовки, добавленные в `proxy.ts` при rewrite на внешний адрес, доходят до API
-  (есть сообщения, что не всегда). Запасной путь: rewrite в `vercel.json` с заголовком секрета из переменной окружения;
-  IP — из `x-real-ip`, который Vercel ставит сам, **только** у запросов с верным секретом; локально остаётся rewrite в
-  `next.config.js`. *(решение координатора по проверке спецификации)*
-  `API_URL` и `PROXY_SECRET` — переменные окружения сервера Next (не `NEXT_PUBLIC_*`), секрет не попадает в клиентский JS.
-- Откуда Next берёт IP на Vercel — по документации Vercel/Next 16 (заголовок, который Vercel ставит сам и перезаписывает у
-  клиента); локально (`next dev`) — IP соединения или `127.0.0.1`. Решает исполнитель, проверяется на проде.
-- API: `limits.client_ip(request)` — `X-Client-IP`, если запрос прошёл проверку секрета, иначе `request.client.host`.
-  Проверка секрета — в ASGI-middleware `_Boundaries` (`app/errors.py`), до остальных проверок. `GET /api/health` (новый,
-  без БД, ответ `{"ok": true}`) — **без секрета**: его дергает проверка работоспособности Render. *(решение координатора)*
-- uvicorn на Render — `--no-proxy-headers` как сейчас (заголовки Render не нужны: IP приходит от Next с секретом).
-- Тесты: без секрета на проде — 403; с неверным — 403; с верным — IP из `X-Client-IP` попадает в лимиты; без
-  `PROXY_SECRET` — поведение M3 (подделанный `X-Client-IP` игнорируется).
+- `src/proxy.ts`: for `/api/*`, rewrite the request to `${API_URL}/api/*` and add `X-Client-IP` and `X-Proxy-Secret`;
+  headers with these names from the client are removed/overwritten. The rewrite in `next.config.js` is removed (one place).
+  In the `proxy.ts` matcher, a separate entry for `/api/:path*` (without the prefetch exclusion).
+- **First verify on Vercel** that headers added in `proxy.ts` on a rewrite to an external address reach the API
+  (there are reports that they do not always). Fallback: a rewrite in `vercel.json` with a secret header from an environment variable;
+  the IP from `x-real-ip`, which Vercel sets itself, **only** for requests with the correct secret; locally the rewrite stays in
+  `next.config.js`. *(coordinator's decision during spec review)*
+  `API_URL` and `PROXY_SECRET` are Next server environment variables (not `NEXT_PUBLIC_*`), and the secret does not end up in client JS.
+- Where Next gets the IP on Vercel: per the Vercel/Next 16 documentation (a header that Vercel sets itself and overwrites on the
+  client); locally (`next dev`) the connection IP or `127.0.0.1`. The implementer decides, verified on production.
+- API: `limits.client_ip(request)` is `X-Client-IP` if the request passed the secret check, otherwise `request.client.host`.
+  The secret check is in the ASGI middleware `_Boundaries` (`app/errors.py`), before the other checks. `GET /api/health` (new,
+  no DB, response `{"ok": true}`) is **without a secret**: Render's health check calls it. *(coordinator's decision)*
+- uvicorn on Render uses `--no-proxy-headers` as now (Render's headers are not needed: the IP comes from Next with the secret).
+- Tests: without the secret on production, 403; with a wrong one, 403; with the correct one, the IP from `X-Client-IP` goes into the limits; without
+  `PROXY_SECRET`, the M3 behavior (a forged `X-Client-IP` is ignored).
 
-### «Try demo»
+### "Try demo"
 
-- `POST /api/auth/demo` (без тела): создаёт пользователя `demo-<uuid>@demo.dronex.invalid` (домен `.invalid` — письма
-  никуда не уходят), имя «Julia Mayer» (как в макетах), пароль — случайный, нигде не сохраняется в открытом виде;
-  наполняет его демо-данными (как `seed` для Julia: карты, заказы — 1 неоплаченный, 2 в полёте, 3 доставленных, история
-  из 18, уведомления); `tracking_number` у демо-заказов генерируется уникальным (в модели `unique=True`); стартует сессию;
-  ответ — как у входа (`{email, name}`, `201`).
-- Логика заполнения — общая с `app/seed.py` (функция «наполнить пользователя демо-данными»), сам `seed` Julia остаётся.
-- Флаг `User.is_demo` (миграция `0004`). Демо-пользователь не может сменить e-mail и пароль (пароля он не знает — `PATCH
-  /api/me` с `currentPassword` и так не пройдёт; сброс пароля на `.invalid` — письмо не уходит) — отдельных запретов не
-  нужно, но тест на это есть.
-- Лимиты: `demo` по IP — 5 в час; IPv6 считается по сети `/64` (и для всех лимитов по IP — иначе один VPS обходит их
-  сменой адреса); общий потолок — 300 демо-аккаунтов в сутки на весь сервис (при наплыве — `429` и всем). Множитель
-  `rate_limit_ip_factor` действует только на правила по IP. *(решение координатора)*
-- Чистка (`app/cleanup.py`): удаляет демо-пользователей старше суток (каскадом — заказы, карты, сессии). Запускается при
-  старте API (на Render Free — после каждого сна) **и** перед созданием демо-аккаунта (удаление только демо старше суток,
-  дёшево) — так база не растёт, даже если сервер не засыпает. *(решение координатора)*
-- Экран входа: кнопка «Try demo» (вторичная, под основной формой; макет — design-agent, обе темы, утверждает владелец).
-  Нажатие → `POST /api/auth/demo` → `/home`. При `429` — текст ошибки в существующем месте.
+- `POST /api/auth/demo` (no body): creates a user `demo-<uuid>@demo.dronex.invalid` (the `.invalid` domain means e-mails
+  go nowhere), named "Julia Mayer" (as in the mockups), with a random password that is never stored in plain text;
+  fills it with demo data (like `seed` for Julia: cards, orders: 1 unpaid, 2 in flight, 3 delivered, a history
+  of 18, notifications); `tracking_number` of the demo orders is generated unique (`unique=True` in the model); starts a session;
+  the response is like sign-in (`{email, name}`, `201`).
+- The filling logic is shared with `app/seed.py` (a function "fill the user with demo data"); Julia's `seed` itself remains.
+- A flag `User.is_demo` (migration `0004`). A demo user cannot change the e-mail or password (they do not know the password, so `PATCH
+  /api/me` with `currentPassword` will not pass anyway; a password reset to `.invalid` sends no e-mail), so separate prohibitions are not
+  needed, but there is a test for it.
+- Limits: `demo` by IP is 5 per hour; IPv6 is counted by the `/64` network (and for all IP limits, otherwise one VPS bypasses them
+  by changing the address); the overall ceiling is 300 demo accounts per day for the whole service (on a surge, `429` for everyone). The
+  `rate_limit_ip_factor` multiplier applies only to the IP rules. *(coordinator's decision)*
+- Cleanup (`app/cleanup.py`): deletes demo users older than a day (cascading orders, cards, sessions). It runs at
+  API start (on Render Free, after every sleep) **and** before creating a demo account (deleting only demo older than a day,
+  cheap), so the database does not grow even if the server does not sleep. *(coordinator's decision)*
+- Sign-in screen: a "Try demo" button (secondary, under the main form; the mockup is by design-agent, both themes, approved by the owner).
+  Press → `POST /api/auth/demo` → `/home`. On `429`, the error text goes in the existing place.
 
-### Экран пробуждения
+### Wake-up screen
 
-- Vercel ждёт ответа внешнего сервера до 120 с, а Render держит запрос, пока сервис просыпается (~1 мин), — поэтому при
-  холодном старте запрос обычно не падает, а долго висит. Общий слой `src/api/http.ts`: если запрос висит дольше ~3 с —
-  приложение показывает «Waking up the server…» (полноэкранно поверх текущего экрана — макет design-agent, обе темы), пока
-  он не завершится. Запросы **не** обрываются и не повторяются по таймеру (повторный «Try demo» создал бы лишний аккаунт).
-  Повтор — только для `GET` при `502`/`503`/`504`, до ~90 с суммарно. *(решение координатора по проверке)*
+- Vercel waits for an external server's response for up to 120 s, and Render holds the request while the service wakes up (~1 min), so on a
+  cold start the request usually does not fail but hangs for a long time. The shared layer `src/api/http.ts`: if a request hangs longer than ~3 s,
+  the app shows "Waking up the server…" (full screen over the current screen; mockup by design-agent, both themes) until
+  it completes. Requests are **not** aborted and not retried on a timer (a repeated "Try demo" would create an extra account).
+  Retry is only for `GET` on `502`/`503`/`504`, up to ~90 s in total. *(coordinator's decision during review)*
 
-### Выкладка
+### Deployment
 
-- Render: сервис из `backend/Dockerfile`, автодеплой из `main`. Команда старта на проде: `alembic upgrade head && uvicorn
-  ... --no-proxy-headers` (через переменную/скрипт, локальный compose не меняется). Сид Julia на проде **не** запускается
-  (`DEMO_PASSWORD` не задан) — только магазины и промо (отделить сид каталога от сида Julia).
-- Vercel: проект из репозитория, автодеплой из `main`; переменные: `API_URL`, `PROXY_SECRET`, `NEXT_PUBLIC_MAPBOX_TOKEN`.
-- Render переменные: `DATABASE_URL` — прямой адрес Neon (не pooler: режим транзакций ломает подготовленные запросы
-  asyncpg), схема `postgresql+asyncpg://`, `ssl=require`, без `channel_binding`; `PROXY_SECRET`;
-  `APP_URL`/`ALLOWED_ORIGINS` = `https://<проект>.vercel.app`; `SESSION_COOKIE_SECURE=true`; `RESEND_API_KEY`, `MAIL_FROM`.
-  Порт — из `$PORT` Render.
-- **Почта на проде — HTTP API Resend.** Render Free блокирует исходящий SMTP (порты 25/465/587). `app/mail.py`: если задан
-  `RESEND_API_KEY` — отправка через `https://api.resend.com/emails` стандартным `urllib` (без новых пакетов), иначе SMTP как
-  сейчас (локально — Mailpit, e2e не меняются). Логи — как сейчас: только домен получателя. *(решение координатора)*
-- **Превью-деплои Vercel отключены** (собирается только `main`): у превью свой адрес — проверка Origin отклонила бы вход, а
-  с общими переменными превью ходили бы в прод-API и прод-базу. *(решение координатора)*
-- Кэш Vercel для внешних rewrite следует `Cache-Control` ответа: `no-store` на всех ответах API обязателен (уже есть, тест —
-  не убирать).
-- Документ `docs/deploy.md`: пошагово для владельца — создать аккаунты (Neon, Render, Vercel), где взять и куда вписать
-  каждую переменную (без значений), как сгенерировать `PROXY_SECRET` (`openssl rand -hex 32`), ограничить токен Mapbox по
-  URL сайта в кабинете Mapbox, как откатить выкладку.
-- HSTS: `*.vercel.app` уже в списке preload браузеров; наш заголовок `max-age=63072000; includeSubDomains` оставить, `preload`
-  не добавлять (домен не наш).
-- Убрать поддержку старой ссылки `?token=` в `/restore/new` (из handover M3).
+- Render: a service from `backend/Dockerfile`, auto-deploy from `main`. The start command on production: `alembic upgrade head && uvicorn
+  ... --no-proxy-headers` (via a variable/script; the local compose does not change). Julia's seed on production is **not** run
+  (`DEMO_PASSWORD` is not set), only stores and promos (separate the catalog seed from Julia's seed).
+- Vercel: a project from the repository, auto-deploy from `main`; variables: `API_URL`, `PROXY_SECRET`, `NEXT_PUBLIC_MAPBOX_TOKEN`.
+- Render variables: `DATABASE_URL` is the direct Neon address (not the pooler: transaction mode breaks asyncpg's prepared
+  statements), scheme `postgresql+asyncpg://`, `ssl=require`, without `channel_binding`; `PROXY_SECRET`;
+  `APP_URL`/`ALLOWED_ORIGINS` = `https://<project>.vercel.app`; `SESSION_COOKIE_SECURE=true`; `RESEND_API_KEY`, `MAIL_FROM`.
+  The port comes from Render's `$PORT`.
+- **E-mail on production is the Resend HTTP API.** Render Free blocks outgoing SMTP (ports 25/465/587). `app/mail.py`: if
+  `RESEND_API_KEY` is set, sending goes through `https://api.resend.com/emails` with the standard `urllib` (no new packages), otherwise SMTP as
+  now (locally Mailpit, e2e do not change). Logs are as now: only the recipient's domain. *(coordinator's decision)*
+- **Vercel preview deployments are disabled** (only `main` is built): a preview has its own address, so the Origin check would reject sign-in, and
+  with shared variables previews would go to the production API and production database. *(coordinator's decision)*
+- The Vercel cache for external rewrites follows the response's `Cache-Control`: `no-store` on all API responses is mandatory (already there, the test
+  must not be removed).
+- The document `docs/deploy.md`: step by step for the owner: create accounts (Neon, Render, Vercel), where to get and where to enter
+  each variable (without values), how to generate `PROXY_SECRET` (`openssl rand -hex 32`), restrict the Mapbox token by
+  the site's URL in the Mapbox dashboard, how to roll back a deployment.
+- HSTS: `*.vercel.app` is already in browsers' preload list; keep our `max-age=63072000; includeSubDomains` header, do not add `preload`
+  (the domain is not ours).
+- Remove support for the old `?token=` link in `/restore/new` (from handover M3).
 
-### Проверка на проде (координатор, после выкладки)
+### Check on production (coordinator, after deployment)
 
-Чек-лист в `docs/deploy.md`, результаты — в handover M3b:
-- HTTPS и редирект с http; заголовки страниц (CSP с nonce, HSTS, nosniff, Referrer-Policy, Permissions-Policy) и API
+A checklist in `docs/deploy.md`, results in handover M3b:
+- HTTPS and a redirect from http; page headers (CSP with nonce, HSTS, nosniff, Referrer-Policy, Permissions-Policy) and API
   (`no-store`, `nosniff`).
-- Cookie сессии: `Secure`, `HttpOnly`, `SameSite=Lax`.
-- Прямой запрос на адрес Render без секрета → 403; с подделанным `X-Client-IP` через сайт — IP не подменяется.
-- Лимит входа по IP срабатывает на 6-й неверной попытке с одного IP и не задевает другой IP (второе устройство/сеть).
-- «Try demo» в обеих темах: заказы, трекинг с картой Mapbox, профиль, уведомления; консоль без нарушений CSP.
-- Первый заход после сна: экран пробуждения, затем приложение.
-- Сброс пароля для реального аккаунта владельца: письмо Resend приходит, ссылка `#token=` работает.
+- Session cookie: `Secure`, `HttpOnly`, `SameSite=Lax`.
+- A direct request to the Render address without the secret → 403; with a forged `X-Client-IP` via the site, the IP is not spoofed.
+- The sign-in IP limit triggers on the 6th wrong attempt from one IP and does not affect another IP (a second device/network).
+- "Try demo" in both themes: orders, tracking with the Mapbox map, profile, notifications; console without CSP violations.
+- The first visit after sleep: the wake-up screen, then the app.
+- Password reset for the owner's real account: the Resend e-mail arrives, the `#token=` link works.
 
-## Задачи (ориентир для плана)
+## Tasks (a guide for the plan)
 
-1. 🔒 Прокси с секретом и IP: `src/proxy.ts` для `/api/*`, проверка секрета и `client_ip` в API (IPv6 по `/64`),
-   `/api/health`, тесты.
-2. 🔒 «Try demo»: общий наполнитель демо-данных, `POST /api/auth/demo`, `is_demo`, лимит, чистка демо-аккаунтов,
-   разделение сида каталога и сида Julia.
-3. Макеты (design-agent): кнопка «Try demo» и экран «Waking up the server…», обе темы — на утверждение владельцу.
-4. Фронтенд: кнопка «Try demo», экран пробуждения с повтором запросов, e2e.
-5. Готовность к выкладке: команда старта на проде (`$PORT`, миграции), почта через HTTP API Resend, `docs/deploy.md`,
-   убрать `?token=`.
-6. 🔒 Выкладка и проверка на проде: владелец создаёт аккаунты и секреты по `docs/deploy.md`, координатор проверяет чек-лист;
-   handover M3b, модель угроз (новые меры и риски), README (ссылка на демо).
+1. 🔒 Proxy with secret and IP: `src/proxy.ts` for `/api/*`, secret check and `client_ip` in the API (IPv6 by `/64`),
+   `/api/health`, tests.
+2. 🔒 "Try demo": a shared demo-data filler, `POST /api/auth/demo`, `is_demo`, a limit, cleanup of demo accounts,
+   separation of the catalog seed and Julia's seed.
+3. Mockups (design-agent): the "Try demo" button and the "Waking up the server…" screen, both themes, for the owner's approval.
+4. Frontend: the "Try demo" button, the wake-up screen with request retry, e2e.
+5. Deployment readiness: the start command on production (`$PORT`, migrations), e-mail via the Resend HTTP API, `docs/deploy.md`,
+   remove `?token=`.
+6. 🔒 Deployment and production check: the owner creates accounts and secrets per `docs/deploy.md`, the coordinator checks the checklist;
+   handover M3b, threat model (new mitigations and risks), README (link to the demo).
 
-## Остаётся на решение исполнителя
+## Left to the implementer's decision
 
-- Точные имена заголовков/функций, структура наполнителя демо-данных.
-- Как Next получает IP на Vercel (по документации), детали повтора запросов и таймаутов.
-- Формат `docs/deploy.md`; как вынести команду старта прод-API (скрипт или переменная Render).
+- Exact names of headers/functions, the structure of the demo-data filler.
+- How Next gets the IP on Vercel (per the documentation), details of request retry and timeouts.
+- The format of `docs/deploy.md`; how to extract the production API start command (a script or a Render variable).

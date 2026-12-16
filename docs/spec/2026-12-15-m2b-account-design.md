@@ -1,139 +1,139 @@
-# M2b «Аккаунт»: сброс пароля по почте, сессии, смена e-mail
+# M2b "Account": password reset by e-mail, sessions, e-mail change
 
-Статус: утверждена владельцем 2026-12-15.
+Status: approved by the owner 2026-12-15.
 
-## Зачем
+## Why
 
-M2 закрыта, но три места во входе остались слабыми (см. [handover M2](../handover/m2.md), раздел «Отложено»):
+M2 is closed, but three places in sign-in remain weak (see [handover M2](../handover/m2.md), the "Deferred" section):
 
-1. «Сброс пароля» — заглушка: `/restore` всегда отвечает 202, письма никто не шлёт.
-2. Истёкшие сессии не удаляются, пока к ним не обратятся.
-3. E-mail в профиле меняется без пароля, и другие сессии остаются живыми.
+1. "Password reset" is a stub: `/restore` always answers 202 and nobody sends an e-mail.
+2. Expired sessions are not deleted until they are accessed.
+3. The e-mail in the profile changes without a password, and other sessions stay alive.
 
-Владелец хочет закрыть это **до** вехи M3 (безопасность), отдельной маленькой вехой M2b. Для портфолио это
-показывает настоящую работу с почтой и токенами, а не заглушку. Вход и регистрация в остальном владельца устраивают.
+The owner wants to close this **before** milestone M3 (security), as a separate small milestone M2b. For the portfolio this
+shows real work with e-mail and tokens, not a stub. The owner is otherwise happy with sign-in and registration.
 
-## Цели
+## Goals
 
-- Человек на `/restore` вводит e-mail, получает письмо со ссылкой, по ссылке задаёт новый пароль и сразу оказывается
-  в приложении.
-- Сброс пароля закрывает все прежние сессии этого пользователя.
-- Истёкшие сессии пользователя удаляются при его входе.
-- Смена e-mail требует текущий пароль и закрывает все остальные сессии (текущая остаётся).
-- Письма реально уходят через Resend на e-mail владельца; локально и в тестах — в Mailpit.
+- A person enters an e-mail on `/restore`, receives an e-mail with a link, sets a new password via the link and immediately lands
+  in the app.
+- Password reset closes all of that user's previous sessions.
+- A user's expired sessions are deleted when they sign in.
+- Changing the e-mail requires the current password and closes all other sessions (the current one stays).
+- E-mails are actually sent through Resend to the owner's e-mail; locally and in tests they go to Mailpit.
 
-## Не цели
+## Non-goals
 
-- Свой домен для почты. Решение владельца: демо на `*.vercel.app`, Resend без домена шлёт только на e-mail
-  владельца аккаунта Resend — этого достаточно, проверяющим владелец объяснит сам.
-- Общее ограничение частоты запросов, CAPTCHA, заголовки безопасности — это M3.
-- Подтверждение e-mail при регистрации и подтверждение нового e-mail письмом.
-- Смена пароля из профиля (кнопки нет и в макетах).
-- HTML-шаблоны писем: письмо — простой текст.
+- A custom domain for e-mail. Owner's decision: the demo is on `*.vercel.app`, and Resend without a domain sends only to the Resend
+  account owner's e-mail. That is enough; the owner will explain it to reviewers.
+- General request rate limiting, CAPTCHA, security headers: that is M3.
+- E-mail confirmation at registration and confirmation of a new e-mail by e-mail.
+- Password change from the profile (there is no button in the mockups either).
+- HTML e-mail templates: the e-mail is plain text.
 
-## Анти-цели (провал, даже если «работает»)
+## Anti-goals (failure, even if it "works")
 
-- Ответ или время ответа `/password-reset` выдают, зарегистрирован ли e-mail.
-- Токен сброса лежит в базе открытым текстом или срабатывает повторно.
-- Ключ Resend попадает в репозиторий, лог или вывод агента.
-- Тесты (pytest или e2e) отправляют настоящее письмо через интернет.
+- The response or response time of `/password-reset` reveals whether an e-mail is registered.
+- The reset token is stored in the database in plain text or works more than once.
+- The Resend key ends up in the repository, a log or agent output.
+- Tests (pytest or e2e) send a real e-mail over the internet.
 
-## Ограничения
+## Constraints
 
-- Стек M2 без новых пакетов: отправка — `smtplib` и `email.message` из стандартной библиотеки Python.
-- Секреты — только в `backend/.env` (владелец вписывает сам), в `backend/.env.example` — пустые ключи.
-- Тексты интерфейса и письма — на английском, как всё приложение. Каждый экран — в обеих темах, цвета из
+- The M2 stack with no new packages: sending uses `smtplib` and `email.message` from the Python standard library.
+- Secrets only in `backend/.env` (the owner enters them), and `backend/.env.example` has empty keys.
+- Interface and e-mail texts are in English, like the whole app. Every screen is in both themes, with colors from
   `docs/design/README.md`.
-- Задачи бэкенда со сбросом пароля, сессиями и сменой e-mail — 🔒 (Opus).
+- Backend tasks with password reset, sessions and e-mail change are 🔒 (Opus).
 
-## Подходы (выбор владельца — везде вариант «а»)
+## Approaches (the owner's choice is option "a" everywhere)
 
-**Отправка писем.**
-(а) ✅ SMTP из стандартной библиотеки; адрес сервера — из настроек: Mailpit локально и в тестах, SMTP Resend
-в реальной работе. Один путь кода, нет пакетов; письмо собираем сами (~10 строк).
-(б) HTTP API Resend через его пакет — нужен второй путь ради Mailpit и новый пакет.
+**Sending e-mail.**
+(a) ✅ SMTP from the standard library; the server address comes from settings: Mailpit locally and in tests, Resend SMTP
+in real operation. One code path, no packages; we build the message ourselves (~10 lines).
+(b) The Resend HTTP API via its package: needs a second path for Mailpit and a new package.
 
-**Ссылка сброса.**
-(а) ✅ Случайный токен (`secrets.token_urlsafe(32)`), в базе — только sha256, как у сессий. Живёт 30 минут,
-срабатывает один раз, новый запрос отменяет старые ссылки.
-(б) Подписанный токен без записи в базе — нельзя отозвать и гарантировать «один раз», плюс пакет.
+**Reset link.**
+(a) ✅ A random token (`secrets.token_urlsafe(32)`), only the sha256 is stored in the database, like sessions. It lives 30 minutes,
+works once, and a new request cancels old links.
+(b) A signed token with no database record: cannot be revoked and "once" cannot be guaranteed, plus a package.
 
-**Защита от перебора аккаунтов и спама.**
-(а) ✅ `/password-reset` всегда отвечает 202 одинаково; письмо отправляется после ответа (фоновая задача FastAPI).
-На один e-mail — не чаще 1 письма в минуту и не больше 5 в час, считается по строкам в базе. При превышении
-ответ тот же 202, письмо не уходит.
+**Protection from account enumeration and spam.**
+(a) ✅ `/password-reset` always answers 202 the same way; the e-mail is sent after the response (a FastAPI background task).
+Per e-mail, no more than 1 e-mail per minute and no more than 5 per hour, counted by rows in the database. When exceeded,
+the response is the same 202 and no e-mail is sent.
 
-## Как устроено
+## How it works
 
-### Почта
+### Mail
 
-- Новые настройки (`app/settings.py`), со значениями по умолчанию под Mailpit:
+- New settings (`app/settings.py`), with defaults for Mailpit:
   `smtp_host="localhost"`, `smtp_port=1025`, `smtp_user=""`, `smtp_password=""`, `smtp_starttls=False`,
   `mail_from="Dronex <onboarding@resend.dev>"`, `app_url="http://localhost:3000"`.
-  Для Resend владелец вписывает в `backend/.env`: `SMTP_HOST=smtp.resend.com`, `SMTP_PORT=587`,
-  `SMTP_USER=resend`, `SMTP_PASSWORD=<ключ API>`, `SMTP_STARTTLS=true`.
-- Модуль `app/mail.py` с одной функцией отправки письма (кому, тема, текст). Ошибка SMTP пишется в лог без
-  содержимого письма и без токена и не доходит до клиента.
-- `docker-compose.yml`: новый сервис `mail` (образ `axllent/mailpit`, порты 1025 — SMTP и 8025 — веб-ящик).
-  У сервиса `api` `localhost` в `SMTP_HOST` заменяется на `mail` тем же приёмом, что `DATABASE_URL` на `db`.
-- pytest письма не шлёт: отправка в тестах подменяется и письма собираются в список — независимо от того, что
-  вписано в `backend/.env`.
-- API, который поднимает Playwright, тоже читает `backend/.env`. Поэтому `playwright.config.ts` явно задаёт ему
-  Mailpit: `SMTP_HOST=localhost`, `SMTP_PORT=1025`, пустые `SMTP_USER`/`SMTP_PASSWORD`, `SMTP_STARTTLS=false`.
-  Так ключ Resend в `.env` владельца не приводит к настоящим письмам из тестов.
-- e2e шлют письма в Mailpit (`localhost:1025`) и читают их через его HTTP API (`localhost:8025`), выбирая письмо
-  по адресу получателя — у каждого теста свой свежий пользователь, так что параллельные тесты не мешают.
-  Перед e2e должен быть запущен Mailpit: `docker compose up -d db mail` (это не пересоздаёт работающий `api`).
+  For Resend the owner enters in `backend/.env`: `SMTP_HOST=smtp.resend.com`, `SMTP_PORT=587`,
+  `SMTP_USER=resend`, `SMTP_PASSWORD=<API key>`, `SMTP_STARTTLS=true`.
+- A module `app/mail.py` with a single function for sending an e-mail (to, subject, text). An SMTP error is written to the log without
+  the e-mail content and without the token, and does not reach the client.
+- `docker-compose.yml`: a new service `mail` (image `axllent/mailpit`, ports 1025 for SMTP and 8025 for the web inbox).
+  For the `api` service, `localhost` in `SMTP_HOST` is replaced with `mail` by the same technique as `DATABASE_URL` with `db`.
+- pytest does not send e-mail: sending is replaced in tests and e-mails are collected in a list, regardless of what
+  is entered in `backend/.env`.
+- The API that Playwright starts also reads `backend/.env`. So `playwright.config.ts` explicitly gives it
+  Mailpit: `SMTP_HOST=localhost`, `SMTP_PORT=1025`, empty `SMTP_USER`/`SMTP_PASSWORD`, `SMTP_STARTTLS=false`.
+  This way a Resend key in the owner's `.env` does not lead to real e-mails from tests.
+- e2e send e-mails to Mailpit (`localhost:1025`) and read them through its HTTP API (`localhost:8025`), picking the e-mail
+  by recipient address; each test has its own fresh user, so parallel tests do not interfere.
+  Mailpit must be running before e2e: `docker compose up -d db mail` (this does not re-create a running `api`).
 
-### Сброс пароля
+### Password reset
 
-- Таблица `password_resets`: `id`, `user_id` (FK, удаляется с пользователем), `token_hash` (sha256, уникальный),
-  `created_at`, `expires_at` (+30 мин), `used_at` (null). Миграция Alembic.
-- `POST /api/auth/password-reset` `{email}` → всегда `202`, пустое тело.
-  - Пользователь не найден → ничего не делаем.
-  - Лимит превышен (последняя строка младше 60 с или 5 строк за час) → ничего не делаем.
-  - Иначе — новая строка, письмо в фоне: тема «Reset your Dronex password», текст со ссылкой
-    `{app_url}/restore/new?token=<токен>` и сроком «30 minutes».
+- Table `password_resets`: `id`, `user_id` (FK, deleted with the user), `token_hash` (sha256, unique),
+  `created_at`, `expires_at` (+30 min), `used_at` (null). An Alembic migration.
+- `POST /api/auth/password-reset` `{email}` → always `202`, empty body.
+  - User not found → do nothing.
+  - Limit exceeded (the last row is younger than 60 s or 5 rows in an hour) → do nothing.
+  - Otherwise, a new row and the e-mail in the background: subject "Reset your Dronex password", text with the link
+    `{app_url}/restore/new?token=<token>` and the validity "30 minutes".
 - `POST /api/auth/password-reset/confirm` `{token, password}`:
-  - Токен действителен, только если это **самая новая** строка пользователя, `used_at` пуст и срок не истёк.
-    Иначе → `400` «This link is invalid or expired» (без поля).
-  - Пароль — те же правила, что при регистрации (ошибка → `422`/`400` с полем `password`, как сейчас).
-  - Успех: новый хеш пароля, `used_at` у всех строк сброса пользователя, удаление **всех** его сессий, новая сессия
-    (cookie) → `200` с `{email, name}`, как у входа.
-  - Две одновременные попытки с одним токеном — успешна ровно одна (блокировка строки).
+  - A token is valid only if it is the user's **newest** row, `used_at` is empty and it has not expired.
+    Otherwise → `400` "This link is invalid or expired" (no field).
+  - Password: the same rules as at registration (an error → `422`/`400` with the `password` field, as now).
+  - Success: a new password hash, `used_at` on all of the user's reset rows, deletion of **all** their sessions, a new session
+    (cookie) → `200` with `{email, name}`, like sign-in.
+  - Two simultaneous attempts with one token: exactly one succeeds (row lock).
 
-### Сессии
+### Sessions
 
-- `start_session` удаляет истёкшие сессии этого пользователя перед созданием новой.
+- `start_session` deletes this user's expired sessions before creating a new one.
 
-### Смена e-mail
+### E-mail change
 
-- `PATCH /api/me` принимает `current_password`. Если `email` есть и отличается от текущего:
-  - нет `current_password` или пароль неверный → `400` с полем `current_password` «Wrong password»;
-  - успех → удаляются все сессии пользователя, кроме текущей.
-- Смена только имени пароля не требует.
+- `PATCH /api/me` accepts `current_password`. If `email` is present and differs from the current one:
+  - no `current_password` or the password is wrong → `400` with the `current_password` field "Wrong password";
+  - success → all of the user's sessions except the current one are deleted.
+- Changing only the name does not require a password.
 
-### Экраны (design-agent рисует, владелец утверждает)
+### Screens (design-agent draws, the owner approves)
 
-- `/restore` — без изменений, «Check your e-mail» уже есть.
-- **Новый экран `/restore/new`** (на `AuthScreen`, как `/restore`): заголовок «New password», поле пароля
-  (`PasswordField`, `autoComplete="new-password"`), кнопка «Save». Успех → `/home` уже с сессией.
-  Неверная или истёкшая ссылка (или нет `token`) → сообщение и ссылка «Request a new link» на `/restore`.
-- **Редактирование профиля**: при изменённом e-mail появляется поле «Current password»; ошибка сервера показывается
-  под ним.
+- `/restore`: unchanged, "Check your e-mail" already exists.
+- **New screen `/restore/new`** (on `AuthScreen`, like `/restore`): heading "New password", a password field
+  (`PasswordField`, `autoComplete="new-password"`), a "Save" button. Success → `/home` already with a session.
+  An invalid or expired link (or no `token`) → a message and a "Request a new link" link to `/restore`.
+- **Profile editing**: when the e-mail is changed, a "Current password" field appears; the server error is shown
+  below it.
 
-## Задачи (ориентир для плана)
+## Tasks (a guide for the plan)
 
-1. Почта: настройки, `app/mail.py`, Mailpit в compose, `.env.example`. 
-2. 🔒 Сброс пароля на бэкенде: таблица, два эндпоинта, лимит, письмо.
-3. 🔒 Сессии и смена e-mail на бэкенде.
-4. Макеты: `/restore/new` и поле «Current password» (design-agent, обе темы).
-5. Фронтенд: экран `/restore/new`, профиль, e2e полного пути через Mailpit; документы (README — Mailpit и Resend,
-   handover M2 — убрать закрытое, роадмап — строка M2b).
+1. Mail: settings, `app/mail.py`, Mailpit in compose, `.env.example`.
+2. 🔒 Password reset on the backend: table, two endpoints, limit, e-mail.
+3. 🔒 Sessions and e-mail change on the backend.
+4. Mockups: `/restore/new` and the "Current password" field (design-agent, both themes).
+5. Frontend: the `/restore/new` screen, profile, an e2e of the full path through Mailpit; documents (README: Mailpit and Resend,
+   handover M2: remove what is closed, roadmap: an M2b line).
 
-## Остаётся на решение исполнителя
+## Left to the implementer's decision
 
-- Названия функций и тестов, структура `app/mail.py`.
-- Удалять ли старые строки `password_resets` (например, старше суток) и когда.
-- Точный вид письма (в пределах простого текста с ссылкой и сроком).
-- Убирать ли токен из адресной строки после чтения (`history.replaceState`).
+- Names of functions and tests, the structure of `app/mail.py`.
+- Whether to delete old `password_resets` rows (for example, older than a day) and when.
+- The exact look of the e-mail (within plain text with a link and a validity period).
+- Whether to remove the token from the address bar after reading it (`history.replaceState`).

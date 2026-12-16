@@ -1,190 +1,190 @@
-# M2: Бэкенд Dronex и «Заказать доставку»
+# M2: Dronex backend and "Order delivery"
 
-Статус: утверждено владельцем 2026-12-15. Роадмап — [roadmap.md](roadmap.md), что есть после M1 — [handover/m1.md](../handover/m1.md).
+Status: approved by the owner 2026-12-15. Roadmap: [roadmap.md](roadmap.md), what exists after M1: [handover/m1.md](../handover/m1.md).
 
-## Зачем
+## Why
 
-Dronex — портфолио под AI Full-Stack вакансии. После M1 интерфейс полный, но живёт на моках в памяти браузера.
-M2 даёт настоящий full-stack: Python-бэкенд с базой, у каждого пользователя свои заказы, карты и уведомления,
-и одно новое действие, которое делает демо живым, — пользователь сам заказывает доставку дроном из магазина-партнёра.
-На этом фундаменте M3 укрепляет безопасность, M4 добавляет real-time и Stripe, M5–M6 — AI-ассистента и агента,
-которым нужны настоящие API заказов (создать, посмотреть, сменить адрес).
+Dronex is a portfolio project aimed at AI Full-Stack job openings. After M1 the interface is complete, but it lives on mocks in browser memory.
+M2 delivers a real full-stack: a Python backend with a database, each user has their own orders, cards and notifications,
+and one new action that makes the demo come alive: the user orders a drone delivery from a partner store themselves.
+On this foundation M3 hardens security, M4 adds real-time and Stripe, and M5–M6 add the AI assistant and agent,
+which need real order APIs (create, view, change the address).
 
-## Цели
+## Goals
 
-- FastAPI-бэкенд с PostgreSQL заменяет моки `src/api/`: всё, что умеют экраны M1, работает на настоящих данных.
-- Настоящая регистрация и вход по паролю; данные разделены по пользователям.
-- Новый сценарий «Order delivery»: магазин → адрес (строка с подсказками Mapbox) → сводка (цена, ETA) → заказ
-  в статусе «Awaiting payment» → оплата (тестовая) → полёт → доставлен.
-- Цена, зона обслуживания, статус заказа и этапы доставки считает только сервер.
-- Локальный запуск через Docker; проверки бэкенда (pytest) и фронтенда (lint, build, e2e) — локально перед каждым PR.
+- A FastAPI backend with PostgreSQL replaces the `src/api/` mocks: everything the M1 screens can do works on real data.
+- Real registration and password sign-in; data is separated by user.
+- A new "Order delivery" flow: store → address (a line with Mapbox suggestions) → summary (price, ETA) → order
+  in the "Awaiting payment" status → payment (test) → flight → delivered.
+- Price, service zone, order status and delivery stages are computed only by the server.
+- Local run via Docker; backend checks (pytest) and frontend checks (lint, build, e2e) run locally before every PR.
 
-## Не цели (M2)
+## Non-goals (M2)
 
-Stripe и настоящие платежи; хранение карт у провайдера (M4). Real-time, WebSocket, серверный симулятор полёта (M4).
-Укрепление безопасности: модель угроз, rate limiting, CSP, восстановление пароля письмом (M3).
-Каталог товаров, корзина; отмена заказа (свайп «Cancel»), Top-up и Face ID; i18n; AI (M5+); деплой (M7);
-CI в GitHub Actions (решение владельца 2026-12-15: не нужен, проверки локальные).
+Stripe and real payments; storing cards at the provider (M4). Real-time, WebSocket, a server-side flight simulator (M4).
+Security hardening: threat model, rate limiting, CSP, password recovery by e-mail (M3).
+Product catalog, cart; order cancellation (the "Cancel" swipe), Top-up and Face ID; i18n; AI (M5+); deployment (M7);
+CI in GitHub Actions (owner's decision 2026-12-15: not needed, checks are local).
 
-## Анти-цели (провал, даже если «работает»)
+## Anti-goals (failure, even if it "works")
 
-- Полный номер карты или CVV попадают на сервер, в базу или в логи.
-- Пароль хранится открыто или обратимо; ответ на вход выдаёт, существует ли e-mail.
-- Браузер может сам задать цену, статус заказа или время доставки.
-- Пользователь видит или меняет чужие заказы, карты, уведомления (по id из URL — тоже).
-- Секреты в репозитории (пароль БД, токены) — только `.env` / `.env.local`, в репо `.env.example`.
-- Экраны переписываются вместо замены тел функций в `src/api/` (кроме новых экранов «Order delivery»).
-- Тесты ходят в настоящий Mapbox или зависят от сети.
-- Параллельные агенты (worktree) делят одну базу или один порт и ломают тесты друг другу.
+- A full card number or CVV reaches the server, the database or the logs.
+- A password is stored in the open or reversibly; the sign-in response reveals whether an e-mail exists.
+- The browser can set the price, order status or delivery time itself.
+- A user sees or changes someone else's orders, cards, notifications (including by an id from the URL).
+- Secrets in the repository (DB password, tokens): only `.env` / `.env.local`, and `.env.example` in the repo.
+- Screens are rewritten instead of replacing function bodies in `src/api/` (except the new "Order delivery" screens).
+- Tests call the real Mapbox or depend on the network.
+- Parallel agents (worktrees) share one database or one port and break each other's tests.
 
-## Ограничения
+## Constraints
 
-- Стек фронтенда — ADR 0001 без изменений. Бэкенд по роадмапу: FastAPI, Pydantic, SQLAlchemy, PostgreSQL, pytest, Docker.
-- Пакеты ставятся только с разрешения владельца (npm и Python) — список нужных ниже, согласовать до начала работ.
-- Управлять полётом дрона и маршрутом из UI и API нельзя: маршрут и время задаёт сервер при оплате.
-- Процесс — `docs/process/task-workflow.md`; задачи 🔒 (вход, пароли, сессии, карты, оплата) — на Opus.
-- Новые экраны — design-agent, утверждает владелец до вёрстки.
+- The frontend stack is ADR 0001 unchanged. The backend per the roadmap: FastAPI, Pydantic, SQLAlchemy, PostgreSQL, pytest, Docker.
+- Packages are installed only with the owner's permission (npm and Python); the list of needed ones is below, to be agreed before work starts.
+- Drone flight and route cannot be controlled from the UI or API: the server sets the route and time at payment.
+- Process: `docs/process/task-workflow.md`; 🔒 tasks (sign-in, passwords, sessions, cards, payment) run on Opus.
+- New screens are made by design-agent and approved by the owner before layout.
 
-## Подходы (рассмотрены)
+## Approaches (considered)
 
-- **А. Один репозиторий, браузер ходит на тот же адрес `/api/...`, Next перенаправляет в FastAPI** — ✅ **выбран владельцем.**
-  Cookie сессии работает без CORS и междоменных настроек; один репозиторий для работодателя и агентов;
-  TypeScript-типы генерируются из OpenAPI FastAPI, фронт и бэк не расходятся молча.
-- **Б. Браузер ходит в FastAPI напрямую** — отброшен: CORS и cookie между доменами — частый источник ошибок с сессиями.
-- **В. Отдельный репозиторий бэкенда** — отброшен: два репозитория для просмотра, задачи «сквозь» обе части сложнее.
+- **A. One repository, the browser calls the same address `/api/...`, Next forwards to FastAPI**: ✅ **chosen by the owner.**
+  The session cookie works without CORS or cross-domain settings; one repository for the employer and agents;
+  TypeScript types are generated from the FastAPI OpenAPI, so front and back do not drift apart silently.
+- **B. The browser calls FastAPI directly**: rejected: CORS and cookies across domains are a frequent source of session bugs.
+- **C. A separate backend repository**: rejected: two repositories to review, and tasks that span both parts are harder.
 
-Сценарий тоже выбирался: ✅ «Заказать доставку» (магазин и адрес, без товаров) — против «без каталога» (демо мёртвое,
-агенту в M6 нечего делать) и «полный каталог» (маркетплейс, веха вдвое больше).
+The scenario was also chosen: ✅ "Order delivery" (store and address, no products) over "no catalog" (the demo is dead,
+the M6 agent has nothing to do) and "full catalog" (a marketplace, a milestone twice as large).
 
-## Что решено
+## What is decided
 
-### Структура и запуск
+### Structure and launch
 
 ```
-backend/            FastAPI-приложение (uv, pyproject.toml), Alembic-миграции, сиды
-backend/app/        код: api (роутеры), models (SQLAlchemy), schemas (Pydantic), services (цена, зона, статусы), auth
+backend/            FastAPI application (uv, pyproject.toml), Alembic migrations, seeds
+backend/app/        code: api (routers), models (SQLAlchemy), schemas (Pydantic), services (price, zone, statuses), auth
 backend/tests/      pytest
-src/api/            фронтенд-клиент: те же функции, что в M1, теперь fetch к /api/...; моки и store.ts удаляются
-docker-compose.yml  db (PostgreSQL) + api (FastAPI с автоперезагрузкой, миграции и сиды при старте)
+src/api/            frontend client: the same functions as in M1, now fetch to /api/...; mocks and store.ts are removed
+docker-compose.yml  db (PostgreSQL) + api (FastAPI with auto-reload, migrations and seeds on start)
 ```
 
-- Запуск: `docker compose up` (база и API), затем `npm run dev` (Next локально, быстрый HMR). Next перенаправляет
-  `/api/*` на FastAPI (адрес из переменной окружения, по умолчанию `http://localhost:8000`).
-- Python 3.13 в образе; зависимости — `uv`. SQLAlchemy 2 async + asyncpg; миграции — Alembic.
-- Пакеты на согласование. Python: fastapi, uvicorn, sqlalchemy, asyncpg, alembic, pydantic-settings,
-  argon2-cffi, email-validator (EmailStr в Pydantic); для тестов pytest, pytest-asyncio, httpx.
+- Launch: `docker compose up` (database and API), then `npm run dev` (Next locally, fast HMR). Next forwards
+  `/api/*` to FastAPI (address from an environment variable, `http://localhost:8000` by default).
+- Python 3.13 in the image; dependencies via `uv`. SQLAlchemy 2 async + asyncpg; migrations via Alembic.
+- Packages for approval. Python: fastapi, uvicorn, sqlalchemy, asyncpg, alembic, pydantic-settings,
+  argon2-cffi, email-validator (EmailStr in Pydantic); for tests pytest, pytest-asyncio, httpx.
   npm (dev): openapi-typescript.
-- Секреты и настройки — `.env` (бэкенд, compose) и `.env.local` (Next), в репо — `.env.example` с пустыми значениями.
+- Secrets and settings go in `.env` (backend, compose) and `.env.local` (Next); the repo has `.env.example` with empty values.
 
-### Пользователи, вход, сессии 🔒
+### Users, sign-in, sessions 🔒
 
-- Регистрация: имя, e-mail (уникален без учёта регистра), пароль ≥ 8 символов. Хеш — Argon2id.
-- Вход: e-mail + пароль; при ошибке один ответ «Wrong e-mail or password» без подсказки, что не так.
-- Сессия: случайный токен в cookie `dronex_session` — HttpOnly, SameSite=Lax, Secure вне localhost, 30 дней.
-  В базе хранится хеш токена. Выход удаляет сессию. Изменяющие запросы принимают только `application/json`.
-- Восстановление пароля — заглушка как в M1 (ответ «отправили письмо», письма нет).
-- Демо-пользователь Julia Mayer (`julia_mayer@gmail.com`, пароль из `.env`) засевается с заказами M1, картами,
-  уведомлениями; новые пользователи начинают с пустой главной и кнопкой «Order delivery».
-- Доступ к чужому объекту по id — 404 (не 403), чтобы не подтверждать его существование.
+- Registration: name, e-mail (unique, case-insensitive), password ≥ 8 characters. Hash: Argon2id.
+- Sign-in: e-mail + password; on failure a single response "Wrong e-mail or password" without hinting at what is wrong.
+- Session: a random token in the `dronex_session` cookie: HttpOnly, SameSite=Lax, Secure outside localhost, 30 days.
+  The database stores a hash of the token. Logout deletes the session. State-changing requests accept only `application/json`.
+- Password recovery is a stub as in M1 (the response says "we sent an e-mail", no e-mail is sent).
+- The demo user Julia Mayer (`julia_mayer@gmail.com`, password from `.env`) is seeded with the M1 orders, cards,
+  notifications; new users start with an empty home and an "Order delivery" button.
+- Access to someone else's object by id returns 404 (not 403), so as not to confirm that it exists.
 
-### Данные
+### Data
 
-- **Магазины-партнёры** — сид: названия из макетов (American Eagle, DXL, Colson Patisserie, Pet Supplies Plus,
-  Meds Pharmacy, Samsung Service Center), категория, адрес и координаты внутри зоны обслуживания.
-- **Демо-данные** *(решение координатора)*. Заказы демо-пользователя повторяют M1: трек-номера, магазины, суммы и
-  налоги из макетов хранятся как есть (формула цены — только для новых заказов). Даты — относительно момента сида:
-  один заказ ждёт оплаты, два «в пути» с длинным полётом (часы), остальные доставлены в прошлых месяцах.
-  Демо-пользователь пересевается при каждом старте API в режиме разработки и в e2e; данные других пользователей
-  не трогаются.
-- **Заказ**: трек-номер, магазин, пользователь, адрес и координаты доставки, сумма доставки, налог, скидка, промо,
-  `created_at`, `paid_at`, длительность полёта, маршрут. Статус **не хранится**, а выводится:
-  нет `paid_at` → `awaiting_payment`; `paid_at + длительность` в будущем → `in_progress`; иначе → `delivered`.
-  Этапы (accepted / sent / arriving / delivered) — те же доли полёта, что в M1 (0 / 5 % / 70 % / 100 %).
-- **Маршрут** строит сервер при создании заказа: плавная кривая от магазина до адреса (перенести `smoothRoute`
-  из моков на бэкенд). В M4 его заменит симулятор.
-- **Карта** (`cards`): бренд, последние 4 цифры, имя, срок, «по умолчанию». Полный номер на сервер не уходит:
-  браузер проверяет номер (Луна, бренд) и отправляет только эти поля. Удаление и «по умолчанию» — как в M1,
-  по «Save changes».
-- **Промо**: магазин, процент, даты действия. Сиды с датами относительно «сегодня», чтобы демо не протухало.
-  Срок проверяет сервер при оплате. *(Решения координатора:)* промо — скидка на доставку любого заказа, как ведёт себя
-  PromoPage в M1 (магазин на карточке — партнёр акции, не ограничение); каждое промо — один раз на пользователя
-  (таблица использований, повтор → 409 «Promo already used»); промо Amazon в сидах заменить партнёром из списка.
-  Срок промо считается по датам UTC.
-- **Уведомления** выводятся из доставленных заказов пользователя («Your Shipping Delivered»). У пользователя две
-  отметки времени: «очищено до» — «Clear» прячет все текущие уведомления, как в M1; «прочитано до» — уведомления
-  новее неё непрочитанные (бейдж), открытие экрана уведомлений ставит её на сейчас. *(Решение координатора: в M1
-  отметки «прочитано» не было, открытие экрана — самое ожидаемое поведение.)*
-- **Профиль**: имя, e-mail (смена — с проверкой уникальности), город, аватар (статичный, как в M1).
-- Язык, тема и оценка Rate Us остаются в localStorage, как в M1.
+- **Partner stores**: a seed: names from the mockups (American Eagle, DXL, Colson Patisserie, Pet Supplies Plus,
+  Meds Pharmacy, Samsung Service Center), category, address and coordinates inside the service zone.
+- **Demo data** *(coordinator's decision)*. The demo user's orders repeat M1: tracking numbers, stores, amounts and
+  taxes from the mockups are stored as is (the price formula applies only to new orders). Dates are relative to the moment of seeding:
+  one order awaits payment, two are "in progress" with a long flight (hours), the rest were delivered in past months.
+  The demo user is re-seeded on every API start in development mode and in e2e; other users' data
+  is not touched.
+- **Order**: tracking number, store, user, delivery address and coordinates, delivery amount, tax, discount, promo,
+  `created_at`, `paid_at`, flight duration, route. The status is **not stored** but derived:
+  no `paid_at` → `awaiting_payment`; `paid_at + duration` in the future → `in_progress`; otherwise → `delivered`.
+  The stages (accepted / sent / arriving / delivered) are the same flight fractions as in M1 (0 / 5% / 70% / 100%).
+- **Route** is built by the server when the order is created: a smooth curve from the store to the address (move `smoothRoute`
+  from the mocks to the backend). In M4 a simulator will replace it.
+- **Card** (`cards`): brand, last 4 digits, name, expiry, "default". The full number does not go to the server:
+  the browser validates the number (Luhn, brand) and sends only these fields. Deletion and "default" work as in M1,
+  on "Save changes".
+- **Promo**: store, percentage, validity dates. Seeds with dates relative to "today" so the demo does not go stale.
+  The server checks the validity period at payment. *(Coordinator's decisions:)* a promo is a discount on the delivery of any order, as
+  PromoPage behaves in M1 (the store on the card is the promo's partner, not a restriction); each promo can be used once per user
+  (a usage table, a repeat → 409 "Promo already used"); the Amazon promo in the seeds is replaced with a partner from the list.
+  Promo validity is computed by UTC dates.
+- **Notifications** are derived from the user's delivered orders ("Your Shipping Delivered"). The user has two
+  timestamps: "cleared until": "Clear" hides all current notifications, as in M1; "read until": notifications
+  newer than it are unread (badge), and opening the notifications screen sets it to now. *(Coordinator's decision: M1
+  had no "read" mark, and opening the screen is the most expected behavior.)*
+- **Profile**: name, e-mail (changing it checks uniqueness), city, avatar (static, as in M1).
+- Language, theme and the Rate Us rating stay in localStorage, as in M1.
 
-### Цена, зона, время
+### Price, zone, time
 
-- Зона обслуживания — многоугольник Нижнего Манхэттена (южнее Houston St); адрес вне зоны — 422
-  «We don't deliver there yet» на поле адреса.
-- Сервер знает «сейчас» через одну функцию часов; в e2e и pytest её можно зафиксировать или ускорить
-  настройкой — так статусы по времени и скриншоты детерминированы.
-- Цена доставки = $5 + $2 за км по прямой от магазина до адреса, округление до центов; налог 8.875 %;
-  промо уменьшает только сумму доставки (как `quote` в M1).
-- Длительность полёта = расстояние / 40 км/ч + 2 мин подготовки. Для разработки и тестов — множитель ускорения
-  из настроек (e2e — полёт за секунды, как `NEXT_PUBLIC_TRACKING_DURATION_MS` в M1).
-- Сводка перед созданием заказа (`POST /api/orders/quote`) и сам заказ (`POST /api/orders`) считают цену на сервере
-  одинаково; цену из запроса сервер игнорирует.
+- The service zone is a polygon of Lower Manhattan (south of Houston St); an address outside the zone gives 422
+  "We don't deliver there yet" on the address field.
+- The server knows "now" through a single clock function; in e2e and pytest it can be fixed or sped up
+  by a setting, so time-based statuses and screenshots are deterministic.
+- Delivery price = $5 + $2 per km in a straight line from the store to the address, rounded to cents; tax 8.875%;
+  a promo reduces only the delivery amount (like `quote` in M1).
+- Flight duration = distance / 40 km/h + 2 min preparation. For development and tests there is an acceleration multiplier
+  in the settings (in e2e the flight takes seconds, like `NEXT_PUBLIC_TRACKING_DURATION_MS` in M1).
+- The summary before creating an order (`POST /api/orders/quote`) and the order itself (`POST /api/orders`) compute the price on the server
+  identically; the server ignores any price in the request.
 
-### API (форма, детали — исполнителю)
+### API (shape; details are up to the implementer)
 
-REST под `/api`, JSON. Ошибки: `{ "message": "...", "field": "..." }` + код → `ApiError(status, message, field)` на фронте.
-Ресурсы: `auth` (register, login, logout, session), `me` (профиль), `cards`, `shops`, `orders`
-(список, поиск по трек-номеру, получить, quote, создать, оплатить), `orders/{id}/tracking` (маршрут, этапы, время),
-`history` (доставленные, поиск по номеру и магазину, **курсорная** пагинация «новые сверху»), `promos`, `notices`.
-Оплата: `POST /api/orders/{id}/pay` с `cardId` и необязательным `promoId`; CVV в браузере проверяется по формату и
-никуда не отправляется (до Stripe в M4); повторная оплата — 409, гонка двух оплат — одна выигрывает (блокировка строки).
+REST under `/api`, JSON. Errors: `{ "message": "...", "field": "..." }` + a code → `ApiError(status, message, field)` on the frontend.
+Resources: `auth` (register, login, logout, session), `me` (profile), `cards`, `shops`, `orders`
+(list, search by tracking number, get, quote, create, pay), `orders/{id}/tracking` (route, stages, time),
+`history` (delivered, search by number and store, **cursor** pagination, newest first), `promos`, `notices`.
+Payment: `POST /api/orders/{id}/pay` with `cardId` and an optional `promoId`; CVV is checked in the browser by format and
+is sent nowhere (until Stripe in M4); a repeat payment gives 409, and in a race of two payments one wins (row lock).
 
-### Фронтенд
+### Frontend
 
-- `src/api/*` — те же имена функций; тела — `fetch` к `/api/...`. Типы — из OpenAPI (`openapi-typescript`),
-  ручные типы M1 удаляются. `useApi` остаётся; вместо `commit()` — сброс кэша после изменяющих запросов.
-- `RequireSession` спрашивает сессию у сервера (`/api/auth/session`), 401 → `/sign`.
-- Трекинг: `subscribeTracking` берёт маршрут и время с сервера и считает позицию в браузере по `paid_at` и
-  длительности (рисует только позицию; статус — с сервера). Карта и анимация — как сейчас.
-- Подсказки адреса — Mapbox Search в браузере тем же публичным токеном, с ограничением поиска областью зоны.
-  Ошибка Mapbox — понятное сообщение, не пустой список. *(Решения координатора:)* браузер отправляет выбранную
-  подсказку — текст адреса и координаты точки; сервер доверяет точке как месту доставки, которое выбрал сам
-  пользователь, но сам проверяет зону и считает цену и время по ней (так же работают сервисы доставки с булавкой
-  на карте; серверная проверка точки через Mapbox — кандидат в M3). Без токена (свежий клон, e2e) вместо Mapbox
-  подсказки берутся из короткого списка адресов внутри зоны с сервера (`/api/addresses/suggest`), так главный
-  сценарий проходит без внешних сервисов, а e2e не трогает сеть.
-- Вход и регистрация показывают ошибки сервера на полях.
+- `src/api/*`: the same function names; the bodies are `fetch` to `/api/...`. Types come from OpenAPI (`openapi-typescript`),
+  the manual M1 types are removed. `useApi` stays; instead of `commit()`, the cache is reset after state-changing requests.
+- `RequireSession` asks the server for the session (`/api/auth/session`), 401 → `/sign`.
+- Tracking: `subscribeTracking` takes the route and time from the server and computes the position in the browser from `paid_at` and
+  the duration (it draws only the position; the status comes from the server). The map and animation stay as they are.
+- Address suggestions come from Mapbox Search in the browser with the same public token, with the search limited to the zone area.
+  A Mapbox error shows a clear message, not an empty list. *(Coordinator's decisions:)* the browser sends the chosen
+  suggestion: the address text and the point's coordinates; the server trusts the point as the delivery location that the
+  user chose themselves, but checks the zone itself and computes the price and time from it (delivery services with a pin
+  on the map work the same way; a server-side check of the point via Mapbox is a candidate for M3). Without a token (a fresh clone, e2e), instead of Mapbox
+  the suggestions come from a short list of addresses inside the zone from the server (`/api/addresses/suggest`), so the main
+  flow works without external services, and e2e does not touch the network.
+- Sign-in and registration show server errors on the fields.
 
-### Новые экраны (design-agent, утверждает владелец до вёрстки)
+### New screens (design-agent, approved by the owner before layout)
 
-Кнопка «Order delivery» на главной; выбор магазина; ввод адреса с подсказками и ошибкой «вне зоны»;
-сводка (магазин, адрес, цена, налог, ETA) с «Confirm». Обе темы, все состояния (загрузка, пусто, ошибка).
-После «Confirm» — главная с новым заказом в «Awaiting payment» и обычной оплатой.
+An "Order delivery" button on home; store selection; address entry with suggestions and an "outside the zone" error;
+a summary (store, address, price, tax, ETA) with "Confirm". Both themes, all states (loading, empty, error).
+After "Confirm", the home screen with the new order in "Awaiting payment" and the usual payment.
 
-### Порядок работ
+### Order of work
 
-1. Основа бэкенда: compose, база, миграции, сиды, `/api/health`, перенаправление из Next, тестовая инфраструктура.
-2. Вход и сессии 🔒 → 3. Профиль и карты 🔒 → 4. Магазины, заказы, цена, зона, статусы →
-5. Оплата и промо 🔒 → 6. История (курсор), уведомления, трекинг.
-7. Фронтенд переходит на API по модулям; моки удаляются последней задачей модуля.
-8. design-agent рисует «Order delivery» параллельно с 1–6; вёрстка — после утверждения.
-9. e2e и сквозной сценарий: регистрация → заказ доставки → оплата → полёт → доставлен → история → уведомление.
-10. Документы: ADR 0002 (бэкенд и перенаправление), CLAUDE.md (структура `backend/`, проверки), README с запуском
-    и схемой, роадмап (убрать GitHub Actions из M1).
+1. Backend foundation: compose, database, migrations, seeds, `/api/health`, forwarding from Next, test infrastructure.
+2. Sign-in and sessions 🔒 → 3. Profile and cards 🔒 → 4. Stores, orders, price, zone, statuses →
+5. Payment and promo 🔒 → 6. History (cursor), notifications, tracking.
+7. The frontend moves to the API module by module; the mocks are removed in the last task of a module.
+8. design-agent draws "Order delivery" in parallel with 1–6; layout comes after approval.
+9. e2e and an end-to-end scenario: registration → order a delivery → payment → flight → delivered → history → notification.
+10. Documents: ADR 0002 (backend and forwarding), CLAUDE.md (`backend/` structure, checks), README with launch
+    and a diagram, the roadmap (remove GitHub Actions from M1).
 
-### Проверки
+### Checks
 
-- Бэкенд: `uv run pytest` на настоящем PostgreSQL; каждый тест изолирован. Обязательно: вход и сессии, чужие объекты
-  → 404, цена и зона, вывод статуса по времени (управляемые часы), двойная оплата, промо вне срока, отсутствие
-  номера карты и CVV в запросах и базе.
-- Фронтенд: `npm run lint`, `npm run build`, `npm run test:e2e`. e2e поднимает API и Next сам; токена Mapbox в e2e нет
-  (карта — заглушка, адреса — серверный список), сети нет; каждый тест регистрирует своего пользователя или использует
-  демо только на чтение. Существующие тесты M1 переводятся на API; скриншоты в `test-results/screens/` — не эталоны
-  в репозитории, а снимки для сверки с макетами, меняться им можно.
-- Параллельные worktree: у каждой копии свои порты API и Next и своя база (имя из хеша пути, как порт Playwright сейчас).
+- Backend: `uv run pytest` on a real PostgreSQL; each test is isolated. Required: sign-in and sessions, other users' objects
+  → 404, price and zone, deriving the status from time (controllable clock), double payment, an expired promo, no card
+  number or CVV in requests and the database.
+- Frontend: `npm run lint`, `npm run build`, `npm run test:e2e`. e2e starts the API and Next itself; there is no Mapbox token in e2e
+  (the map is a placeholder, addresses are a server list), no network; each test registers its own user or uses the
+  demo read-only. The existing M1 tests are ported to the API; screenshots in `test-results/screens/` are not references
+  in the repository but snapshots for comparison with the mockups, and they may change.
+- Parallel worktrees: each copy has its own API and Next ports and its own database (name from a path hash, like the Playwright port now).
 
-## Оставлено исполнителю
+## Left to the implementer
 
-Точный многоугольник зоны; формат трек-номера новых заказов; структура роутеров и сервисов внутри `backend/app`;
-как именно изолировать тесты (транзакции или пересоздание схемы); выбор Mapbox Search Box или Geocoding v6;
-вид сброса кэша в `useApi`; сколько сид-данных сверх нужных для экранов M1.
+The exact zone polygon; the tracking-number format for new orders; the structure of routers and services inside `backend/app`;
+how exactly to isolate tests (transactions or schema re-creation); the choice of Mapbox Search Box or Geocoding v6;
+the form of the cache reset in `useApi`; how much seed data beyond what the M1 screens need.

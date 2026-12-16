@@ -1,209 +1,209 @@
-# M4 «Real-time и платежи»: полёт ведёт сервер, ETA с событиями, оплата через plata by mono
+# M4 "Real-time and payments": the server drives the flight, ETA with events, payment via plata by mono
 
-Статус: ждёт утверждения владельца (вопросы проверки закрыты). Дата: 2026-12-16.
+Status: awaiting the owner's approval (review questions are closed). Date: 2026-12-16.
 
-## Зачем
+## Why
 
-Dronex — портфолио под AI Full-Stack вакансии (`docs/spec/roadmap.md`). После M3b приложение живёт на
-https://dronex-app.vercel.app, но «живость» пока поддельная: браузер сам двигает дрон по формуле от времени оплаты, а
-оплата — кнопка, которая просто ставит `paid_at`. M4 делает обе вещи настоящими:
+Dronex is a portfolio project aimed at AI Full-Stack job openings (`docs/spec/roadmap.md`). After M3b the app lives at
+https://dronex-app.vercel.app, but the "liveness" is still fake: the browser itself moves the drone by a formula from the payment time, and
+payment is a button that simply sets `paid_at`. M4 makes both real:
 
-- **Real-time**: положение, этапы и ETA рассылает сервер по WebSocket; в полёте случаются ветер и задержки, ETA меняется.
-- **Платёжная интеграция**: настоящий внешний провайдер в тестовом режиме, страница оплаты провайдера, подписанные
-  вебхуки, идемпотентная обработка, отмена с возвратом, история транзакций.
+- **Real-time**: the position, stages and ETA are broadcast by the server over WebSocket; wind and delays happen in flight, and the ETA changes.
+- **Payment integration**: a real external provider in test mode, the provider's payment page, signed
+  webhooks, idempotent handling, cancellation with a refund, transaction history.
 
-Это то, о чём спрашивают на собеседованиях: WebSocket и авторизация отдельного real-time входа, фоновые задачи в async
-Python, вебхуки (подпись, повторы, порядок, идемпотентность), деньги и состояния заказа.
+This is what interviews ask about: WebSocket and authorization of a separate real-time entry point, background tasks in async
+Python, webhooks (signature, retries, ordering, idempotency), money and order states.
 
-## Решения владельца (2026-12-16)
+## Owner's decisions (2026-12-16)
 
-- **Провайдер — plata by mono** (эквайринг monobank) в тестовом режиме. Stripe не открывает аккаунты из Украины (нужна страна,
-  где есть бизнес), указывать чужую страну — нельзя. Тестовый токен владелец получает на api.monobank.ua.
-- **События в полёте — ветер и задержки**, ETA меняется.
-- **Возврат — отмена до вылета**: после подтверждения оплаты заказ 30 секунд стоит в «Accepted» (дрон ещё не вылетел),
-  в это время его можно отменить с полным возвратом. После вылета отмены нет.
-- **Транспорт — WebSocket напрямую в Render по одноразовому пропуску** (подход А ниже).
+- **Provider: plata by mono** (monobank acquiring) in test mode. Stripe does not open accounts from Ukraine (a country
+  with a business is required), and specifying another country is not allowed. The owner gets the test token at api.monobank.ua.
+- **In-flight events: wind and delays**, the ETA changes.
+- **Refund: cancellation before departure**: after payment is confirmed the order stands in "Accepted" for 30 seconds (the drone has not yet taken off),
+  and during this time it can be cancelled with a full refund. After departure there is no cancellation.
+- **Transport: WebSocket directly to Render with a one-time ticket** (approach A below).
 
-## Цели
+## Goals
 
-1. Оплата: «Pay» → страница plata by mono → возврат в Dronex. Заказ считается оплаченным **только по вебхуку** с верной
-   подписью (или по запросу статуса у mono), а не по возврату браузера.
-2. Отмена с возвратом в первые 30 секунд после оплаты; заказ получает состояние «Cancelled», деньги — возврат через mono.
-3. История транзакций: оплаты и возвраты пользователя (сумма, статус, время, заказ).
-4. Полёт ведёт сервер: раз в секунду всем открытым вкладкам пользователя уходит положение дрона по его заказам;
-   этапы «Accepted → Sent → Arriving → Delivered» и ETA приходят с сервера.
-5. События в полёте: встречный ветер и задержки (+N минут), примерно 1–2 на полёт и не на каждом; ETA пересчитывается,
-   событие видно на экране трекинга.
-6. Уведомление о доставке приходит на любом экране приложения (не только на трекинге).
-7. Полёт переживает сон и перезапуск API: состояние восстанавливается из базы, «Delivered» наступает вовремя, даже если
-   никто не смотрел.
-8. Если WebSocket недоступен, трекинг не ломается: опрос `GET /api/orders/{id}/tracking` раз в 2 с и переподключение.
+1. Payment: "Pay" → the plata by mono page → return to Dronex. The order counts as paid **only by a webhook** with a valid
+   signature (or by a status request to mono), not by the browser's return.
+2. Cancellation with a refund in the first 30 seconds after payment; the order gets the "Cancelled" state, and the money is refunded through mono.
+3. Transaction history: the user's payments and refunds (amount, status, time, order).
+4. The server drives the flight: once a second the drone position for their orders is sent to all of the user's open tabs;
+   the stages "Accepted → Sent → Arriving → Delivered" and the ETA come from the server.
+5. In-flight events: headwind and delays (+N minutes), about 1–2 per flight and not on every one; the ETA is recalculated,
+   and the event is visible on the tracking screen.
+6. A delivery notification arrives on any app screen (not only on tracking).
+7. The flight survives API sleep and restart: the state is restored from the database, "Delivered" happens on time even if
+   nobody was watching.
+8. If WebSocket is unavailable, tracking does not break: polling `GET /api/orders/{id}/tracking` every 2 s and reconnecting.
 
-## Не цели
+## Non-goals
 
-- Боевой эквайринг, ФОП, реальные деньги; Stripe; Apple/Google Pay.
-- Управление полётом пользователем или агентом (правило проекта: агент не управляет полётом и маршрутом).
-- Возврат после вылета, частичный возврат, споры (chargeback).
-- Push-уведомления браузера/ОС, e-mail о доставке.
-- Масштабирование real-time на несколько экземпляров API (Render Free — один экземпляр).
+- Live acquiring, a sole proprietorship (FOP), real money; Stripe; Apple/Google Pay.
+- Flight control by the user or the agent (project rule: the agent does not control the flight and route).
+- Refund after departure, partial refund, disputes (chargeback).
+- Browser/OS push notifications, e-mail about delivery.
+- Scaling real-time to several API instances (Render Free is one instance).
 
-## Анти-цели
+## Anti-goals
 
-- Заказ становится оплаченным по слову браузера (redirect, параметр в адресе, запрос клиента без проверки у mono).
-- Вебхук без проверки подписи меняет состояние заказа; повтор или старый вебхук ломает состояние (двойная оплата,
-  «оплачен» после «возвращён»).
-- WebSocket открывает чужие заказы, принимает соединение без пропуска или с чужого сайта, пропуск можно использовать дважды.
-- Номер карты или CVV проходит через наш сервер или браузерный код (только страница mono).
-- Секреты (`MONO_TOKEN`, `PROXY_SECRET`) в репозитории, логах, коде сайта или чате.
-- Полёт «замирает» или теряет задержки после сна/перезапуска API; ETA прыгает назад.
+- An order becomes paid on the browser's word (redirect, a parameter in the address, a client request without verification with mono).
+- A webhook without signature verification changes the order state; a repeated or old webhook breaks the state (double payment,
+  "paid" after "refunded").
+- WebSocket opens someone else's orders, accepts a connection without a ticket or from a foreign site, a ticket can be used twice.
+- A card number or CVV passes through our server or browser code (only the mono page).
+- Secrets (`MONO_TOKEN`, `PROXY_SECRET`) in the repository, logs, site code or chat.
+- The flight "freezes" or loses delays after API sleep/restart; the ETA jumps backward.
 
-## Ограничения
+## Constraints
 
-- Прод как в M3b: Vercel (Next 16, `src/proxy.ts`) → Render Free (FastAPI, Docker, сон 15 мин, один экземпляр) → Neon.
-  Весь `/api/*` — через прокси с секретом (`docs/handover/m3b.md`); исключение M4 — только WebSocket-вход.
-- Прокси Vercel (rewrite на внешний адрес), по имеющимся данным, не проводит WebSocket — поэтому браузер ходит в Render
-  напрямую.
-- Новые пакеты — только с согласия владельца (разрешены владельцем — см. «Ответы владельца»).
-- Вебхук mono приходит на публичный HTTPS-адрес — локально (и в e2e) mono до нас не дотянется: нужен заменитель API mono.
-- Цены в приложении — в долларах (`$`); mono получает сумму в гривне (код 980) по фиксированному курсу.
-- Задачи с платежами, вебхуками, пропуском WebSocket — 🔒 (Opus). Проверки локально перед PR; QA выкладки собирает и
-  запускает Docker-образ (урок M3b).
+- Production as in M3b: Vercel (Next 16, `src/proxy.ts`) → Render Free (FastAPI, Docker, 15-minute sleep, one instance) → Neon.
+  All of `/api/*` goes through the proxy with the secret (`docs/handover/m3b.md`); the M4 exception is only the WebSocket entry.
+- The Vercel proxy (a rewrite to an external address), by the available data, does not pass WebSocket, so the browser goes to Render
+  directly.
+- New packages only with the owner's consent (allowed by the owner, see "Owner's answers").
+- The mono webhook arrives at a public HTTPS address: locally (and in e2e) mono cannot reach us, so a stand-in for the mono API is needed.
+- Prices in the app are in dollars (`$`); mono receives the amount in hryvnia (code 980) at a fixed rate.
+- Tasks with payments, webhooks, the WebSocket ticket are 🔒 (Opus). Checks are local before the PR; the deployment QA builds and
+  runs the Docker image (lesson from M3b).
 
-## Подходы
+## Approaches
 
-**Платёжный провайдер (решение владельца).** ✅ plata by mono, тестовый режим. Отклонено: Stripe — недоступен из Украины;
-LiqPay/WayForPay — те же свойства (подписанный callback, возврат), но слабее подпись (HMAC_MD5/SHA1) и менее современный
-API; собственная имитация провайдера — нет настоящей внешней интеграции.
+**Payment provider (owner's decision).** ✅ plata by mono, test mode. Rejected: Stripe, unavailable from Ukraine;
+LiqPay/WayForPay: the same properties (signed callback, refund), but a weaker signature (HMAC_MD5/SHA1) and a less modern
+API; our own provider imitation: there is no real external integration.
 
-**Транспорт real-time (решение владельца).** ✅ (А) WebSocket напрямую в Render: браузер через обычный `/api` (прокси,
-cookie) получает одноразовый пропуск и открывает `wss://<API>/ws?ticket=…`. Отклонено: (Б) SSE через прокси Vercel — не
-WebSocket, длительность проксируемого ответа ограничена; (В) частый опрос — real-time не показать (остаётся запасным
-путём при обрыве).
+**Real-time transport (owner's decision).** ✅ (A) WebSocket directly to Render: through the normal `/api` (proxy,
+cookie) the browser receives a one-time ticket and opens `wss://<API>/ws?ticket=…`. Rejected: (B) SSE through the Vercel proxy: not
+WebSocket, and the duration of a proxied response is limited; (C) frequent polling: real-time cannot be shown (it remains the fallback
+path on disconnect).
 
-**Где живёт симулятор (решение координатора).** ✅ Фоновая задача asyncio внутри API (lifespan). Отклонено: отдельный
-воркер — на Render Free не завести; отдельный сервис рассылки (Redis pub/sub) — лишняя инфраструктура при одном экземпляре.
+**Where the simulator lives (coordinator's decision).** ✅ An asyncio background task inside the API (lifespan). Rejected: a separate
+worker, which cannot be set up on Render Free; a separate broadcast service (Redis pub/sub): extra infrastructure with a single instance.
 
-**Модель полёта (решение координатора).** ✅ Полёт — **функция от данных в базе**, а не состояние в памяти: при
-подтверждении оплаты сервер сразу записывает план полёта — время вылета (`paid_at + 30 с`), базовую длительность и
-заранее разыгранные события (момент, тип, +секунды). Положение, этап и ETA в любой момент вычисляются из плана и
-текущего времени; клиенту видны только события, момент которых уже наступил (ETA = базовое + задержки наступивших
-событий). Фоновая задача только рассылает тики и отмечает доставку. Так полёт тривиально переживает сон и перезапуск,
-тесты детерминированы (`clock.py`), а ETA меняется для пользователя «неожиданно». Отклонено: симулятор, хранящий
-состояние в памяти и разыгрывающий события на лету, — теряется при перезапуске, сложнее тестировать.
+**Flight model (coordinator's decision).** ✅ The flight is a **function of the data in the database**, not state in memory: when
+payment is confirmed the server immediately writes the flight plan: the departure time (`paid_at + 30 s`), the base duration and
+pre-rolled events (moment, type, +seconds). The position, stage and ETA at any moment are computed from the plan and the
+current time; the client sees only events whose moment has already come (ETA = base + delays of the events that have occurred). A background task
+only broadcasts ticks and marks delivery. This way the flight trivially survives sleep and restart,
+tests are deterministic (`clock.py`), and the ETA changes for the user "unexpectedly". Rejected: a simulator that keeps
+state in memory and rolls events on the fly: it is lost on restart and harder to test.
 
-## Как устроено
+## How it works
 
-### Оплата (plata by mono)
+### Payment (plata by mono)
 
-- **Создание счёта.** `POST /api/orders/{id}/pay` (через прокси, сессия) → API вызывает mono «создать счёт»
-  (`X-Token` = `MONO_TOKEN`): сумма заказа (с учётом промо), `reference` = id заказа, `redirectUrl` =
-  `{APP_URL}/order/{id}/paid`, `webHookUrl` = `{APP_URL}/api/payments/mono/webhook` (через сайт — прокси добавит
-  секрет). Ответ клиенту — `pageUrl`, браузер уходит туда. Повторный «Pay» по тому же неоплаченному заказу отдаёт
-  действующий счёт, а не создаёт второй. Сохранённая карта остаётся вторым способом — имитацией (ответ 4 ниже).
-  Промо применяется как сейчас (скидка только на доставку), но погашается только при успешной оплате.
-- **Транзакции.** Новая таблица (`payments`): заказ, пользователь, `invoice_id` mono, тип (оплата/возврат), сумма и
-  валюта, статус mono, `modified_at` mono, время создания. Без данных карты (кроме маски из вебхука, если она есть —
-  только последние 4 цифры).
-- **Вебхук.** `POST /api/payments/mono/webhook`: подпись `X-Sign` (ECDSA, SHA-256 по сырому телу) проверяется публичным
-  ключом mono (`/api/merchant/pubkey`, кэш; при неверной подписи — один раз обновить ключ и проверить снова). Неверная
-  подпись → `400`, ничего не меняется. Верная → обновить транзакцию **идемпотентно и по порядку**: событие старее
-  сохранённого `modified_at` игнорируется; повтор того же — `200` без изменений. Статус `success` → заказ оплачен
-  (`paid_at` = время подтверждения), пишется план полёта. `failure`/`expired` → заказ остаётся неоплаченным, можно
-  оплатить снова. `reversed` → заказ отменён. Ответ mono — `200` быстро; тяжёлой работы в обработчике нет.
-- **Возврат в приложение.** `/order/{id}/paid` показывает «Confirming payment…» и ждёт подтверждения (сообщение по
-  WebSocket или опрос заказа). Если вебхук не пришёл за ~15 с — API сам спрашивает статус счёта у mono (тот же путь
-  обновления, что у вебхука). Отменённая на странице mono оплата → понятное сообщение и снова «Pay».
-- **Отмена с возвратом.** `POST /api/orders/{id}/cancel`: разрешена, пока сейчас < времени вылета (30 с после
-  подтверждения); иначе `409`. API вызывает mono «отменить/вернуть» по счёту; заказ получает состояние «Cancelling», а
-  «Cancelled» и запись возврата — по вебхуку `reversed` (или по запросу статуса). Полёт по отменяемому заказу не
-  начинается. Промо при возврате (решение координатора): не возвращается пользователю — одноразовое.
-- **Если отмена не подтвердилась** (решение координатора по проверке спецификации). Вызов mono «отменить» упал или mono
-  отказал сразу → `502`/`409` с понятным сообщением, заказ не меняется, полёт идёт по плану. Mono принял отмену →
-  заказ «Cancelling», полёт не начнётся никогда (план не сдвигается); окончательный итог возврата — по вебхуку или
-  сверке. Если mono в итоге сообщил, что возврат не прошёл, заказ остаётся отменённым, а транзакция возврата —
-  «Refund failed» в истории транзакций (сверка повторяет запрос статуса). Отдельного экрана нет.
-- **Сверка** (решение координатора): при старте API и раз в минуту фоновая задача спрашивает у mono статус счетов,
-  которые дольше ~1 минуты в промежуточном состоянии (`payment_pending`, «Cancelling»), — тем же путём обновления, что
-  у вебхука. Так вебхук, потерянный во время сна Render, не оставляет заказ «висеть».
-- **Промо** закрепляется за заказом на время жизни счёта (повторный «Pay» другого заказа с тем же промо — `409`) и
-  погашается окончательно при `success`; `failure`/`expired` освобождают его.
-- **Тело вебхука** проверяется по сырым байтам; на проде убедиться, что прокси Vercel передаёт тело без изменений
-  (иначе подпись не сойдётся) — первым пунктом проверки.
-- **Состояния заказа** (выводятся, как сейчас, но с новыми): `awaiting_payment` → (`payment_pending`, пока счёт создан и
-  не решён) → `in_progress` (этапы `accepted`/`sent`/`arriving`) → `delivered`; ветка `cancelling` → `cancelled`.
-- **Демо-данные.** Сид и «Try demo» создают оплаченные заказы без mono (транзакция с пометкой «demo seed», без
-  `invoice_id`) — иначе демо-аккаунт пришлось бы оплачивать вручную. Неоплаченный заказ демо оплачивается через mono.
-- **Лимит** на создание счёта: на пользователя и IP (по образцу `limits.py`), чтобы «Try demo» не засыпал mono счетами.
+- **Creating an invoice.** `POST /api/orders/{id}/pay` (through the proxy, session) → the API calls mono "create invoice"
+  (`X-Token` = `MONO_TOKEN`): the order amount (with the promo), `reference` = order id, `redirectUrl` =
+  `{APP_URL}/order/{id}/paid`, `webHookUrl` = `{APP_URL}/api/payments/mono/webhook` (via the site; the proxy adds the
+  secret). The response to the client is `pageUrl`, and the browser goes there. A repeated "Pay" on the same unpaid order returns the
+  current invoice rather than creating a second one. The saved card remains a second method, an imitation (answer 4 below).
+  The promo is applied as now (a discount on delivery only), but is redeemed only on successful payment.
+- **Transactions.** A new table (`payments`): order, user, mono `invoice_id`, type (payment/refund), amount and
+  currency, mono status, mono `modified_at`, creation time. No card data (except a mask from the webhook if there is one,
+  only the last 4 digits).
+- **Webhook.** `POST /api/payments/mono/webhook`: the `X-Sign` signature (ECDSA, SHA-256 over the raw body) is verified with mono's public
+  key (`/api/merchant/pubkey`, cached; on an invalid signature, refresh the key once and verify again). An invalid
+  signature → `400`, nothing changes. A valid one → update the transaction **idempotently and in order**: an event older than the
+  stored `modified_at` is ignored; a repeat of the same one → `200` with no changes. Status `success` → the order is paid
+  (`paid_at` = confirmation time), the flight plan is written. `failure`/`expired` → the order stays unpaid and can be
+  paid again. `reversed` → the order is cancelled. The response to mono is a quick `200`; there is no heavy work in the handler.
+- **Return to the app.** `/order/{id}/paid` shows "Confirming payment…" and waits for confirmation (a WebSocket message or
+  order polling). If the webhook has not arrived within ~15 s, the API itself asks mono for the invoice status (the same update path
+  as the webhook). A payment cancelled on the mono page → a clear message and "Pay" again.
+- **Cancellation with a refund.** `POST /api/orders/{id}/cancel`: allowed while now < the departure time (30 s after
+  confirmation); otherwise `409`. The API calls mono "cancel/refund" on the invoice; the order gets the "Cancelling" state, and
+  "Cancelled" and the refund record come from the `reversed` webhook (or from a status request). The flight of a cancelled order does not
+  begin. Promo on refund (coordinator's decision): it is not returned to the user, being one-time.
+- **If the cancellation was not confirmed** (coordinator's decision during spec review). The mono "cancel" call failed or
+  mono refused immediately → `502`/`409` with a clear message, the order does not change, the flight goes by plan. Mono accepted the cancellation →
+  the order is "Cancelling", the flight will never begin (the plan does not shift); the final outcome of the refund comes from the webhook or
+  reconciliation. If mono eventually reports that the refund did not go through, the order stays cancelled, and the refund transaction is
+  "Refund failed" in the transaction history (reconciliation repeats the status request). There is no separate screen.
+- **Reconciliation** (coordinator's decision): at API start and once a minute a background task asks mono for the status of invoices
+  that have been in an intermediate state (`payment_pending`, "Cancelling") for more than ~1 minute, through the same update path as
+  the webhook. This way a webhook lost during Render's sleep does not leave an order "hanging".
+- **Promo** is tied to the order for the lifetime of the invoice (a repeated "Pay" on another order with the same promo → `409`) and
+  is redeemed permanently on `success`; `failure`/`expired` release it.
+- **The webhook body** is verified by raw bytes; on production make sure that the Vercel proxy passes the body unchanged
+  (otherwise the signature will not match): the first item of the check.
+- **Order states** (derived, as now, but with new ones): `awaiting_payment` → (`payment_pending`, while an invoice is created and
+  not resolved) → `in_progress` (stages `accepted`/`sent`/`arriving`) → `delivered`; a branch `cancelling` → `cancelled`.
+- **Demo data.** The seed and "Try demo" create paid orders without mono (a transaction marked "demo seed", with no
+  `invoice_id`), otherwise a demo account would have to be paid for manually. A demo user's unpaid order is paid through mono.
+- **A limit** on creating an invoice: per user and IP (following `limits.py`), so that "Try demo" does not flood mono with invoices.
 
-### Полёт и события
+### Flight and events
 
-- **План полёта** пишется при подтверждении оплаты: `departs_at = paid_at + 30 с`, базовая длительность (`flight_seconds`,
-  как сейчас), события: 0–2 штуки (вероятности — решает исполнитель, чтобы в среднем «1–2 на полёт и не на каждом»),
-  у каждого момент (доля пути), тип (`wind` — дрон летит медленнее, `hold` — зависает) и +секунды (порядка 30–120 с,
-  в сумме не больше ~50% базовой длительности). Случайность — через генератор с зерном от id заказа (воспроизводимо в
-  тестах).
-- **Вычисление** (одна чистая функция, общая для REST, WebSocket и уведомлений): по плану и `now` → доля пути, точка на
-  маршруте, этап, наступившие события, ETA. До `departs_at` — этап `accepted`, дрон у магазина. Ветер растягивает
-  участок, `hold` держит точку; ETA = `departs_at` + базовая + сумма наступивших задержек; ETA не уменьшается.
-- `GET /api/orders/{id}/tracking` отдаёт то же, что WebSocket (маршрут, точку, этап, события, ETA) — для запасного пути.
-- SQL-двойник «доставлен» (`orders.delivered_at`, используется уведомлениями) учитывает задержки и отмену.
-- Статус заказа в списках и истории — из той же функции (как сейчас из `paid_at + duration_s`, только с задержками).
+- **The flight plan** is written when payment is confirmed: `departs_at = paid_at + 30 s`, the base duration (`flight_seconds`,
+  as now), events: 0–2 of them (probabilities are up to the implementer so that on average it is "1–2 per flight and not on every one"),
+  each with a moment (fraction of the path), a type (`wind`: the drone flies slower, `hold`: it hovers) and +seconds (on the order of 30–120 s,
+  in total no more than ~50% of the base duration). Randomness comes from a generator seeded with the order id (reproducible in
+  tests).
+- **Computation** (one pure function shared by REST, WebSocket and notifications): from the plan and `now` → path fraction, point on the
+  route, stage, events that have occurred, ETA. Before `departs_at` the stage is `accepted` and the drone is at the store. Wind stretches
+  a segment, `hold` holds the point; ETA = `departs_at` + base + the sum of the delays that have occurred; the ETA does not decrease.
+- `GET /api/orders/{id}/tracking` returns the same as WebSocket (route, point, stage, events, ETA), for the fallback path.
+- The SQL twin of "delivered" (`orders.delivered_at`, used by notifications) accounts for delays and cancellation.
+- The order status in lists and history comes from the same function (as now from `paid_at + duration_s`, only with delays).
 
 ### WebSocket
 
-- **Пропуск.** `POST /api/realtime/ticket` (через прокси, сессия) → `{ticket, url}`: случайный токен, в базе — хеш,
-  привязка к пользователю, срок 30 с, одноразовый. `url` — `wss://<адрес API>/ws` (из настройки API, не из клиента).
-- **Вход.** `GET /ws?ticket=…` (WebSocket) — единственный путь API, который принимается **без** `X-Proxy-Secret`.
-  Проверки: `Origin` из `ALLOWED_ORIGINS`, пропуск существует, не использован, не истёк → погасить и принять; иначе
-  закрыть до принятия. Лимит соединений на пользователя (например 5) и на IP; IP при прямом входе в Render — из заголовка, который ставит
-  Render (uvicorn запущен с `--no-proxy-headers`, иначе все соединения — с одного адреса балансировщика; как именно —
-  решает исполнитель, только для этого пути). Сообщения от клиента — только «подписаться
-  на заказ X» (только свои заказы); прочее игнорируется.
-- **Рассылка.** Один канал на пользователя. Раз в секунду — положение по заказам в полёте, на которые подписана вкладка;
-  сразу — смена этапа, наступившее событие (с новым ETA), подтверждение оплаты, отмена, доставка. Формат сообщений —
-  JSON с полем `type`; схема — решает исполнитель (одна на REST и WS, типы фронтенда из неё).
-- **Клиент.** Одно соединение на вкладку на всё приложение (уведомление о доставке на любом экране). Обрыв → опрос
-  раз в 2 с + переподключение с паузой (растущей до ~30 с), за новым пропуском. Пока API спит — экран пробуждения
-  M3b покрывает первый `/api` запрос.
-- **Безопасность и прод.** CSP `connect-src` дополняется адресом API (`wss://…`). Адрес Render становится виден в коде
-  сайта — принято (он и так публичный, без секрета отвечает 403). Модель угроз дополняется новым входом.
-- Локально и в e2e: `ws://localhost:<порт API>/ws`, тот же механизм пропуска.
+- **Ticket.** `POST /api/realtime/ticket` (through the proxy, session) → `{ticket, url}`: a random token, a hash in the database,
+  bound to the user, 30 s lifetime, one-time. `url` is `wss://<API address>/ws` (from the API setting, not from the client).
+- **Entry.** `GET /ws?ticket=…` (WebSocket) is the only API path accepted **without** `X-Proxy-Secret`.
+  Checks: `Origin` from `ALLOWED_ORIGINS`, the ticket exists, is unused, is not expired → redeem it and accept; otherwise
+  close before accepting. A limit of connections per user (for example 5) and per IP; the IP on a direct entry to Render comes from the header that
+  Render sets (uvicorn runs with `--no-proxy-headers`, otherwise all connections come from one balancer address; exactly how is
+  up to the implementer, for this path only). Messages from the client are only "subscribe
+  to order X" (only own orders); anything else is ignored.
+- **Broadcast.** One channel per user. Once a second, the position for the in-flight orders the tab is subscribed to;
+  immediately, a stage change, an event that has occurred (with the new ETA), payment confirmation, cancellation, delivery. The message format is
+  JSON with a `type` field; the schema is up to the implementer (one for REST and WS, frontend types derived from it).
+- **Client.** One connection per tab for the whole app (the delivery notification on any screen). On disconnect → polling
+  every 2 s + reconnecting with a pause (growing up to ~30 s), with a new ticket. While the API sleeps, the M3b wake-up screen
+  covers the first `/api` request.
+- **Security and production.** The CSP `connect-src` is extended with the API address (`wss://…`). The Render address becomes visible in the site
+  code, which is accepted (it is public anyway and answers 403 without the secret). The threat model is extended with the new entry point.
+- Locally and in e2e: `ws://localhost:<API port>/ws`, the same ticket mechanism.
 
-### Экраны (design-agent, обе темы, утверждение владельца)
+### Screens (design-agent, both themes, owner's approval)
 
-- Шторка оплаты: выбор способа — «plata by mono» (с подсказкой тестовой карты) или сохранённая карта (подписана как
-  имитация); промо остаётся.
-- «Confirming payment…» после возврата с mono; ошибка/отмена оплаты.
-- Трекинг: этап «Accepted» с обратным отсчётом до вылета и кнопкой «Cancel order»; событие в полёте («Headwind, +2 min»)
-  и обновлённое «Estimated time»; состояние «Cancelled».
-- Уведомление о доставке поверх любого экрана (тост).
-- История транзакций (где в навигации — предложит design-agent; варианты: профиль или меню).
+- The payment sheet: a choice of method, "plata by mono" (with a test-card hint) or a saved card (labelled as an
+  imitation); the promo stays.
+- "Confirming payment…" after returning from mono; payment error/cancellation.
+- Tracking: the "Accepted" stage with a countdown to departure and a "Cancel order" button; an in-flight event ("Headwind, +2 min")
+  and an updated "Estimated time"; the "Cancelled" state.
+- A delivery notification over any screen (a toast).
+- Transaction history (where in the navigation, design-agent will propose; options: profile or menu).
 
-## Ответы владельца на вопросы спецификации (2026-12-16)
+## Owner's answers to the spec questions (2026-12-16)
 
-1. **Тестовый токен mono** выдаётся по личному входу, без ФОП. `MONO_TOKEN` — только в `backend/.env` и в Render.
-2. **Новые пакеты Python разрешены:** `websockets` (WebSocket в uvicorn) и `cryptography` (ECDSA-подпись вебхуков).
-3. **Валюта:** приложение остаётся в `$`; к оплате в mono сумма пересчитывается в гривну по фиксированному курсу из
-   настройки (`MONO_UAH_PER_USD`, значение по умолчанию — исполнитель); в истории транзакций — обе суммы.
-4. **Два способа оплаты** в шторке: «plata by mono» (настоящая тестовая интеграция) и «сохранённая карта» — **имитация**,
-   как сейчас: заказ оплачивается сразу, без провайдера, но тоже пишет транзакцию (провайдер `demo_card`), получает
-   план полёта и может быть отменён до вылета — возврат по имитации мгновенный. В интерфейсе имитация подписана
-   (например «Saved card — demo, no real charge»; текст — design-agent). Карты в профиле остаются как есть.
-5. **Подсказка тестовой карты** на шторке оплаты при выборе mono: «Test mode: use card …» — тестовая карта из
-   официальной документации mono (сверить номер при реализации).
+1. **The mono test token** is issued on personal sign-in, without a sole proprietorship. `MONO_TOKEN` is only in `backend/.env` and in Render.
+2. **New Python packages are allowed:** `websockets` (WebSocket in uvicorn) and `cryptography` (ECDSA webhook signature).
+3. **Currency:** the app stays in `$`; for payment in mono the amount is converted to hryvnia at a fixed rate from a
+   setting (`MONO_UAH_PER_USD`, the default value is up to the implementer); the transaction history shows both amounts.
+4. **Two payment methods** in the sheet: "plata by mono" (a real test integration) and "saved card", an **imitation**,
+   as now: the order is paid immediately, without a provider, but it also writes a transaction (provider `demo_card`), gets a flight
+   plan and can be cancelled before departure; the refund for the imitation is instant. In the interface the imitation is labelled
+   (for example "Saved card — demo, no real charge"; the text is up to design-agent). Cards in the profile stay as they are.
+5. **A test-card hint** on the payment sheet when mono is chosen: "Test mode: use card …", the test card from the
+   official mono documentation (verify the number during implementation).
 
-## Проверка
+## Verification
 
-- pytest: подпись вебхука (верная/неверная/обновлённый ключ), идемпотентность и порядок вебхуков, гонка «вебхук +
-  запрос статуса», отмена до/после вылета, вычисление полёта (события, ETA не уменьшается, переживание перезапуска),
-  пропуск (одноразовый, срок, чужой пользователь, чужой Origin), WebSocket-подписка только на свои заказы.
-- e2e: заменитель API mono (локальный, со своим тестовым ключом ECDSA) — оплата, отмена, возврат; трекинг по WebSocket
-  и запасной опрос; уведомление о доставке; обе темы.
-- Прод (чек-лист в `docs/deploy.md`): оплата тестовой картой mono, вебхук доходит через сайт, отмена с возвратом,
-  WebSocket на Render с пропуском, без пропуска и с чужого Origin — отказ, полёт после сна.
+- pytest: webhook signature (valid/invalid/refreshed key), idempotency and ordering of webhooks, the race "webhook +
+  status request", cancellation before/after departure, flight computation (events, ETA does not decrease, surviving restart),
+  the ticket (one-time, expiry, another user, foreign Origin), a WebSocket subscription only to own orders.
+- e2e: a stand-in for the mono API (local, with its own ECDSA test key): payment, cancellation, refund; tracking over WebSocket
+  and the fallback polling; the delivery notification; both themes.
+- Production (checklist in `docs/deploy.md`): payment with the mono test card, the webhook arrives via the site, cancellation with a refund,
+  WebSocket on Render with a ticket, without a ticket and from a foreign Origin it is refused, the flight after sleep.
 
-## Остаётся исполнителю
+## Left to the implementer
 
-Точные имена таблиц, полей и сообщений; вероятности и размеры событий в заданных рамках; форма плана полёта в базе;
-формат ответа mono и ретраи вызовов к mono (сверить с официальной документацией); устройство заменителя mono для e2e;
-деление на задачи и порядок (план вехи).
+Exact names of tables, fields and messages; probabilities and sizes of events within the given bounds; the shape of the flight plan in the database;
+the mono response format and retries of calls to mono (verify against the official documentation); the design of the mono stand-in for e2e;
+the split into tasks and their order (the milestone plan).
