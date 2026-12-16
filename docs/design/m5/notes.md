@@ -31,3 +31,7 @@ Reuse: `AppHeader` style, `Button`, `Spinner`, `ConfirmDialog`, `LoadError`, `Te
 4. Texts not fixed by the spec, invented here: "How can I help?", "Ask about your orders, delays and payments.", "Clear this chat?", "Something went wrong", "The answer didn't come through. Your question was not saved.", "Try again", "Waiting for the answer…", the demo-only hint ('Tap "Try demo"…'), "Your daily limit resets tomorrow.". "Checking order HS…" is shown as given in the task; the real status will carry the full tracking number.
 5. The IP and service limits reuse the user-limit look with their own text (only three texts are fixed).
 6. `assistant_busy` (409, double send) has no frame: the input is already disabled during a turn.
+
+## Owner's decision (2026-12-17)
+
+Approved as drawn, including proposals 1–6: the home entry card, the "Ask about this order" button on tracking (prefilled, not sent), no tab bar on the chat, the invented texts, the IP and service limits in the user-limit look, no frame for `assistant_busy`.
