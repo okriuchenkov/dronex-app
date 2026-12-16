@@ -65,7 +65,10 @@ New → Web Service из репозитория, Language **Docker**, Root Direc
   - `APP_URL` и `ALLOWED_ORIGINS` — `https://<точный-адрес из Vercel → Domains>`, без `/` в конце и без порта
   - `SESSION_COOKIE_SECURE` — `true`
   - `RESEND_API_KEY`, `MAIL_FROM` — из шага 3
-  - `MONO_TOKEN` (секрет) и, если нужен другой курс, `MONO_UAH_PER_USD` — из шага 3a
+  - `MONO_TOKEN` (секрет) и, если нужен другой курс, `MONO_UAH_PER_USD` (по умолчанию 41.5) — из шага 3a
+  - `PUBLIC_WS_URL` — `wss://<тот же хост, что API_URL в Vercel>/ws`, например `wss://dronex-api-naxe.onrender.com/ws`. Без неё
+    API отдаёт браузеру `ws://localhost:8000/ws`, и живая карта не подключится. Хост должен совпадать с `API_URL`: CSP
+    `connect-src` (`src/lib/csp.ts`) строится из `API_URL`, и сокет на другой хост браузер заблокирует
   - `DEMO_PASSWORD` **не задавать** (демо-пользователь Julia на проде не создаётся)
 - Free-сервис засыпает через 15 минут; первый запрос после сна ~1 минуту (сайт покажет экран пробуждения).
 
@@ -73,7 +76,11 @@ New → Web Service из репозитория, Language **Docker**, Root Direc
 
 New Project из репозитория, ветка `main`. Превью-деплои **выключить** (только Production; у превью другой адрес — проверка
 Origin отклонит вход, а с общими переменными они ходили бы в прод): Settings → Git. Если переключателя нет — Settings → Git →
-**Ignored Build Step**, команда `[ "$VERCEL_ENV" != "production" ]` (exit 0 пропускает сборку не-production деплоев).
+**Ignored Build Step**, команда `[ "$VERCEL_GIT_COMMIT_REF" != "main" ]` (exit 0 пропускает сборку, если ветка не `main`).
+**Не** `[ "$VERCEL_ENV" != "production" ]`: с ней Vercel отменял и production-сборки:
+с #131 по #147 сайт не обновлялся (статус «Canceled by Ignored Build Step»).
+Как заметить: Deployments — у свежего коммита `main` нет production-деплоя или он «Canceled»; тот же статус виден у коммита
+в GitHub. После слияния в `main` стоит убедиться, что появился деплой «Ready».
 Переменные (Production):
 
 - `API_URL` — адрес Render (`https://<сервис>.onrender.com`)
@@ -112,3 +119,9 @@ Origin отклонит вход, а с общими переменными он
   `413` = тело больше 16 КБ, лимит `app/errors.py`). Повторный «Pay» до оплаты — та же страница mono.
 - Отмена такого заказа в первые 30 с: «Cancelling» → «Cancelled», в истории транзакций возврат `success`.
 - В логах Render нет `MONO_TOKEN` и тел вебхуков; без `MONO_TOKEN` сервис стартует.
+- Проверка M4 (2026-12-16, сайт `cabaae1`): CSP `connect-src` страницы содержит `wss://<хост API>`; `/ws` без пропуска, с чужого
+  `Origin` и с повторно использованным пропуском → `403`; с пропуском и подпиской на заказ в полёте приходят `tick` (раз в секунду);
+  вебхук с поддельной подписью через сайт → `400`, Render напрямую → `403`; «Try demo» → заказы с `uahPerUsd` 41.5 и история
+  транзакций; шторка «Pay in UAH» показывает ту же сумму, что и счёт на странице mono; после отмены с возвратом строка оплаты в истории не остаётся «Pending» (открыто, #148); тост доставки на другом экране; обе темы.
+- Клиентский `CF-Connecting-IP` Cloudflare перед Render отклоняет, клиентский `X-Forwarded-For` проходит; обходит ли он лимит
+  20 соединений `/ws` на IP — не проверено (модель угроз, раздел 7).

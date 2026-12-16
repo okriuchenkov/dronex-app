@@ -2,6 +2,11 @@
 
 Мобильное веб-приложение для отслеживания доставки посылок дронами. Контекст и правила — `CLAUDE.md`.
 
+**Оплата и real-time (M4).** Доставка оплачивается через plata by mono в **тестовом режиме** (страница mono, подписанные вебхуки,
+отмена до вылета с возвратом, история транзакций; тестовая карта — любой номер, верный по алгоритму Луна, например
+`4242 4242 4242 4242`; без `MONO_TOKEN` остаётся оплата демо-картой). Полёт дрона ведёт сервер: положение, этапы, ETA с событиями
+(ветер, задержки) приходят по WebSocket. Итог — [`docs/handover/m4.md`](docs/handover/m4.md).
+
 ```
 Браузер ──/api/*──▶ Next.js (proxy.ts) ──▶ FastAPI ──▶ PostgreSQL
  (тот же адрес,        :3000                 :8000        :5432
@@ -73,4 +78,4 @@ e2e сам поднимает API и отдельную базу `dronex_e2e_<h>
 
 Что проверяется только на живом HTTPS-адресе (`client_ip` за прокси, HSTS, `Secure`-cookie, CSP с картой Mapbox,
 расписание чистки), передано вехе «Деплой» — см. [`docs/handover/m3.md`](docs/handover/m3.md); итог M3b и проверка на проде —
-[`docs/handover/m3b.md`](docs/handover/m3b.md).
+[`docs/handover/m3b.md`](docs/handover/m3b.md). Оплата mono и WebSocket на проде (`MONO_TOKEN`, `MONO_UAH_PER_USD`, `PUBLIC_WS_URL`) — `docs/deploy.md`, итог M4 — [`docs/handover/m4.md`](docs/handover/m4.md).
