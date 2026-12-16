@@ -5,7 +5,7 @@ from sqlalchemy import Delete, delete
 
 from app import clock
 from app.db import session_factory
-from app.models import Attempt, AuthSession, PasswordReset, User
+from app.models import Attempt, AuthSession, PasswordReset, RealtimeTicket, User
 
 log = logging.getLogger(__name__)
 KEEP = timedelta(days=1)
@@ -25,6 +25,7 @@ async def run() -> dict[str, int]:
         "password_resets": delete(PasswordReset).where(PasswordReset.created_at < now - KEEP),
         "attempts": delete(Attempt).where(Attempt.created_at < now - KEEP),
         "demo_users": old_demo_users(now),
+        "realtime_tickets": delete(RealtimeTicket).where(RealtimeTicket.expires_at < now - KEEP),
     }
     async with session_factory() as s:
         removed = {t: (await s.execute(q)).rowcount for t, q in stmts.items()}

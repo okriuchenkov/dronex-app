@@ -1,11 +1,13 @@
+import asyncio
 import logging
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 
-from app import cleanup, errors
+from app import cleanup, errors, realtime
 from app.routers import auth, cards, history, me, notices, password_reset, promos, shops
 from app.routers import orders as orders_router
+from app.routers import realtime as realtime_router
 
 # uvicorn configures only its own loggers; give ours (app.*) INFO and a handler, other loggers keep their levels.
 _log = logging.getLogger("app")
@@ -19,7 +21,9 @@ if not _log.handlers:
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     await cleanup.run_safely()  # schedule on the host: the Deploy milestone
+    broadcast = asyncio.create_task(realtime.run())
     yield
+    broadcast.cancel()
 
 
 app = FastAPI(title="Dronex API", lifespan=lifespan)
@@ -33,6 +37,8 @@ app.include_router(orders_router.router)
 app.include_router(history.router)
 app.include_router(notices.router)
 app.include_router(promos.router)
+app.include_router(realtime_router.router)
+realtime.add_schemas(app)
 
 
 @app.get("/api/health")

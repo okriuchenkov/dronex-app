@@ -123,3 +123,12 @@ class PromoRedemption(Base):
     promo_id: Mapped[uuid.UUID] = _fk("promos.id", primary_key=True)
     user_id: Mapped[uuid.UUID] = _fk("users.id", primary_key=True)
     order_id: Mapped[uuid.UUID] = _fk("orders.id")
+
+
+class RealtimeTicket(Base):  # app/realtime.py: a one-time pass for /ws, 30 s
+    __tablename__ = "realtime_tickets"
+    id: Mapped[uuid.UUID] = _id()
+    user_id: Mapped[uuid.UUID] = _fk("users.id", index=True)
+    token_hash: Mapped[str] = mapped_column(String, unique=True)  # sha256
+    expires_at: Mapped[datetime] = _ts()
+    used_at: Mapped[datetime | None] = _ts(nullable=True)

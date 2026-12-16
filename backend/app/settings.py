@@ -25,6 +25,7 @@ class Settings(BaseSettings):
     app_url: str = "http://localhost:3000"
     rate_limit_ip_factor: float = 1  # multiplies only the per-IP attempt limits (e2e: all tests share one IP)
     allowed_origins: str = ""  # comma-separated; empty = the origin of app_url
+    public_ws_url: str = ""  # /ws as the browser reaches it (wss://<Render>/ws); empty = ws://localhost:8000/ws
     proxy_secret: str = ""  # shared with the Next proxy; set = only requests carrying it reach the API (but /api/health)
 
 

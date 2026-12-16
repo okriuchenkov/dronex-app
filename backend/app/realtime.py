@@ -1,0 +1,239 @@
+"""Live flights over WebSocket. The browser comes straight to the API (not through the Next proxy) with a one-time ticket;
+connections live in this process's memory (one API instance, see the M4 spec), one task broadcasts to all of them."""
+import asyncio
+import logging
+import uuid
+from collections import Counter, defaultdict
+from contextlib import suppress
+from dataclasses import dataclass, field
+from datetime import datetime, timedelta
+from typing import Annotated, Literal
+
+from fastapi import FastAPI, WebSocket
+from pydantic import ConfigDict, Field, RootModel
+from sqlalchemy import or_, select, update
+
+from app import clock, flight, orders
+from app.auth import hash_token
+from app.db import session_factory
+from app.limits import ip_key
+from app.models import Order, RealtimeTicket
+from app.schemas import Api
+
+log = logging.getLogger(__name__)
+TICK = 1.0  # seconds between broadcasts: one DB query per tick for all connected users
+TICKET_TTL = timedelta(seconds=30)
+PER_USER, PER_IP, MAX_SUBS = 5, 20, 20  # open connections; subscriptions per connection (oldest dropped)
+SEND_TIMEOUT = 2.0  # a client that does not take a message this long is dropped
+RECENT = timedelta(minutes=1)  # delivered orders stay in the query this long: a delivery is not missed between ticks
+
+
+class _Msg(Api):
+    model_config = ConfigDict(json_schema_serialization_defaults_required=True)  # `type` is always there
+
+
+class WsEventInfo(Api):
+    at: datetime
+    kind: Literal["wind", "hold"]
+    delay_s: int
+
+
+class WsTick(_Msg):  # once a second for every subscribed order in flight
+    type: Literal["tick"] = "tick"
+    order_id: str
+    position: tuple[float, float]
+    progress: float
+    stage: flight.Stage
+    eta: datetime
+
+
+class WsEvent(_Msg):  # the moment a wind/hold happens, with the ETA it pushed back
+    type: Literal["event"] = "event"
+    order_id: str
+    event: WsEventInfo
+    eta: datetime
+
+
+class WsStage(_Msg):
+    type: Literal["stage"] = "stage"
+    order_id: str
+    stage: flight.Stage
+    at: datetime
+
+
+class WsOrder(_Msg):  # payment_status changed: to every tab of the user
+    type: Literal["order"] = "order"
+    order_id: str
+    status: orders.Status
+
+
+class WsDelivered(_Msg):  # to every tab of the user, subscribed or not
+    type: Literal["delivered"] = "delivered"
+    order_id: str
+    tracking_number: str
+
+
+class WsMessage(RootModel):
+    root: Annotated[WsTick | WsEvent | WsStage | WsOrder | WsDelivered, Field(discriminator="type")]
+
+
+class WsSubscribe(Api):  # the only message a client sends
+    type: Literal["subscribe"]
+    order_id: uuid.UUID
+
+
+@dataclass(eq=False)
+class Conn:
+    ws: WebSocket
+    user_id: uuid.UUID
+    ip: str
+    orders: dict[uuid.UUID, None] = field(default_factory=dict)  # subscriptions, oldest first
+
+
+users: dict[uuid.UUID, set[Conn]] = defaultdict(set)
+ips: Counter[str] = Counter()
+_seen: dict[uuid.UUID, dict[uuid.UUID, tuple]] = {}  # user → order → (payment_status, stage, events so far)
+
+
+def ws_ip(ws: WebSocket) -> str:
+    """The visitor's address for the per-IP cap, only on /ws (every other path trusts X-Client-IP from the proxy only).
+    /ws comes straight through Render's edge; Render's DDoS protection is Cloudflare (render.com/docs/custom-domains),
+    which sets CF-Connecting-IP to the connecting client (developers.cloudflare.com/fundamentals/reference/http-headers).
+    Then X-Forwarded-For, then the socket. A forged value only dodges this cap: each connection still needs a ticket
+    from a signed-in session, and PER_USER holds."""
+    h = ws.headers
+    ip = h.get("cf-connecting-ip") or h.get("x-forwarded-for", "").split(",")[0].strip()
+    return ip_key(ip or (ws.client.host if ws.client else ""))
+
+
+async def redeem(token: str) -> uuid.UUID | None:
+    """The ticket's user, once: a single UPDATE, so two tabs racing with one ticket cannot both get it."""
+    now = clock.now()
+    async with session_factory() as db:
+        user_id = await db.scalar(update(RealtimeTicket).where(
+            RealtimeTicket.token_hash == hash_token(token), RealtimeTicket.used_at.is_(None),
+            RealtimeTicket.expires_at > now).values(used_at=now).returning(RealtimeTicket.user_id))
+        await db.commit()
+    return user_id
+
+
+def add(conn: Conn) -> bool:
+    """Register unless a cap is reached (no await inside: check and add are one step)."""
+    if len(users[conn.user_id]) >= PER_USER or ips[conn.ip] >= PER_IP:
+        if not users[conn.user_id]:
+            del users[conn.user_id]
+        return False
+    users[conn.user_id].add(conn)
+    ips[conn.ip] += 1
+    return True
+
+
+def drop(conn: Conn) -> None:
+    conns = users.get(conn.user_id)
+    if not conns or conn not in conns:
+        return
+    conns.discard(conn)
+    ips[conn.ip] -= 1
+    if not ips[conn.ip]:
+        del ips[conn.ip]
+    if not conns:
+        del users[conn.user_id]
+        _seen.pop(conn.user_id, None)
+
+
+def subscribe(conn: Conn, text: str | None) -> None:
+    """Remember the order id; whose order it is the broadcast decides (it only sends the user's own orders)."""
+    try:
+        oid = WsSubscribe.model_validate_json(text or "").order_id
+    except ValueError:  # pydantic's ValidationError included: anything else is ignored
+        return
+    conn.orders.pop(oid, None)
+    conn.orders[oid] = None
+    if len(conn.orders) > MAX_SUBS:
+        del conn.orders[next(iter(conn.orders))]
+
+
+def _messages(o: Order, old: tuple | None, now: datetime) -> tuple[tuple, list[_Msg], list[_Msg]]:
+    """(new snapshot, messages for every tab of the user, messages for tabs subscribed to the order).
+    `old` None = first look after connecting: nothing has "changed" yet."""
+    st = flight.state(o, now) if o.payment_status == "paid" else None
+    snap = (o.payment_status, st and st.stage, len(st.events) if st else 0)
+    oid, to_all, subs = str(o.id), [], []
+    if old and old[0] != snap[0]:
+        to_all.append(WsOrder(order_id=oid, status=orders.status(o, now)))
+    if st:
+        if old and old[1] != st.stage:
+            subs.append(WsStage(order_id=oid, stage=st.stage, at=st.stages[-1]["at"]))
+        for e in st.events[old[2]:] if old else []:
+            subs.append(WsEvent(order_id=oid, event=WsEventInfo(at=e["at"], kind=e["kind"], delay_s=e["delayS"]),
+                                eta=st.eta))
+        if st.stage != "delivered":
+            subs.append(WsTick(order_id=oid, position=st.position, progress=st.progress, stage=st.stage, eta=st.eta))
+        elif old and old[1] != "delivered":
+            to_all.append(WsDelivered(order_id=oid, tracking_number=o.tracking_number))
+    return snap, to_all, subs
+
+
+async def _send(conn: Conn, msgs: list[_Msg]) -> None:
+    try:
+        for m in msgs:
+            await asyncio.wait_for(conn.ws.send_text(m.model_dump_json(by_alias=True)), SEND_TIMEOUT)
+    except Exception:  # a dead or stuck socket: drop it, the others go on
+        drop(conn)
+        with suppress(Exception):
+            await asyncio.wait_for(conn.ws.close(1011), SEND_TIMEOUT)
+
+
+async def tick() -> None:
+    if not users:
+        return
+    now = clock.now()
+    async with session_factory() as db:
+        rows = (await db.scalars(select(Order).where(
+            Order.user_id.in_(list(users)),
+            or_(orders.delivered_at.is_(None), orders.delivered_at > now - RECENT)))).all()
+    by_user = defaultdict(list)
+    for o in rows:
+        by_user[o.user_id].append(o)
+    sends = []
+    for uid, conns in list(users.items()):
+        first, seen = uid not in _seen, _seen.get(uid, {})
+        snaps, to_all, subs = {}, [], defaultdict(list)
+        for o in by_user[uid]:
+            # an order first seen after connecting was unpaid a moment ago (it was created after the last tick)
+            old = None if first else seen.get(o.id, ("unpaid", None, 0))
+            snaps[o.id], all_msgs, subs[o.id] = _messages(o, old, now)
+            to_all += all_msgs
+        _seen[uid] = snaps
+        for conn in list(conns):
+            msgs = to_all + [m for oid in conn.orders for m in subs.get(oid, [])]
+            if msgs:
+                sends.append(_send(conn, msgs))
+    await asyncio.gather(*sends)
+
+
+async def run() -> None:
+    """The broadcast task (lifespan): one per process."""
+    while True:
+        await asyncio.sleep(TICK)
+        try:
+            await tick()
+        except Exception:
+            log.exception("realtime tick failed")
+
+
+def add_schemas(app: FastAPI) -> None:
+    """WebSocket messages are not in FastAPI's OpenAPI: add their schemas, so `npm run gen:api` types them."""
+    base = app.openapi
+
+    def openapi():
+        if not app.openapi_schema:
+            schema = base()
+            ref = "#/components/schemas/{model}"
+            msg = WsMessage.model_json_schema(ref_template=ref, mode="serialization")
+            sub = WsSubscribe.model_json_schema(ref_template=ref)
+            defs = {**msg.pop("$defs"), **sub.pop("$defs", {}), "WsMessage": msg, "WsSubscribe": sub}
+            schema.setdefault("components", {}).setdefault("schemas", {}).update(defs)
+        return app.openapi_schema
+
+    app.openapi = openapi

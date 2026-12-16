@@ -6,6 +6,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from pydantic.alias_generators import to_camel
 from starlette.datastructures import Headers, MutableHeaders
+from starlette.websockets import WebSocketClose
 from starlette.exceptions import HTTPException
 
 from app.settings import settings
@@ -67,6 +68,12 @@ class _Boundaries:
         self.app = app
 
     async def __call__(self, scope, receive, send):
+        if scope["type"] == "websocket":
+            # /ws is the one path that comes straight from the browser, not through the proxy: no secret, so the
+            # page's Origin must be ours. Anything else is closed before accept (uvicorn answers the handshake 403).
+            if scope["path"] != "/ws" or Headers(scope=scope).get("origin") not in _allowed_origins():
+                return await WebSocketClose(code=1008)(scope, receive, send)
+            return await self.app(scope, receive, send)
         if scope["type"] != "http":
             return await self.app(scope, receive, send)
 
