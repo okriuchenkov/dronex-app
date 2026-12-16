@@ -502,6 +502,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/realtime/ticket": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ticket
+         * @description A one-time pass for /ws (through the proxy, with the session cookie): 30 s, only its sha256 is stored, tied to
+         *     the session (the connection is closed when the session goes). The user's spent and dead passes go first.
+         */
+        post: operations["ticket_api_realtime_ticket_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/health": {
         parameters: {
             query?: never;
@@ -807,6 +828,13 @@ export interface components {
             /** Lat */
             lat: number;
         };
+        /** TicketOut */
+        TicketOut: {
+            /** Ticket */
+            ticket: string;
+            /** Url */
+            url: string;
+        };
         /** TrackingOut */
         TrackingOut: {
             /** Orderid */
@@ -873,6 +901,126 @@ export interface components {
             input?: unknown;
             /** Context */
             ctx?: Record<string, never>;
+        };
+        /** WsDelivered */
+        WsDelivered: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "delivered";
+            /** Orderid */
+            orderId: string;
+            /** Trackingnumber */
+            trackingNumber: string;
+        };
+        /** WsEvent */
+        WsEvent: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "event";
+            /** Orderid */
+            orderId: string;
+            event: components["schemas"]["WsEventInfo"];
+            /**
+             * Eta
+             * Format: date-time
+             */
+            eta: string;
+        };
+        /** WsEventInfo */
+        WsEventInfo: {
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "wind" | "hold";
+            /** Delays */
+            delayS: number;
+        };
+        /** WsOrder */
+        WsOrder: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "order";
+            /** Orderid */
+            orderId: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "awaiting_payment" | "payment_pending" | "in_progress" | "delivered" | "cancelling" | "cancelled";
+        };
+        /** WsStage */
+        WsStage: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "stage";
+            /** Orderid */
+            orderId: string;
+            /**
+             * Stage
+             * @enum {string}
+             */
+            stage: "accepted" | "sent" | "arriving" | "delivered";
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+        };
+        /** WsTick */
+        WsTick: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "tick";
+            /** Orderid */
+            orderId: string;
+            /** Position */
+            position: [
+                number,
+                number
+            ];
+            /** Progress */
+            progress: number;
+            /**
+             * Stage
+             * @enum {string}
+             */
+            stage: "accepted" | "sent" | "arriving" | "delivered";
+            /**
+             * Eta
+             * Format: date-time
+             */
+            eta: string;
+        };
+        /** WsMessage */
+        WsMessage: components["schemas"]["WsTick"] | components["schemas"]["WsEvent"] | components["schemas"]["WsStage"] | components["schemas"]["WsOrder"] | components["schemas"]["WsDelivered"];
+        /** WsSubscribe */
+        WsSubscribe: {
+            /**
+             * Type
+             * @constant
+             */
+            type: "subscribe";
+            /**
+             * Orderid
+             * Format: uuid
+             */
+            orderId: string;
         };
     };
     responses: never;
@@ -1724,6 +1872,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    ticket_api_realtime_ticket_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TicketOut"];
                 };
             };
         };
