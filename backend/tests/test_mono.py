@@ -252,6 +252,25 @@ async def test_expired_releases_too(client, clock, fake):
     assert (await row(order_id)).payment_status == "unpaid" and await redemptions() == 0
 
 
+async def test_reversed_while_pending_cancels(client, clock, fake):
+    """The success webhook was lost and mono reversed the payment (e.g. from mono's merchant page): cancelled, a
+    refund on record, and reconcile() stops asking."""
+    order_id, inv = await pending(client, clock, fake)
+    assert (await webhook(client, fake, invoice(inv, "reversed", 5))).status_code == 200
+    assert await status(client, order_id) == "cancelled"
+    assert [(p["kind"], p["status"]) for p in await mine(client, "mono")] == [("refund", "success"), ("payment", "reversed")]
+    clock.advance(600)
+    await payments.reconcile()
+    assert not any("status" in c for c in fake.calls)
+
+
+async def test_odd_bodies_do_not_break(client, clock, fake):
+    order_id, inv = await pending(client, clock, fake)
+    for data in (invoice(inv, None, 1), invoice(inv, "success", 1) | {"modifiedDate": "2026-12-15T12:00:02"}):
+        assert (await webhook(client, fake, data)).status_code == 200
+    assert (await row(order_id)).payment_status == "paid"
+
+
 async def test_unknown_invoice_is_ignored(client, clock, fake):
     order_id, _ = await pending(client, clock, fake)
     assert (await webhook(client, fake, invoice("p2_other", "success", 1))).status_code == 200

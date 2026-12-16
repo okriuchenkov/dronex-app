@@ -1,7 +1,7 @@
 """Money of an order: its total and its transactions (models.Payment); mono's word on them (apply_mono)."""
 import asyncio
 import logging
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from decimal import ROUND_HALF_UP, Decimal
 
 from sqlalchemy import delete, select, update
@@ -31,9 +31,10 @@ def uah_kop(usd: Decimal) -> int:
 
 def _when(value) -> datetime | None:
     try:
-        return datetime.fromisoformat(value)
+        d = datetime.fromisoformat(value)
     except (TypeError, ValueError):
         return None
+    return d if d.tzinfo else d.replace(tzinfo=UTC)
 
 
 async def apply_mono(db: AsyncSession, data: dict) -> None:
@@ -47,7 +48,7 @@ async def apply_mono(db: AsyncSession, data: dict) -> None:
         return
     p = await db.scalar(select(Payment).where(Payment.invoice_id == inv).execution_options(populate_existing=True))
     modified, status = _when(data.get("modifiedDate")), data.get("status")
-    if modified and p.provider_modified_at and modified < p.provider_modified_at:
+    if not isinstance(status, str) or (modified and p.provider_modified_at and modified < p.provider_modified_at):
         return
     current = p.status not in CLOSED  # a pending order has one open invoice; its older, closed ones change nothing
     p.status, p.provider_modified_at = status, modified or p.provider_modified_at
@@ -65,7 +66,7 @@ async def apply_mono(db: AsyncSession, data: dict) -> None:
     item = next((c for c in data.get("cancelList") or [] if refund and isinstance(c, dict)
                  and c.get("extRef") == str(refund.id)), {})
     outcome = "success" if status == "reversed" else item.get("status")
-    if outcome in ("success", "failure") and order.payment_status in ("paid", "cancelling", "cancelled"):
+    if outcome in ("success", "failure") and order.payment_status != "unpaid":
         if refund is None:  # reversed by mono without our cancel (e.g. from mono's merchant page)
             refund = Payment(order_id=order.id, user_id=order.user_id, provider="mono", kind="refund",
                              amount_usd=p.amount_usd, amount_uah_kop=p.amount_uah_kop, created_at=now)
