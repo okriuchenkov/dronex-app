@@ -1,8 +1,11 @@
 # Модель угроз Dronex
 
-Состояние на 2026-12-15, после вехи M3 «Безопасность» ([спецификация](../spec/2026-12-15-m3-security-design.md),
-[план](../plans/2026-12-15-m3-security.md), [handover](../handover/m3.md)). Приложение запускается локально, деплоя пока
-нет: то, что видно только на HTTPS и за прокси хостинга, помечено как задача вехи «Деплой».
+Состояние на 2026-12-16: вехи M3 «Безопасность» ([спецификация](../spec/2026-12-15-m3-security-design.md),
+[план](../plans/2026-12-15-m3-security.md), [handover](../handover/m3.md)) и M3b «Деплой»
+([спецификация](../spec/2026-12-15-m3b-deploy-design.md), [план](../plans/2026-12-15-m3b-deploy.md),
+[handover](../handover/m3b.md)). Код M3b в `main`; схема на проде: браузер → Vercel (Next, `src/proxy.ts`) → Render (API)
+→ Neon (PostgreSQL), инструкция — [`docs/deploy.md`](../deploy.md). Выкладки ещё не было: то, что видно только на живом
+HTTPS-адресе, помечено «проверяется в #122».
 
 Пути ниже даны от корня репозитория. Тесты: pytest лежат в `backend/tests/`, e2e в `tests/e2e/`, unit в `tests/unit/`.
 
@@ -15,7 +18,8 @@
 | Ссылки сброса пароля | письмо, в БД только sha256 (`password_resets`) | Захват аккаунта в течение 30 минут |
 | Данные карт | `cards`: только brand, last4, exp, holder. Номера и CVV API не принимает | Немного: этих полей не хватает для платежа |
 | Заказы и адреса доставки | `orders`, история, уведомления | Персональные данные: где человек живёт и что заказывает |
-| Ключи | SMTP-ключ Resend и `DATABASE_URL` в `backend/.env`, публичный токен Mapbox в `.env.local` | См. раздел 5 |
+| Ключи | Локально: `DATABASE_URL` и SMTP в `backend/.env`, публичный токен Mapbox в `.env.local`. На проде: переменные Render и Vercel, в том числе `PROXY_SECRET` | См. раздел 5 |
+| Демо-аккаунты «Try demo» | `users.is_demo`, `demo-<uuid>@demo.dronex.invalid` с копией демо-данных; живут сутки | Чужие демо-данные (IDOR между посетителями) и место в бесплатной базе Neon |
 | Таблица попыток | `attempts`: `sha256(kind\|ключ)` вместо IP и e-mail | Восстановимые IP и e-mail, см. остаточные риски |
 
 ## 2. Участники
@@ -25,7 +29,10 @@
 - **Чужой пользователь.** Тоже вошёл, но пытается прочитать или изменить чужие заказы и карты (IDOR) или заблокировать
   жертве вход.
 - **Чужой сайт в браузере жертвы.** Пробует CSRF, встраивание во фрейм, кражу через Referer.
-- **Владелец хостинга и журналов.** Видит адреса запросов и журналы Next и API, а также переменные окружения на хостинге.
+- **Владелец хостинга и журналов.** Видит адреса запросов и журналы Next и API, а также переменные окружения на хостинге
+  (Vercel, Render, Neon, Resend).
+- **Посетитель демо.** Аноним, нажавший «Try demo»: получает свой аккаунт и пытается увидеть чужие демо-данные, наплодить
+  аккаунты или исчерпать общий потолок демо.
 - **Соседи по сети (локально).** Порты compose опубликованы на всех интерфейсах, см. остаточные риски.
 
 ## 3. Точки входа
@@ -33,9 +40,11 @@
 | Вход | Где | Защита на входе |
 |---|---|---|
 | Страницы Next | `src/app/**/page.tsx`, через `src/proxy.ts` | CSP с nonce и заголовки страниц |
-| `/api/*` через rewrite Next | `next.config.js` (`API_URL`) → FastAPI | Middleware `_Boundaries` в `backend/app/errors.py`, сессия, лимиты попыток |
-| `/api/*` напрямую на :8000 | `docker-compose.yml` (порт 8000) | То же, что через Next: проверки живут в API, а не в Next |
-| Письма | `backend/app/mail.py`, ссылка сброса `/restore/new#token=…` | Токен во фрагменте, одноразовый, действует 30 минут |
+| `/api/*` через прокси Next | `src/proxy.ts` (`toApi`: rewrite на `API_URL`, читается во время работы) → FastAPI | Прокси ставит `X-Client-IP` и `X-Proxy-Secret`, одноимённые заголовки браузера перезаписывает или удаляет. В API — middleware `_Boundaries` в `backend/app/errors.py`, сессия, лимиты попыток |
+| `/api/*` напрямую (Render; локально :8000) | `backend/start-prod.sh`, `docker-compose.yml` (порт 8000) | При заданном `PROXY_SECRET` без верного секрета — `403 Forbidden`, кроме `GET /api/health`. Без `PROXY_SECRET` (локально) — то же, что через Next: проверки живут в API |
+| `GET /api/health` | `backend/app/main.py` | Без БД и без секрета, отвечает `{"ok": true}`: его вызывает проверка работоспособности Render |
+| «Try demo» `POST /api/auth/demo` | `backend/app/routers/auth.py` (`demo`), `backend/app/demo.py` | Лимиты 5/ч на IP и 300/сутки на сервис, своя копия данных на посетителя |
+| Письма | `backend/app/mail.py` (на проде — HTTP API Resend), ссылка сброса `/restore/new#token=…` | Токен во фрагменте, одноразовый, действует 30 минут |
 | Старт API | `backend/app/main.py` (`lifespan`) | Чистка старых записей, `cleanup.run_safely` |
 
 ## 4. Угрозы (STRIDE) и меры
@@ -48,13 +57,17 @@
 |---|---|---|---|
 | Перебор пароля на входе | Неудачные попытки: e-mail+IP 5/15 мин, IP 30/15 мин, e-mail 30/час; при превышении `429` и `Retry-After` | `backend/app/routers/auth.py` (`LOGIN_*`), `backend/app/limits.py` (`hit`, `forgive`) | `test_limits.py::test_login_limit_per_email_and_ip`, `test_login_limit_per_email_across_ips`, `test_window_slides`, `test_success_does_not_count`; e2e `auth.spec.ts` («Too many attempts…») |
 | Обход лимита параллельными запросами | Проверка и запись в одной транзакции под `pg_advisory_xact_lock`. Попытка записывается до проверки пароля и удаляется при успехе | `limits.py::hit` | `test_limits.py::test_parallel_wrong_logins` (20 одновременных, до Argon2 доходят ровно 5) |
-| Подделка IP через `X-Forwarded-For` | uvicorn работает с `--no-proxy-headers`, IP берётся из адреса соединения, заголовок нигде не читается | `limits.py::client_ip`, `docker-compose.yml`, `backend/Dockerfile`, `playwright.config.ts` | `test_limits.py::test_forged_forwarded_for_ignored` |
+| Подделка IP через `X-Forwarded-For` | uvicorn работает с `--no-proxy-headers` (и на проде), `X-Forwarded-For` нигде не читается | `limits.py::client_ip`, `docker-compose.yml`, `backend/Dockerfile`, `backend/start-prod.sh`, `playwright.config.ts` | `test_limits.py::test_forged_forwarded_for_ignored` |
+| Запросы в API в обход сайта | Общий секрет прокси: при заданном `PROXY_SECRET` запрос без верного `X-Proxy-Secret` получает `403 Forbidden` до всех остальных проверок (сравнение `hmac.compare_digest`); исключение — только `GET /api/health`. Секрет ставит прокси Next из переменной сервера (не `NEXT_PUBLIC_*`), заголовок браузера с тем же именем перезаписывается или удаляется | `backend/app/errors.py` (`_Boundaries`), `settings.py` (`proxy_secret`), `src/proxy.ts` (`toApi`) | `test_proxy_secret.py::test_missing_secret_403`, `test_wrong_secret_403`, `test_health_open`, `test_403_has_api_headers`; e2e `api-boundaries.spec.ts` («the API itself refuses a request without the proxy secret») |
+| Подделка IP посетителя | IP берётся из `X-Client-IP` только у запроса с верным секретом, иначе — адрес соединения. Прокси пишет в `X-Client-IP` заголовок `x-real-ip` только на Vercel (`process.env.VERCEL`; Vercel ставит его сам и перезаписывает клиентский), вне Vercel — `127.0.0.1`. Без `PROXY_SECRET` `X-Client-IP` не читается (поведение M3) | `limits.py::client_ip`, `errors.py::_Boundaries` (`via_proxy`), `src/proxy.ts` | `test_proxy_secret.py::test_client_ip_from_proxy`, `test_no_secret_configured_keeps_m3`; e2e `api-boundaries.spec.ts` («X-Client-IP and X-Proxy-Secret from the browser never reach the API»). Что Vercel перезаписывает `x-real-ip`, проверяется в #122 |
+| Обход лимитов по IP сменой адреса IPv6 | Для всех правил с IP в ключе IPv6 считается по сети `/64`; IPv4, записанный как IPv6 (`::ffff:a.b.c.d`), — как свой IPv4 | `limits.py::ip_key`, `client_ip` | `test_proxy_secret.py::test_ipv6_grouped_by_64`, `test_ipv6_email_ip_key_grouped_by_64`, `test_ip_key` |
 | Попытки, записанные на чужой IP (поле «e-mail» равно IP) | У каждого правила свой `kind`, ключ e-mail+IP — однозначный `json.dumps([email, ip])` | `routers/auth.py`, `limits.py` | `test_limits.py::test_login_email_cannot_charge_an_ip` |
 | Перебор текущего пароля при смене e-mail | 5 неудачных за 15 минут на пользователя | `backend/app/routers/me.py` (`CURRENT_PASSWORD`) | `test_limits.py::test_current_password_limit`; `test_me.py::test_email_change_needs_current_password` |
 | Перебор токена сброса | 20 неудачных подтверждений за 15 минут с IP; токен `token_urlsafe(32)`; действует только самая новая ссылка, 30 минут, один раз | `backend/app/routers/password_reset.py` | `test_limits.py::test_reset_confirm_limit`; `test_password_reset.py::test_token_works_once`, `test_only_newest_token_works`, `test_token_expires_after_30_minutes` |
 | Кража или подделка сессии | Токен случайный, в БД только sha256, cookie HttpOnly и `SameSite=Lax`, срок 30 дней | `backend/app/auth.py` (`start_session`, `current_user`) | `test_auth.py::test_cookie_flags_and_token_stored_hashed`, `test_forged_cookie_is_401`, `test_expired_session_is_401_and_deleted` |
 | Хранение паролей | Argon2id; для неизвестного e-mail проверяется фиктивный хеш | `auth.py` (`hasher`, `_DUMMY_HASH`) | `test_auth.py::test_password_never_stored_plain`, `test_wrong_password_and_unknown_email_look_the_same` |
 | Массовая регистрация | 10 в час с IP | `routers/auth.py` (`REGISTER`) | `test_limits.py::test_register_limit_per_ip` |
+| Вход в демо-аккаунт посторонним | Пароль демо-аккаунта случайный (`token_urlsafe(32)`), хранится только хеш Argon2 и нигде не показывается; адрес на `.invalid`, письма сброса никуда не уходят. Сменить e-mail без пароля нельзя | `backend/app/demo.py` (`create`) | `test_demo.py::test_demo_creates_and_signs_in`, `test_demo_cannot_change_email` |
 
 ### T: изменение данных (Tampering)
 
@@ -83,13 +96,15 @@
 | Перечисление через сброс пароля | Всегда `202`, вся работа в фоне; лимит по IP срабатывает молча | `routers/password_reset.py` | `test_password_reset.py::test_unknown_and_known_email_answer_the_same`; `test_limits.py::test_reset_request_limit_is_silent` |
 | Токен сброса в журналах и Referer | Ссылка `/restore/new#token=…`: фрагмент не уходит на сервер. Страница сразу убирает токен из адреса (`history.replaceState`), `Referrer-Policy: no-referrer` | `password_reset.py` (`_send_link`), `src/app/restore/new/page.tsx`, `src/proxy.ts` | `test_password_reset.py::test_letter_has_link_and_ttl`; e2e `password-reset.spec.ts` (ни один запрос не несёт токен ни в URL, ни в `Referer`) |
 | Чужие заказы и карты (IDOR) | Все выборки идут по `user_id` текущей сессии, на чужое — `404` | `routers/cards.py::_own`, `routers/orders.py` | `test_cards.py::test_foreign_card_is_404`; `test_orders.py::test_foreign_or_missing_order_is_404`; `test_pay.py::test_card_must_be_own` |
+| Демо-посетители видят данные друг друга или владельца | У каждого посетителя свой пользователь `is_demo` с собственной копией данных (номера трекинга уникальны); общего демо-аккаунта на проде нет: сид Julia не запускается (`start-prod.sh` — только `seed --catalog`) | `backend/app/demo.py`, `app/seed.py` (`fill_demo`, `seed_catalog`), `backend/start-prod.sh` | `test_demo.py::test_two_demos_are_isolated` (чужой заказ — `404`, заказы Julia не пересекаются), `test_demo_retries_tracking_collision` |
 | Номер карты и CVV | API их не принимает, хранятся только brand/last4/exp/holder | `routers/cards.py` (`CardIn`), `routers/orders.py` | `test_cards.py::test_number_and_cvv_never_accepted`; `test_pay.py::test_card_details_are_refused` |
-| Кэширование ответов API | На каждом ответе API, включая ошибки, есть `Cache-Control: no-store` и `X-Content-Type-Options: nosniff` | `errors.py::_Boundaries`; для 500 — `errors.py::_crash` | `test_boundaries.py::test_api_headers`, `test_unhandled_error_is_500_json_without_details` |
+| Кэширование ответов API (в браузере и в кэше Vercel) | На каждом ответе API, включая ошибки и `403` секрета, есть `Cache-Control: no-store` и `X-Content-Type-Options: nosniff`. Кэш Vercel для внешних rewrite следует `Cache-Control` ответа, поэтому `no-store` обязателен | `errors.py::_Boundaries`; для 500 — `errors.py::_crash` | `test_boundaries.py::test_api_headers`, `test_unhandled_error_is_500_json_without_details`; `test_proxy_secret.py::test_403_has_api_headers`; e2e `api-boundaries.spec.ts` (через прокси Next). На Vercel проверяется в #122 |
 | Детали ошибок в ответе 500 | `{"message": "Internal server error"}` без текста исключения (traceback уходит только в журнал сервера) | `errors.py::_crash` | `test_boundaries.py::test_unhandled_error_is_500_json_without_details` |
-| Пароли и параметры SQL в журналах | Ошибки БД без параметров; почта пишет в журнал только домен получателя; чистка — только счётчики | `auth.py`, `mail.py`, `cleanup.py` (в журнал идёт только словарь счётчиков `removed`) | `test_auth.py::test_db_errors_do_not_leak_parameters`; `test_password_reset.py::test_smtp_failure_still_202`; для чистки отдельного теста нет, мера видна в коде `cleanup.run` |
+| Пароли и параметры SQL в журналах | Ошибки БД без параметров; почта пишет в журнал только домен получателя и тип ошибки — и по SMTP, и через HTTP API Resend (ключ и текст письма в журнал не попадают); чистка — только счётчики | `auth.py`, `mail.py::send`, `cleanup.py` (в журнал идёт только словарь счётчиков `removed`) | `test_auth.py::test_db_errors_do_not_leak_parameters`; `test_password_reset.py::test_smtp_failure_still_202`; `test_mail.py::test_resend_failure_logs_domain_only`, `test_resend_http_request`, `test_smtp_when_no_key`; для чистки отдельного теста нет, мера видна в коде `cleanup.run` |
+| Превью-деплои ходят в прод-API и прод-базу с общими переменными | Превью Vercel выключены, собирается только Production из `main` (настройка панели Vercel, не код) | `docs/deploy.md`, раздел 5 | Автотеста нет: настройка хостинга, проверяется в #122 |
 | Открытые IP и e-mail в таблице попыток | Хранится только `sha256(kind\|ключ)` | `limits.py::hit`, `models.py::Attempt` | `test_limits.py::test_keys_are_hashed` |
 | MIME-sniffing, лишние API браузера | Для страниц `nosniff` и `Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=()` | `src/proxy.ts` | e2e `security-headers.spec.ts` |
-| Перехват по http | `Strict-Transport-Security: max-age=63072000; includeSubDomains` в production; флаг `Secure` у cookie задаётся настройкой `SESSION_COOKIE_SECURE` | `src/proxy.ts`, `backend/app/settings.py` | Автотеста нет (e2e идут на `next dev`, где HSTS выключен); в production-сборке проверял вручную QA PR #105 |
+| Перехват по http | `Strict-Transport-Security: max-age=63072000; includeSubDomains` в production (без `preload`: `*.vercel.app` — не наш домен); флаг `Secure` у cookie задаётся настройкой `SESSION_COOKIE_SECURE` (на Render — `true`, `docs/deploy.md`) | `src/proxy.ts`, `backend/app/settings.py` | Автотеста нет (e2e идут на `next dev`, где HSTS выключен); в production-сборке проверял вручную QA PR #105. На живом HTTPS проверяется в #122 |
 
 ### D: отказ в обслуживании (Denial of service)
 
@@ -98,7 +113,9 @@
 | Большое тело запроса | Больше 16 КБ — `413`: по `Content-Length` сразу, при потоковой передаче поток обрывается на 16 КБ + 1 чанк, в память целиком не читается. Неверный `Content-Length` — `400` | `errors.py::_Boundaries` (`MAX_BODY`, `capped_receive`) | `test_boundaries.py::test_body_over_16kb_with_length`, `test_body_over_16kb_streamed`, `test_body_at_limit_passes`, `test_bad_content_length` |
 | Нагрузка Argon2 перебором | Лимит проверяется до поиска пользователя и до Argon2 | `routers/auth.py`, `limits.py` | `test_limits.py::test_login_429_same_for_unknown_email` (сверх лимита Argon2 не вызывается) |
 | Спам письмами сброса | Не больше 1 письма в 60 с и 5 в час на пользователя, плюс 10 запросов в час с IP | `routers/password_reset.py` | `test_password_reset.py::test_rate_limit`, `test_concurrent_requests_send_one_letter`; `test_limits.py::test_reset_request_limit_is_silent` |
-| Рост таблиц | При старте API удаляются истёкшие сессии, ссылки сброса и попытки старше суток | `backend/app/cleanup.py`, `main.py::lifespan` | `test_cleanup.py::test_cleanup_removes_only_old`, `test_cleanup_runs_on_startup` |
+| Рост таблиц | При старте API удаляются истёкшие сессии, ссылки сброса, попытки и демо-пользователи старше суток (их заказы, карты и сессии — каскадом). Render Free засыпает, поэтому API стартует заново после каждого сна | `backend/app/cleanup.py`, `main.py::lifespan` | `test_cleanup.py::test_cleanup_removes_only_old`, `test_cleanup_removes_old_demo_users`, `test_cleanup_runs_on_startup` |
+| Заполнение базы демо-аккаунтами | «Try demo»: 5 в час на IP (`/64` для IPv6, правило по IP) и 300 в сутки на весь сервис; проверка и запись под блокировкой, параллельные запросы не проходят сверх лимита. Перед созданием удаляются демо старше суток. Каталог проверяется до лимитов: без него `503`, попытка не расходуется | `routers/auth.py` (`DEMO`, `DEMO_ALL`, `demo`), `backend/app/demo.py` (`catalog`, `purge_old`) | `test_demo.py::test_demo_limit_per_ip`, `test_demo_parallel_does_not_exceed`, `test_demo_global_cap`, `test_purge_old_demos`, `test_demo_without_catalog_is_503_and_free`; e2e `demo.spec.ts` («Try demo limit shows the error») |
+| Повтор изменяющего запроса во время сна API | Экран пробуждения не обрывает и не повторяет запросы по таймеру; повторяется только `GET` при `502/503/504` до 90 с суммарно, `POST` (в том числе «Try demo») — никогда | `src/api/http.ts` (`api`, `GIVE_UP`) | e2e `waking.spec.ts` («slow API shows the waking screen once, the demo request is sent once», «GET 503 is retried, POST is not», «a request hanging for 90 s ends in "Try again"…») |
 
 ### E: повышение привилегий (Elevation of privilege)
 
@@ -113,9 +130,11 @@
 | Секрет | Где лежит | Кто видит | Как сменить |
 |---|---|---|---|
 | Пароль PostgreSQL (`POSTGRES_PASSWORD`, `DATABASE_URL`) | `backend/.env` (в `.gitignore`), контейнер `db` | Владелец; процессы с доступом к файлу | Поменять в `backend/.env` и в самой БД (`ALTER USER`), затем `docker compose up -d` |
-| Пароль демо-пользователя (`DEMO_PASSWORD`) | `backend/.env` | Владелец и все, кому он его дал (это демо-вход) | Поменять в `backend/.env` и перезапустить API: сид пересоздаёт Julia |
-| Ключ API Resend (`SMTP_PASSWORD`) | `backend/.env`; на хостинге — переменные окружения | Владелец, хостинг API | Выпустить новый ключ в Resend, удалить старый, обновить `backend/.env`, `docker compose up -d api` |
-| Токен Mapbox (`NEXT_PUBLIC_MAPBOX_TOKEN`) | `.env.local`; на хостинге — переменная сборки (настраивает веха «Деплой») | **Все**: переменная `NEXT_PUBLIC_*` встраивается в клиентский JS и видна в браузере | Новый токен в кабинете Mapbox, старый удалить, пересобрать. Ограничение токена по URL сайта — требование вехи «Деплой» (сейчас не подтверждено) |
+| Строка базы на проде (`DATABASE_URL`, Neon) | Переменная Render | Владелец, Render, Neon | Сменить пароль роли в Neon, обновить переменную в Render (передеплой) |
+| Секрет прокси (`PROXY_SECRET`) | Переменные Render **и** Vercel (одно значение, `openssl rand -hex 32`) | Владелец, Render, Vercel. В клиентский JS не попадает: переменная сервера, не `NEXT_PUBLIC_*` | Новое значение в обеих панелях, затем Redeploy в Vercel. Пока значения расходятся, API отвечает `403` на всё, кроме `/api/health` |
+| Пароль демо-пользователя (`DEMO_PASSWORD`) | `backend/.env` (локально). На проде **не задаётся**: Julia там не создаётся | Владелец и все, кому он его дал (это демо-вход) | Поменять в `backend/.env` и перезапустить API: сид пересоздаёт Julia |
+| Ключ API Resend (`RESEND_API_KEY` на проде; локально по SMTP — `SMTP_PASSWORD`) | `RESEND_API_KEY` — только переменная Render (в `backend/.env` не задаётся, иначе e2e уйдут мимо Mailpit) | Владелец, Render | Выпустить новый ключ в Resend, удалить старый, обновить переменную в Render |
+| Токен Mapbox (`NEXT_PUBLIC_MAPBOX_TOKEN`) | `.env.local`; на проде — отдельный токен в переменных Vercel, встраивается при сборке | **Все**: переменная `NEXT_PUBLIC_*` встраивается в клиентский JS и видна в браузере | Новый токен в кабинете Mapbox, старый удалить, Redeploy. Прод-токен ограничивается URL сайта (`docs/deploy.md`, раздел 6); что ограничение задано — проверяется в #122 |
 | Пароль демо для e2e | `tests/helpers.ts` (`DEMO_PASSWORD`) | Все, кто видит репозиторий | Не секрет: действует только во временной базе `dronex_e2e_<h>`, которую e2e создаёт и удаляет. С боевым демо-паролем совпадать не должен |
 
 В репозитории только `backend/.env.example` и `.env.example` с пустыми значениями. В `.gitignore` есть `.env`, `/backend/.env`
@@ -147,19 +166,34 @@ JWT, URL с логином и паролем, присваивания `password
 | Ключи в `attempts` — sha256 без секрета | IPv4 (2³²) перебираются за секунды, e-mail находятся по словарю. Для этого нужен доступ к БД, где и так лежат `users` | HMAC с серверным секретом, если таблица когда-нибудь будет выгружаться отдельно |
 | Блокировка входа жертвы | Лимит по e-mail (30 в час с любых IP) позволяет любому заблокировать вход на известный адрес до часа. Сброс пароля при этом работает | Принято спецификацией. Варианты — CAPTCHA или вход по ссылке из письма после лимита (не цели M3) |
 | Перебор с множества IP | Ботнет обходит лимиты по IP. На один e-mail сдерживает только правило «30 в час», то есть около 720 паролей в сутки | Сложные пароли, позже — 2FA |
-| Локально все браузеры за Next — один IP | Next ходит в API с одного адреса, поэтому лимиты по IP общие для всех локальных пользователей (e2e поднимает их через `RATE_LIMIT_IP_FACTOR=1000`) | Веха «Деплой» заменяет `limits.client_ip` на заголовок прокси, которому доверяют только от самого прокси |
+| Локально все браузеры за Next — один IP | Вне Vercel прокси пишет `X-Client-IP: 127.0.0.1` (клиент мог бы подделать `x-real-ip`), поэтому лимиты по IP общие для всех локальных пользователей (e2e поднимает их через `RATE_LIMIT_IP_FACTOR=1000`) | Только локальная разработка. На Vercel IP — из `x-real-ip` (M3b, см. ниже) |
+| Общий `PROXY_SECRET` в двух панелях | Секрет лежит и в Render, и в Vercel. Утечка из любой панели позволяет ходить в API напрямую с любым `X-Client-IP`, то есть обходить все лимиты по IP (лимиты по e-mail и общий потолок демо остаются). Ротация — только в обеих панелях сразу, иначе сайт получает `403` | Ротация по разделу 5. Подпись запросов вместо статического секрета — если появится повод |
+| Доверие к `x-real-ip` Vercel | IP посетителя на проде — то, что Vercel пишет в `x-real-ip`. Что Vercel перезаписывает клиентский заголовок, взято из документации, автотестом не проверяется | Проверяется в #122 (поддельный `X-Client-IP`/`x-real-ip` через сайт не меняет IP). Если заголовки из `src/proxy.ts` не доходят до API — запасной путь из спецификации |
+| Сон Render Free | API засыпает через 15 минут без запросов, первый запрос после сна — около минуты (экран пробуждения). Доступность, не конфиденциальность | Принято владельцем (бесплатный хостинг). Платный тариф — вне M3b |
+| Письма только владельцу | Resend без своего домена (`onboarding@resend.dev`) доставляет только на адрес владельца аккаунта Resend: посетители писем сброса не получат | Принято владельцем. Свой домен — вне M3b |
+| «Try again» после 90 с может создать второй демо-аккаунт | Через 90 с экран пробуждения скрывается и появляется «Try again», но первый `POST /api/auth/demo` не обрывается и может завершиться на сервере. Повтор создаёт ещё один аккаунт; оба тратят лимит 5/ч и живут сутки | Принято: лишний аккаунт ограничен лимитом и чисткой |
+| Общий потолок демо исчерпывается одним атакующим | 300 демо в сутки на весь сервис: с множества IP (или `/64`) любой может выбрать потолок, и до конца окна «Try demo» отвечает `429` всем (DoS демо). Вход и регистрация при этом работают | Принято спецификацией (потолок защищает 1 ГБ Neon). CAPTCHA — если это случится |
+| `HEAD /api/health` → `403` | Без секрета открыт только `GET /api/health`. Мониторинг, который ходит методом `HEAD`, увидит `403` | Render проверяет методом `GET`. Внешний мониторинг (M7) — настраивать на `GET` |
 | Запросы без `Origin` проходят | curl и pytest его не шлют. Браузеры шлют `Origin` на любой `POST/PATCH/PUT/DELETE`, поэтому CSRF это не открывает | Нет |
-| HSTS отдаётся и по http (`next start` локально) | По http браузеры этот заголовок игнорируют, так что вреда нет. Он заработает только на HTTPS | «Деплой»: проверить на живом адресе, решить про `preload` |
-| Cookie без `Secure` локально | `SESSION_COOKIE_SECURE=false` нужен для http://localhost | «Деплой»: `true` на HTTPS |
+| HSTS отдаётся и по http (`next start` локально) | По http браузеры этот заголовок игнорируют, так что вреда нет. Он заработает только на HTTPS. `preload` не добавляем: `*.vercel.app` не наш домен | Проверяется в #122 на живом адресе |
+| Cookie без `Secure` локально | `SESSION_COOKIE_SECURE=false` нужен для http://localhost; на Render задаётся `true` (`docs/deploy.md`) | Проверяется в #122 |
 | `style-src 'unsafe-inline'` | Inline-стили ставят React и Mapbox. Скрипты при этом строгие | Принято спецификацией |
-| Публичный токен Mapbox без подтверждённого ограничения по URL | `NEXT_PUBLIC_MAPBOX_TOKEN` виден любому в браузере; без ограничения по URL его можно использовать на чужом сайте за счёт владельца | «Деплой»: ограничить токен URL сайта в кабинете Mapbox |
-| CSP с настоящей картой Mapbox не проверена | В e2e токена нет. Разрешения для Mapbox проверены только unit-тестом `buildCsp` | Проверяется координатором на dev и вехой «Деплой» на живом адресе: консоль без нарушений CSP |
-| Чистка только при старте API | Если API долго не перезапускается, таблицы растут (медленно: попытки — только на входе и сбросе) | «Деплой»: расписание (cron на хостинге) |
+| Публичный токен Mapbox без подтверждённого ограничения по URL | `NEXT_PUBLIC_MAPBOX_TOKEN` виден любому в браузере; без ограничения по URL его можно использовать на чужом сайте за счёт владельца | Отдельный прод-токен с URL restrictions — `docs/deploy.md`, раздел 6; подтверждается в #122 |
+| CSP с настоящей картой Mapbox не проверена | В e2e токена нет. Разрешения для Mapbox проверены только unit-тестом `buildCsp` | Проверяется в #122 на живом адресе: «Try demo», трекинг с картой, консоль без нарушений CSP |
+| Чистка только при старте API | Cron на Render Free нет. Если API долго не засыпает, истёкшие сессии, ссылки сброса и попытки копятся (медленно). Демо старше суток удаляются ещё и перед каждым новым демо | Расписание — когда появится хостинг с cron (M7) |
 | Порты compose открыты на всех интерфейсах | `5432`, `8000`, `1025`, `8025` доступны из локальной сети. Mailpit (`8025`) показывает письма сброса всем в сети | Локальная разработка. При необходимости привязать к `127.0.0.1:` в `docker-compose.yml` |
-| Origin из `ALLOWED_ORIGINS` и `APP_URL` сравнивается строго по схеме, хосту и порту | Регистр не важен (`_allowed_origins()` приводит к нижнему, `test_boundaries.py::test_origins_case_insensitive`), а явный порт по умолчанию (`https://x:443`) или не та схема (`http` вместо `https`) не совпадут с `Origin` браузера: будет 403, утечки нет | «Деплой»: задать origin со схемой сайта и без порта по умолчанию |
-| Старая форма ссылки `?token=` ещё принимается | Письма до M3 живут 30 минут | Убрать поддержку `?token=` в следующей вехе |
+| Origin из `ALLOWED_ORIGINS` и `APP_URL` сравнивается строго по схеме, хосту и порту | Регистр не важен (`_allowed_origins()` приводит к нижнему, `test_boundaries.py::test_origins_case_insensitive`), а явный порт по умолчанию (`https://x:443`) или не та схема (`http` вместо `https`) не совпадут с `Origin` браузера: будет 403, утечки нет | `docs/deploy.md`: точный адрес из Vercel → Domains, без `/` и порта |
 | Нет журнала аудита | См. «R» | M4 |
 | Dev-зависимости с уязвимостями | См. раздел 6 | Обновить с согласия владельца |
+
+### Закрыто в M3b
+
+| Было в M3 | Чем закрыто |
+|---|---|
+| `client_ip` за прокси хостинга, «X-Forwarded-For за прокси» | `X-Forwarded-For` по-прежнему не читается (`--no-proxy-headers` и в `start-prod.sh`); IP посетителя приходит в `X-Client-IP` только вместе с верным секретом прокси (раздел 4, S). Живой адрес — #122 |
+| Старая форма ссылки `?token=` ещё принимается | `/restore/new` читает только `#token=` (PR #127); e2e `password-reset.spec.ts` («old ?token= link no longer works») |
+| Origin сайта на хостинге | Как задать `APP_URL` и `ALLOWED_ORIGINS` точно — `docs/deploy.md`, раздел 1 |
+| `API_URL` фиксируется при `next build` | Rewrite из `next.config.js` убран, `src/proxy.ts` читает `API_URL` во время работы |
 
 ## 8. Будущие поверхности
 
@@ -168,7 +202,7 @@ JWT, URL с логином и паролем, присваивания `password
   Нужна идемпотентность по id события, иначе повтор события даст двойную оплату. Только тестовый режим, пока владелец
   не скажет иначе. Данные карт по-прежнему не хранить: Stripe Elements (тогда `connect-src`, `frame-src` и `script-src`
   для `js.stripe.com` в CSP). Журнал аудита платежей.
-- **M4, WebSocket (живая карта).** Проверять `Origin` при рукопожатии (`_Boundaries` пропускает не-HTTP), авторизация по
+- **M4, WebSocket (живая карта).** Проверять `Origin` и секрет прокси при рукопожатии (`_Boundaries` пропускает не-HTTP), авторизация по
   cookie, лимит соединений; в CSP `connect-src` — `wss:` своего адреса.
 - **M5–M6, LLM и инструменты агента.** Prompt injection через данные пользователя (адреса, имена, заметки) и через
   результаты инструментов. Инструменты агента — только от имени текущего пользователя и с той же проверкой `user_id`,

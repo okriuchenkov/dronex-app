@@ -3,12 +3,12 @@
 Мобильное веб-приложение для отслеживания доставки посылок дронами. Контекст и правила — `CLAUDE.md`.
 
 ```
-Браузер ──/api/*──▶ Next.js (rewrites) ──▶ FastAPI ──▶ PostgreSQL
+Браузер ──/api/*──▶ Next.js (proxy.ts) ──▶ FastAPI ──▶ PostgreSQL
  (тот же адрес,        :3000                 :8000        :5432
   cookie HttpOnly)
 ```
 
-Браузер говорит только с Next; `/api/*` Next перенаправляет в FastAPI (`API_URL`, по умолчанию `http://localhost:8000`).
+Браузер говорит только с Next; `/api/*` `src/proxy.ts` перенаправляет в FastAPI (`API_URL`, по умолчанию `http://localhost:8000`).
 Решение — `docs/adr/0002-backend-fastapi-same-origin.md`, подробности и ограничения — `docs/handover/m2.md`.
 
 ## Запуск
@@ -29,6 +29,14 @@ API отклоняет изменяющие запросы (`POST/PATCH/PUT/DELE
 После обновления до M3 перезапустите API: `docker compose up -d api`. При старте применится миграция `0003` (таблица попыток `attempts`), а uvicorn запустится с `--no-proxy-headers`.
 
 Ручная проверка production-сборки: `API_URL` (и `PROXY_SECRET`, если он задан у API) `src/proxy.ts` читает во время работы, поэтому задавайте их при запуске: `npm run build && API_URL=http://localhost:8000 npx next start` (на :3000 вместо `npm run dev`; другой порт `-p` добавьте в `ALLOWED_ORIGINS`). Строгая CSP (без `'unsafe-eval'`) и HSTS включены только в такой сборке.
+
+## Деплой
+
+Демо: — (появится после выкладки, #122)
+
+Vercel (Next) → Render (API, Docker) → Neon (PostgreSQL), бесплатные тарифы: API засыпает без запросов, первый заход
+после паузы — до минуты (экран «Waking up the server…»). Посетители входят кнопкой «Try demo». Аккаунты, переменные,
+секрет прокси, откат и чек-лист проверки — [`docs/deploy.md`](docs/deploy.md).
 
 ## Проверки (локально перед PR)
 
@@ -52,7 +60,8 @@ e2e сам поднимает API и отдельную базу `dronex_e2e_<h>
 
 - **Лимиты попыток** (`backend/app/limits.py`): вход, текущий пароль в профиле, регистрация, сброс пароля. Сверх лимита —
   `429 Too many attempts. Try again in N minutes.` и `Retry-After`. В таблице `attempts` только sha256 ключей. IP — адрес
-  соединения (uvicorn с `--no-proxy-headers`), `X-Forwarded-For` не читается.
+  соединения (uvicorn с `--no-proxy-headers`), `X-Forwarded-For` не читается. Если у API задан `PROXY_SECRET`, запросы без
+  него получают `403` (кроме `GET /api/health`), а IP посетителя берётся из `X-Client-IP`, который ставит `src/proxy.ts`.
 - **Границы API** (`backend/app/errors.py`): тело больше 16 КБ — `413`, чужой `Origin` — `403`, только JSON — `415`,
   на всех ответах `Cache-Control: no-store` и `X-Content-Type-Options: nosniff`, 500 без деталей.
 - **Страницы** (`src/proxy.ts`, `src/lib/csp.ts`): CSP с nonce на каждый запрос (в production без `'unsafe-inline'` и
@@ -63,4 +72,5 @@ e2e сам поднимает API и отдельную базу `dronex_e2e_<h>
 - Секреты — только в `backend/.env` и `.env.local` (в git не попадают); данные карт — только brand, last4, exp, holder.
 
 Что проверяется только на живом HTTPS-адресе (`client_ip` за прокси, HSTS, `Secure`-cookie, CSP с картой Mapbox,
-расписание чистки), передано вехе «Деплой» — см. [`docs/handover/m3.md`](docs/handover/m3.md).
+расписание чистки), передано вехе «Деплой» — см. [`docs/handover/m3.md`](docs/handover/m3.md); итог M3b и проверка на проде —
+[`docs/handover/m3b.md`](docs/handover/m3b.md).
