@@ -28,8 +28,15 @@ export function WakingUp() {
     (document.activeElement as HTMLElement | null)?.blur();
     return () => {
       others.forEach((el) => ((el as HTMLElement).inert = false));
-      // Next frame: the button that had focus may be disabled until the request's result is rendered.
-      requestAnimationFrame(() => focused?.isConnected && focused.focus());
+      // The button that had focus may stay disabled for a few frames, until the request's result is rendered:
+      // retry for ~0.5 s, and never take focus from what the user or the page has focused since.
+      let tries = 30;
+      const restore = () => {
+        if (!focused?.isConnected || document.activeElement !== document.body) return;
+        focused.focus();
+        if (document.activeElement !== focused && --tries > 0) requestAnimationFrame(restore);
+      };
+      requestAnimationFrame(restore);
     };
   }, [waking]);
 
