@@ -374,7 +374,7 @@ async def test_refund_failed_kept_cancelled(client, clock, fake):
 @pytest.mark.parametrize("first,then", [("processing", "reversed"), ("reversed", "processing"), ("success", "hold")])
 async def test_confirmed_refund_is_final(client, clock, fake, first, then):
     """#148: while refunding mono sends other invoice statuses; once cancelList (or reversed) confirms the refund the
-    payment is Refunded, and newer webhooks or reconcile() never bring it back to Pending or Paid."""
+    payment is Refunded, and newer webhooks never bring it back to Pending or Paid."""
     order_id, inv = await paid(client, clock, fake)
     clock.set(DEP - timedelta(seconds=1))
     assert (await cancel(client, order_id)).status_code == 200
@@ -385,9 +385,27 @@ async def test_confirmed_refund_is_final(client, clock, fake, first, then):
         refund, payment = await mine(client, "mono")
         assert (refund["status"], payment["status"]) == ("success", "reversed"), (t, s)
     assert await status(client, order_id) == "cancelled"
-    fake.status[inv] = invoice(inv, "processing", 50, cancelList=[item])
+
+
+async def test_reconcile_confirms_refund_while_cancelling(client, clock, fake):
+    """#148 when the webhooks were lost: reconcile() asks mono while the order is still cancelling; an in-between status
+    with cancelList success → Refunded, and a newer in-between answer does not bring it back."""
+    order_id, inv = await paid(client, clock, fake)
+    clock.set(DEP - timedelta(seconds=1))
+    assert (await cancel(client, order_id)).status_code == 200
+    [refund, _] = await mine(client, "mono")
+    item = {"extRef": refund["id"], "status": "success", "createdDate": at(20), "modifiedDate": at(25)}
+    fake.status[inv] = invoice(inv, "processing", 25, cancelList=[item])
     clock.advance(600)
     await payments.reconcile()
+    assert sum("status" in c for c in fake.calls) == 1 and await status(client, order_id) == "cancelled"
+    assert [p["status"] for p in await mine(client, "mono")] == ["success", "reversed"]
+    fake.status[inv] = invoice(inv, "hold", 30, cancelList=[item])
+    clock.advance(600)
+    await payments.reconcile()  # cancelled: not asked again
+    async with session_factory() as s:  # asked anyway (as the payment check would): the newer answer changes nothing
+        await payments.refresh(s, inv)
+    assert sum("status" in c for c in fake.calls) == 2
     assert [p["status"] for p in await mine(client, "mono")] == ["success", "reversed"]
 
 

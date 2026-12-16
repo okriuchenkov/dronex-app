@@ -12,7 +12,7 @@ down_revision = '0008'
 def upgrade() -> None:
     op.execute("UPDATE payments p SET status = 'reversed' WHERE p.provider = 'mono' AND p.kind = 'payment' "
                "AND p.status NOT IN ('failure', 'expired', 'reversed') AND EXISTS (SELECT 1 FROM payments r "
-               "WHERE r.order_id = p.order_id AND r.kind = 'refund' AND r.status = 'success')")
+               "WHERE r.order_id = p.order_id AND r.provider = 'mono' AND r.kind = 'refund' AND r.status = 'success')")
 
 
 def downgrade() -> None:

@@ -3,7 +3,8 @@
 Состояние на 2026-12-16: вехи M3 «Безопасность» ([спецификация](../spec/2026-12-15-m3-security-design.md),
 [план](../plans/2026-12-15-m3-security.md), [handover](../handover/m3.md)) и M3b «Деплой»
 ([спецификация](../spec/2026-12-15-m3b-deploy-design.md), [план](../plans/2026-12-15-m3b-deploy.md),
-[handover](../handover/m3b.md)). Код M3b в `main`; схема на проде: браузер → Vercel (Next, `src/proxy.ts`) → Render (API)
+[handover](../handover/m3b.md)), а также M4 «Real-time и платежи» ([спецификация](../spec/2026-12-16-m4-realtime-payments-design.md),
+[план](../plans/2026-12-16-m4-realtime-payments.md)): WebSocket и оплата через plata by mono. Код M3b и M4 в `main`; схема на проде: браузер → Vercel (Next, `src/proxy.ts`) → Render (API)
 → Neon (PostgreSQL), инструкция — [`docs/deploy.md`](../deploy.md). Выложено: сайт https://dronex-app.vercel.app,
 API https://dronex-api-naxe.onrender.com. То, что видно только на живом HTTPS-адресе, проверено на проде 2026-12-16 (#122,
 результаты по пунктам — [handover M3b](../handover/m3b.md), раздел 5).
