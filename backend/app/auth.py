@@ -76,6 +76,7 @@ async def current_user(db: SessionDep, request: Request) -> User:
         await db.delete(session)
         await db.commit()
         raise ApiError(401, "Sign in again")
+    request.state.session_id = session.id  # realtime tickets are tied to the session
     return user
 
 
