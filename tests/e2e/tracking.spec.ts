@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-import { demoOrderId, loginAs, newCard, newOrder, shot, signUp } from '../helpers';
+import { DELIVERY_TIMEOUT, demoOrderId, loginAs, newCard, newOrder, shot, signUp } from '../helpers';
 
 test('live tracking of a demo order in flight: details, steps from the server', async ({ page }) => {
   const mapbox: string[] = []; // without a token mapbox-gl is not even downloaded
@@ -36,10 +36,11 @@ test('a failed first tracking request is retried: the screen comes up instead of
 });
 
 test('a new paid order flies to Delivered (FLIGHT_SCALE) and lands in the home history', async ({ page }) => {
+  test.slow(); // 30 s before departure
   await signUp(page);
   const order = await newOrder(page, { cardId: (await newCard(page)).id });
   await page.goto(`/track/${order.id}`);
-  await expect(page.locator('[aria-current="step"]')).toContainText('Delivered', { timeout: 10_000 });
+  await expect(page.locator('[aria-current="step"]')).toContainText('Delivered', { timeout: DELIVERY_TIMEOUT });
   await page.getByRole('button', { name: 'Delivery steps' }).click();
   for (const step of await page.getByRole('listitem').all()) await expect(step).toContainText(/\d:\d\d [AP]M/); // every stage has its time
   await page.getByRole('link', { name: 'Back' }).click();

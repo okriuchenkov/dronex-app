@@ -14,7 +14,7 @@ interface TrackingMapProps {
 }
 
 const token = process.env.NEXT_PUBLIC_MAPBOX_TOKEN;
-const GLIDE_MS = 1000; // = the tracking update interval
+const GLIDE_MS = 2000; // = the tracking update interval (src/api/tracking.ts)
 
 const marker = (className: string) => {
   const el = document.createElement('div');
@@ -43,7 +43,7 @@ export default function TrackingMap({ route, position, theme }: TrackingMapProps
     droneEl.current.style.transform = `translate(${p.x}px, ${p.y}px)`;
   }, []);
 
-  // Positions arrive about once a second; glide between them instead of jumping.
+  // Positions arrive about every 2 s; glide between them instead of jumping.
   // ponytail: straight line between two fixes, fine while a fix is a small step along the route.
   useEffect(() => {
     const from = shown.current;

@@ -38,6 +38,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/auth/demo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Demo */
+        post: operations["demo_api_auth_demo_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/auth/logout": {
         parameters: {
             query?: never;
@@ -463,6 +480,21 @@ export interface components {
             /** Isdefault */
             isDefault: boolean;
         };
+        /** EventOut */
+        EventOut: {
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "wind" | "hold";
+            /** Delays */
+            delayS: number;
+        };
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
@@ -531,7 +563,7 @@ export interface components {
              * Status
              * @enum {string}
              */
-            status: "awaiting_payment" | "in_progress" | "delivered";
+            status: "awaiting_payment" | "payment_pending" | "in_progress" | "delivered" | "cancelling" | "cancelled";
             /**
              * Createdat
              * Format: date-time
@@ -632,6 +664,19 @@ export interface components {
             /** Address */
             address: string;
         };
+        /** StageOut */
+        StageOut: {
+            /**
+             * Stage
+             * @enum {string}
+             */
+            stage: "accepted" | "sent" | "arriving" | "delivered";
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+        };
         /** Suggestion */
         Suggestion: {
             /** Label */
@@ -647,24 +692,37 @@ export interface components {
             orderId: string;
             /** Route */
             route: number[][];
+            /** Position */
+            position: [
+                number,
+                number
+            ];
+            /** Progress */
+            progress: number;
             /**
-             * Paidat
-             * Format: date-time
+             * Stage
+             * @enum {string}
              */
-            paidAt: string;
-            /** Durations */
-            durationS: number;
-            /** Stage */
-            stage: string;
+            stage: "accepted" | "sent" | "arriving" | "delivered";
             /** Stages */
-            stages: {
-                [key: string]: unknown;
-            }[];
+            stages: components["schemas"]["StageOut"][];
+            /** Events */
+            events: components["schemas"]["EventOut"][];
             /**
              * Eta
              * Format: date-time
              */
             eta: string;
+            /**
+             * Departsat
+             * Format: date-time
+             */
+            departsAt: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "awaiting_payment" | "payment_pending" | "in_progress" | "delivered" | "cancelling" | "cancelled";
         };
         /** UserOut */
         UserOut: {
@@ -766,6 +824,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    demo_api_auth_demo_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Session"];
                 };
             };
         };
@@ -1125,7 +1203,7 @@ export interface operations {
     list_orders_api_orders_get: {
         parameters: {
             query?: {
-                status?: ("awaiting_payment" | "in_progress" | "delivered") | null;
+                status?: ("awaiting_payment" | "payment_pending" | "in_progress" | "delivered" | "cancelling" | "cancelled") | null;
             };
             header?: never;
             path?: never;
