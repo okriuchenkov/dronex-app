@@ -124,7 +124,9 @@ with a ticket, drops when Render sleeps and carries only server pushes).
 
   Tools reuse the existing query and status code (`orders.status`, `orders.eta`, `flight.state`, the payments and promos
   queries); they do not call the API over HTTP. An order the user does not own is "not found", the same as a wrong
-  number. Unknown or ambiguous order → the tool says so and the model asks which order (e.g. two in flight).
+  number. Unknown order → the tool says so. Several parcels in the air (every demo account has two) → one short line
+  per parcel with its own ETA and delay cause, and the delayed one gets the button; the model asks "which one?" only
+  when the question needs one order (payment, cancelling).
 - Structured output: the agent's output type is a Pydantic model
 
   ```
