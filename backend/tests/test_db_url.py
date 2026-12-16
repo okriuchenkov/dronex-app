@@ -25,3 +25,18 @@ def test_bad_url_error_hides_password(url):
         parse_db_url(url)
     text = str(e.value) + "".join(traceback.format_exception(e.value))
     assert "DATABASE_URL" in text and "S3cretPw" not in text
+
+
+def test_settings_error_hides_other_secrets(monkeypatch):
+    # No DATABASE_URL: pydantic's error would otherwise print input_value, the other settings included.
+    from pydantic import ValidationError
+
+    from app.settings import Settings
+
+    monkeypatch.delenv("DATABASE_URL")
+    monkeypatch.setenv("PROXY_SECRET", "FakeProxySecret123")
+    monkeypatch.setenv("RESEND_API_KEY", "re_FakeResendKey456")
+    with pytest.raises(ValidationError) as e:
+        Settings(_env_file=None)
+    assert "database_url" in str(e.value)
+    assert "FakeProxySecret123" not in str(e.value) and "re_FakeResendKey456" not in str(e.value)

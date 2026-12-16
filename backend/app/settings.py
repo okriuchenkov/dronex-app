@@ -6,7 +6,10 @@ from app.envfile import env_path
 
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_file=env_path(Path(__file__).resolve().parent.parent), extra="ignore")
+    # hide_input_in_errors: a validation error would otherwise print input_value, i.e. every setting, secrets included.
+    model_config = SettingsConfigDict(
+        env_file=env_path(Path(__file__).resolve().parent.parent), extra="ignore", hide_input_in_errors=True
+    )
 
     database_url: str
     demo_password: str = ""
