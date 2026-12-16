@@ -6,7 +6,7 @@ from collections.abc import AsyncIterator
 from pydantic_ai.messages import ModelMessage
 from pydantic_ai.models.function import AgentInfo, DeltaToolCall, DeltaToolCalls, FunctionModel
 
-PAUSE_S = 0.05  # between chunks, so the stream is visibly spread out (tests set 0)
+PAUSE_S = 0.25  # between chunks: a buffering proxy shows as all deltas at once (tests set 0)
 CHUNK = 8  # characters of JSON per chunk
 
 

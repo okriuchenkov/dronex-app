@@ -88,7 +88,8 @@ def _model(name: str, key: str) -> Model:
 
 
 def _status(tool: str, args: dict) -> str:
-    return f"Checking order {args['order']}…" if isinstance(args.get("order"), str) else "Checking your orders…"
+    # `order` comes from the model: shown as text only, and cut to the length of an id
+    return f"Checking order {args['order'][:40]}…" if isinstance(args.get("order"), str) else "Checking your orders…"
 
 
 def _answer(response: ModelResponse) -> str:

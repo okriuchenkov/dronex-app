@@ -4,7 +4,7 @@ import { expect, test } from '@playwright/test';
 test('through Next, a foreign Origin is rejected and API answers are no-store', async ({ request, baseURL }) => {
   const evil = await request.post('/api/auth/logout', { headers: { origin: 'https://evil.example' } });
   expect(evil.status()).toBe(403);
-  expect(await evil.json()).toEqual({ message: 'Forbidden origin', field: null });
+  expect(await evil.json()).toEqual({ message: 'Forbidden origin', field: null, code: null });
   expect(evil.headers()['cache-control']).toBe('no-store');
   expect(evil.headers()['x-content-type-options']).toBe('nosniff');
 
@@ -27,5 +27,5 @@ test('X-Client-IP and X-Proxy-Secret from the browser never reach the API', asyn
 test('the API itself refuses a request without the proxy secret', async ({ request }) => {
   const r = await request.get(`${process.env.PW_API_URL}/api/auth/session`);
   expect(r.status()).toBe(403);
-  expect(await r.json()).toEqual({ message: 'Forbidden', field: null });
+  expect(await r.json()).toEqual({ message: 'Forbidden', field: null, code: null });
 });
