@@ -1,103 +1,103 @@
-# Передача знаний: веха M2b (аккаунт)
+# Handover: milestone M2b (account)
 
-Состояние на 2026-12-15, `main` = `c9dfe80`. Спецификация — [`docs/spec/2026-12-15-m2b-account-design.md`](../spec/2026-12-15-m2b-account-design.md),
-план — [`docs/plans/2026-12-15-m2b-account.md`](../plans/2026-12-15-m2b-account.md), макеты — [`docs/design/m2b-account/`](../design/m2b-account/),
-предыдущая веха — [`m2.md`](m2.md).
+State as of 2026-12-15, `main` = `c9dfe80`. Spec: [`docs/spec/2026-12-15-m2b-account-design.md`](../spec/2026-12-15-m2b-account-design.md),
+plan: [`docs/plans/2026-12-15-m2b-account.md`](../plans/2026-12-15-m2b-account.md), mockups: [`docs/design/m2b-account/`](../design/m2b-account/),
+previous milestone: [`m2.md`](m2.md).
 
-Зачем: закрыть три слабых места входа из M2 до вехи безопасности M3 — заглушку сброса пароля, копящиеся сессии и смену
-e-mail без пароля.
+Why: to close three weak spots of sign-in from M2 before the M3 security milestone: the password reset stub, piling-up sessions and e-mail
+change without a password.
 
-## 1. Что сделано (задачи #85–#89)
+## 1. What was done (tasks #85–#89)
 
-| Задача | PR | Итог |
+| Task | PR | Result |
 |---|---|---|
-| #85 M2b.1 | #91 | Отправка писем по SMTP (`app/mail.py`), Mailpit в `docker compose`, настройки `SMTP_*`, `MAIL_FROM`, `APP_URL` |
-| #86 M2b.2 🔒 | #92 | Сброс пароля: таблица `password_resets` (миграция `0002`), `POST /api/auth/password-reset` и `/confirm`, лимит писем |
-| #87 M2b.3 🔒 | #93 | Вход удаляет истёкшие сессии пользователя; смена e-mail только с текущим паролем, остальные сессии закрываются |
-| #88 M2b.4 | #90 | Макеты «New password», «неверная ссылка», поле «Current password» (утверждены владельцем как есть) |
-| #89 M2b.5 | #94 | Экран `/restore/new`, поле в профиле, e2e полного пути через Mailpit, документация |
+| #85 M2b.1 | #91 | Sending e-mail over SMTP (`app/mail.py`), Mailpit in `docker compose`, the settings `SMTP_*`, `MAIL_FROM`, `APP_URL` |
+| #86 M2b.2 🔒 | #92 | Password reset: the `password_resets` table (migration `0002`), `POST /api/auth/password-reset` and `/confirm`, an e-mail limit |
+| #87 M2b.3 🔒 | #93 | Sign-in deletes the user's expired sessions; e-mail change only with the current password, other sessions are closed |
+| #88 M2b.4 | #90 | Mockups "New password", "invalid link", the "Current password" field (approved by the owner as is) |
+| #89 M2b.5 | #94 | The `/restore/new` screen, the profile field, e2e of the full path through Mailpit, documentation |
 
-Итог: pytest 110, e2e 186 — зелёные.
+Result: pytest 110, e2e 186, all green.
 
-## 2. Как это работает
+## 2. How it works
 
-**Письма.** `app.mail.send(to, subject, text)` — синхронная, `smtplib` + `EmailMessage`, таймаут 10 с. Ошибка SMTP не
-бросается: в лог только `mail to <домен> failed: <тип>`. Адрес сервера — из настроек: по умолчанию Mailpit
-(`localhost:1025`), в реальной работе — Resend. Новых пакетов нет.
+**E-mail.** `app.mail.send(to, subject, text)` is synchronous, `smtplib` + `EmailMessage`, a 10 s timeout. An SMTP error is not
+raised: only `mail to <domain> failed: <type>` goes to the log. The server address comes from the settings: Mailpit by default
+(`localhost:1025`), Resend in real use. No new packages.
 
-**Сброс пароля** (`app/routers/password_reset.py`):
-1. `POST /api/auth/password-reset {email}` → всегда `202` с пустым телом. Вся работа (поиск пользователя, лимит, запись,
-   письмо) идёт в фоне после ответа — так время ответа не выдаёт, есть ли аккаунт.
-2. Фон: своя сессия БД, пользователь блокируется `FOR NO KEY UPDATE` (гонка лимита закрыта, вход и заказы не ждут),
-   лимит — не чаще 1 письма в 60 с и не больше 5 за час. Блокировка снимается до отправки письма.
-3. Токен `secrets.token_urlsafe(32)`, в базе — только sha256. Письмо: тема `Reset your Dronex password`, ссылка
-   `{APP_URL}/restore/new?token=…`, срок 30 минут. *(С M3 — `/restore/new#token=…`, см. [`m3.md`](m3.md).)*
-4. `POST /api/auth/password-reset/confirm {token, password}` → действует только самая новая неиспользованная ссылка
-   пользователя (строка блокируется, гонка двух подтверждений — один 200). Успех: новый пароль, все ссылки погашены,
-   все сессии удалены, новая сессия → `200 {email, name}`. Иначе — `400 This link is invalid or expired`. Короткий пароль
-   → `422` на `password`, ссылка остаётся рабочей.
+**Password reset** (`app/routers/password_reset.py`):
+1. `POST /api/auth/password-reset {email}` → always `202` with an empty body. All the work (user lookup, limit, write,
+   e-mail) runs in the background after the response, so the response time does not reveal whether an account exists.
+2. Background: its own DB session, the user is locked with `FOR NO KEY UPDATE` (the limit race is closed, sign-in and orders do not wait),
+   the limit is no more than 1 e-mail per 60 s and no more than 5 per hour. The lock is released before the e-mail is sent.
+3. The token is `secrets.token_urlsafe(32)`, and only its sha256 is in the database. The e-mail: subject `Reset your Dronex password`, link
+   `{APP_URL}/restore/new?token=…`, valid for 30 minutes. *(Since M3 it is `/restore/new#token=…`, see [`m3.md`](m3.md).)*
+4. `POST /api/auth/password-reset/confirm {token, password}` → only the user's newest unused link works
+   (the row is locked, in a race of two confirmations there is one 200). On success: a new password, all links consumed,
+   all sessions deleted, a new session → `200 {email, name}`. Otherwise `400 This link is invalid or expired`. A short password
+   → `422` on `password`, and the link stays usable.
 
-**Сессии.** `start_session` удаляет истёкшие сессии этого пользователя. `app.auth.drop_sessions(db, user_id, keep=None)`
-удаляет сессии пользователя, кроме сессии из cookie `keep`; не коммитит.
+**Sessions.** `start_session` deletes this user's expired sessions. `app.auth.drop_sessions(db, user_id, keep=None)`
+deletes the user's sessions except the one from the `keep` cookie; it does not commit.
 
-**Смена e-mail.** `PATCH /api/me` принимает `currentPassword`. Если нормализованный e-mail другой: пароль проверяется
-раньше занятости адреса (`400 Wrong password` на `currentPassword`, ничего не сохраняется), при успехе закрываются все
-сессии, кроме текущей. Тот же адрес в другом регистре или с пробелами — не смена.
+**E-mail change.** `PATCH /api/me` accepts `currentPassword`. If the normalized e-mail is different: the password is checked
+before whether the address is taken (`400 Wrong password` on `currentPassword`, nothing is saved), and on success all
+sessions except the current one are closed. The same address in a different case or with spaces is not a change.
 
-**Фронтенд.**
-- `/restore/new` (`src/app/restore/new/page.tsx`): токен читается из адреса и сразу убирается (`history.replaceState`);
-  для пути задан `Referrer-Policy: no-referrer` в `next.config.js` *(с M3 — в `src/proxy.ts`)*. Нет токена или ответ 400 —
-  экран «This link is invalid or expired» с подписью «Password recovery links work once and for 30 minutes.» и ссылкой
-  «Request a new link».
-- Профиль: поле «Current password» появляется только при изменённом e-mail; ошибка — под полем.
-- Клиент: `confirmPasswordReset(token, password)`, `updateMe({ name?, email?, currentPassword? })`.
-- `PasswordField` принимает `placeholder`.
+**Frontend.**
+- `/restore/new` (`src/app/restore/new/page.tsx`): the token is read from the address and removed at once (`history.replaceState`);
+  the path has `Referrer-Policy: no-referrer` in `next.config.js` *(since M3 in `src/proxy.ts`)*. No token or a 400 response gives
+  the "This link is invalid or expired" screen with the caption "Password recovery links work once and for 30 minutes." and the link
+  "Request a new link".
+- Profile: the "Current password" field appears only when the e-mail is changed; the error is under the field.
+- Client: `confirmPasswordReset(token, password)`, `updateMe({ name?, email?, currentPassword? })`.
+- `PasswordField` accepts `placeholder`.
 
-## 3. Как запустить
+## 3. How to run
 
 ```bash
-docker compose up -d                 # db + api + mail (Mailpit); после смены compose — docker compose up -d api
+docker compose up -d                 # db + api + mail (Mailpit); after changing compose: docker compose up -d api
 npm run dev                          # http://localhost:3000
 ```
 
-Письма локально — в ящике Mailpit: http://localhost:8025.
+Locally, e-mails are in the Mailpit inbox: http://localhost:8025.
 
-**Настоящая почта через Resend.** Без своего домена Resend шлёт только на e-mail владельца аккаунта Resend — для демо
-этого достаточно (решение владельца). В `backend/.env` (имена — в `backend/.env.example`): `SMTP_HOST=smtp.resend.com`,
-`SMTP_PORT=587`, `SMTP_USER=resend`, `SMTP_PASSWORD=<ключ API Resend>`, `SMTP_STARTTLS=true`; затем `docker compose up -d api`.
-Для демо на Vercel — `APP_URL` с адресом сайта.
+**Real e-mail via Resend.** Without its own domain, Resend sends only to the e-mail of the Resend account owner, which is enough
+for the demo (owner's decision). In `backend/.env` (names are in `backend/.env.example`): `SMTP_HOST=smtp.resend.com`,
+`SMTP_PORT=587`, `SMTP_USER=resend`, `SMTP_PASSWORD=<Resend API key>`, `SMTP_STARTTLS=true`; then `docker compose up -d api`.
+For the Vercel demo, `APP_URL` with the site address.
 
-## 4. Как проверить
+## 4. How to check
 
 ```bash
 docker compose up -d db mail
-cd backend && uv run pytest          # письма подменяются фикстурой outbox — в сеть ничего не уходит
-npm run lint && npm run build && npm run test:e2e   # e2e читают письма из Mailpit (readMail в tests/helpers.ts)
+cd backend && uv run pytest          # e-mails are replaced by the outbox fixture, nothing goes to the network
+npm run lint && npm run build && npm run test:e2e   # e2e read e-mails from Mailpit (readMail in tests/helpers.ts)
 ```
 
-API, который поднимает Playwright, всегда шлёт в Mailpit: `playwright.config.ts` задаёт ему `SMTP_*` и `APP_URL`, так что
-ключ Resend из `backend/.env` в тесты не попадает.
+The API that Playwright starts always sends to Mailpit: `playwright.config.ts` sets its `SMTP_*` and `APP_URL`, so the
+Resend key from `backend/.env` does not get into the tests.
 
-**Живая проверка API агентами** — только тем же способом, что Playwright, адрес базы не печатается:
-`tests/e2e/e2e_db.py setup`, затем `DATABASE_URL="$(… e2e_db.py url)" uvicorn … --no-proxy-headers` (с M3 обязательно:
-иначе uvicorn берёт IP из `X-Forwarded-For` и лимиты попыток обходятся), в конце `e2e_db.py drop`.
-Тестовые адреса — `@example.org`.
+**Live API checks by agents** go only the same way as Playwright, and the database address is not printed:
+`tests/e2e/e2e_db.py setup`, then `DATABASE_URL="$(… e2e_db.py url)" uvicorn … --no-proxy-headers` (mandatory since M3:
+otherwise uvicorn takes the IP from `X-Forwarded-For` and the attempt limits can be bypassed), and finally `e2e_db.py drop`.
+Test addresses are `@example.org`.
 
-## 5. Уроки вехи
+## 5. Lessons of the milestone
 
-- Не `git commit -a` в основной копии: у владельца бывают свои локальные правки (так в main попала правка
-  `.claude/settings.json` — владелец её оставил: `gh pr merge` теперь без подтверждения).
-- Агенты не пересоздают контейнеры владельца: Mailpit запускал координатор, `api` пересоздаёт владелец.
-- Отправку писем в коде вызывать через модуль (`mail.send`) — иначе подмена в тестах не срабатывает.
-- Сквозной e2e `journey` трижды падал под нагрузкой и проходил при повторе — разбирается отдельно перед M3.
+- No `git commit -a` in the main copy: the owner sometimes has local edits of their own (that is how an edit to
+  `.claude/settings.json` got into main; the owner kept it: `gh pr merge` now runs without confirmation).
+- Agents do not recreate the owner's containers: the coordinator started Mailpit, and the owner recreates `api`.
+- Call e-mail sending in code through the module (`mail.send`), otherwise the substitution in tests does not work.
+- The end-to-end `journey` failed three times under load and passed on retry; it will be investigated separately before M3.
 
-## 6. Отложено (M3 и позже)
+## 6. Deferred (M3 and later)
 
-Что закрыто в M3 — [`m3.md`](m3.md).
+What was closed in M3 is in [`m3.md`](m3.md).
 
-- ~~Перебор пароля на входе и в `PATCH /api/me` не ограничен~~ — закрыто в M3 (#99, лимиты попыток).
-- ~~Токен сброса остаётся в журнале запросов Next при первом открытии ссылки~~ — закрыто в M3 (#101, `#token=`).
-- ~~Старые строки `password_resets` не удаляются~~ — закрыто в M3 (#103, `app/cleanup.py`).
-- ~~Скриншот пустой формы «New password» в e2e снимается после ошибки~~ — исправлено в M3 (PR #109).
-- Подтверждение e-mail при регистрации и нового e-mail письмом, смена пароля из профиля — не делались.
-- Остальное отложенное из M2 — [`m2.md`](m2.md), раздел 6.
+- ~~Password guessing on sign-in and in `PATCH /api/me` is not limited~~: closed in M3 (#99, attempt limits).
+- ~~The reset token stays in the Next request log when the link is first opened~~: closed in M3 (#101, `#token=`).
+- ~~Old `password_resets` rows are not deleted~~: closed in M3 (#103, `app/cleanup.py`).
+- ~~The screenshot of the empty "New password" form in e2e is taken after an error~~: fixed in M3 (PR #109).
+- E-mail confirmation at registration and of a new e-mail, password change from the profile: not done.
+- The rest of the deferred items from M2 are in [`m2.md`](m2.md), section 6.

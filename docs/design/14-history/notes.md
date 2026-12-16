@@ -1,25 +1,25 @@
-# M1.12 История доставок и пустые состояния — заметки (итерация 2)
+# M1.12 Delivery history and empty states: notes (iteration 2)
 
-Файл: `index.html` (рамки 390 px, тёмная и светлая тема, без внешних ресурсов).
+File: `index.html` (390 px frames, dark and light theme, no external resources).
 
-## Что изменилось в этой итерации
-- **Группировка по месяцам** (решение владельца): заголовок «June 2023» (Kallisto 18 px) над группой карточек. Заголовок не липкий (можно sticky при разработке).
-- **Load more**: кнопка внизу (ghost, 52 px); загрузка (disabled, спиннер + «Loading…», `aria-busy`, при reduced-motion без анимации); конец списка («All deliveries loaded», без кнопки); ошибка подгрузки (инлайн «Couldn’t load more deliveries.» + «Try again» 44 px, загруженное остаётся); focus на кнопке (обводка 3 px цветом текста).
-- **Поиск по-прежнему работает**, результаты тоже по месяцам (3 результата, 1 результат); «Nothing found» без изменений.
-- Скелетон загрузки — с заголовком месяца.
-- **Токены**: убраны все собственные значения; цвета 1:1 из `src/app/tokens.css` (main): `--color-text-secondary` #a9a9a9 / #595959, `--color-link` #ff6b6d / #ba1b1d, `--color-border` #404040 / #dddddd, `--color-success` #008000 (задача #34 сменит тёмную на #3FB950; на этих экранах success не используется). Остались только алиасы раскладки (`--page`, `--card`, `--skel` ссылаются на токены). Убраны `--chip` и шрифт Inter с Google Fonts (внешних ресурсов нет; запасной шрифт — системный sans-serif). В всегда-тёмной шапке главной осталось литеральное #A9A9A9 (= тёмное значение токена).
-- Следствие токенов: `--color-border` в тёмной теме (#404040) почти сливается с фоном #101010, поэтому рамка ghost-кнопок («Load more», «Clear search») — `--color-text-secondary`; disabled-состояние — `--color-border`.
-- Фокус-кольцо кнопки — цвет текста из токена (без собственных rgba).
+## What changed in this iteration
+- **Grouping by month** (owner's decision): a "June 2023" heading (Kallisto 18 px) above a group of cards. The heading is not sticky (it can be made sticky during development).
+- **Load more**: a button at the bottom (ghost, 52 px); loading (disabled, spinner + "Loading…", `aria-busy`, no animation under reduced-motion); end of list ("All deliveries loaded", no button); load error (inline "Couldn’t load more deliveries." + a 44 px "Try again", already loaded items stay); focus on the button (3 px outline in the text color).
+- **Search still works**, and results are also grouped by month (3 results, 1 result); "Nothing found" is unchanged.
+- The loading skeleton includes the month heading.
+- **Tokens**: all custom values removed; colors are 1:1 from `src/app/tokens.css` (main): `--color-text-secondary` #a9a9a9 / #595959, `--color-link` #ff6b6d / #ba1b1d, `--color-border` #404040 / #dddddd, `--color-success` #008000 (task #34 will change the dark one to #3FB950; success is not used on these screens). Only layout aliases remain (`--page`, `--card`, `--skel` refer to tokens). The `--chip` and the Inter font from Google Fonts are removed (no external resources; the fallback font is the system sans-serif). The always-dark home header keeps the literal #A9A9A9 (= the dark token value).
+- A consequence of the tokens: `--color-border` in the dark theme (#404040) almost blends into the #101010 background, so the border of ghost buttons ("Load more", "Clear search") is `--color-text-secondary`; the disabled state uses `--color-border`.
+- The button focus ring uses the text color from the token (no custom rgba).
 
-## Решения (прежние, актуальны)
-- Шапка как у Notifications, карточки как на главной (📄 → `/track/<id>` на этапе Delivered). Список: фон `--color-bg`, карточка `--color-surface`; главная — как в `10-home-*`.
-- Пустые состояния главной — компактные карточки-подсказки; «Show all» при пустой истории скрыт.
-- Контраст: #a9a9a9 на `--color-surface` (#323334) ≈ 5.4:1. На главной в тёмной теме дата лежит на `--color-surface-2` (#404040) ≈ 4.4:1 — чуть ниже 4.5; предложение: принять отклонение или осветлить дату на этих карточках.
+## Decisions (earlier, still valid)
+- The header is like Notifications, the cards are like the home screen (📄 → `/track/<id>` at the Delivered stage). List: `--color-bg` background, `--color-surface` card; the home screen is as in `10-home-*`.
+- Empty states of the home screen are compact hint cards; "Show all" is hidden when the history is empty.
+- Contrast: #a9a9a9 on `--color-surface` (#323334) ≈ 5.4:1. On the home screen in the dark theme the date sits on `--color-surface-2` (#404040) ≈ 4.4:1, slightly below 4.5; proposal: accept the deviation or lighten the date on these cards.
 
-## Компоненты
-Переиспользовать: OrderCard, SearchField, шапка экрана, иконки `public/*.svg`. Добавить: `MonthGroup` (заголовок + список), `LoadMoreButton` (idle/loading/focus), `InlineError` (текст + Try again), `EmptyState`, `OrderCardSkeleton`.
+## Components
+Reuse: OrderCard, SearchField, the screen header, icons `public/*.svg`. Add: `MonthGroup` (heading + list), `LoadMoreButton` (idle/loading/focus), `InlineError` (text + Try again), `EmptyState`, `OrderCardSkeleton`.
 
-## Открытые вопросы владельцу
-1. Поиск идёт по всей истории (на сервере) или по загруженному? В макете показан полный результат без Load more.
-2. Размер страницы подгрузки (в макете ~8–10 карточек) и порядок месяцев (сейчас новые сверху).
-3. Нужен ли липкий заголовок месяца при прокрутке?
+## Open questions for the owner
+1. Does search cover the whole history (on the server) or only what is loaded? The mockup shows the full result without Load more.
+2. Page size for loading more (the mockup has ~8–10 cards) and the month order (currently newest on top).
+3. Is a sticky month heading needed while scrolling?

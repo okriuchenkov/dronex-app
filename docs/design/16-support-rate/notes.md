@@ -1,22 +1,22 @@
-# M1.14 Support (заглушка AI-чата) и Rate Us — заметки
+# M1.14 Support (AI chat stub) and Rate Us: notes
 
-Файл: `index.html` (рамки 390 px, тёмная и светлая тема). Переменные — как в плане (Task 1).
+File: `index.html` (390 px frames, dark and light theme). Variables are as in the plan (Task 1).
 
-## Что нарисовано
-- `/support`: шапка «назад + Support», иконка ассистента, бейдж COMING SOON, «AI assistant is coming soon», пример вопросов (неактивные), неактивное поле ввода и кнопка отправки (`disabled`, не фокусируются).
-- Rate Us (модальное окно поверх главной, затемнение `--color-overlay`): начальное (0 звёзд, Submit неактивен), 4 звезды (подпись «Very good», Submit активен), focus на звезде (кольцо), «Thank you!» (галочка, сохранённая оценка, Close).
+## What is drawn
+- `/support`: "back + Support" header, assistant icon, COMING SOON badge, "AI assistant is coming soon", sample questions (inactive), an inactive input field and send button (`disabled`, not focusable).
+- Rate Us (a modal over the home screen, dimmed with `--color-overlay`): initial (0 stars, Submit inactive), 4 stars (label "Very good", Submit active), focus on a star (ring), "Thank you!" (checkmark, saved rating, Close).
 
-## Решения
-- Rate Us — центрированный диалог, не шторка: короткий контент, отличается от шторки оплаты (`12-payment`). Закрытие: ×, Esc, кнопка Close. Роль `dialog`, `aria-modal`, звёзды — `radiogroup` (стрелки переключают), каждая звезда 48×48.
-- Звёзды выбранные — акцент, пустые — контур (иконка `rate_icon.svg`). Подпись под звёздами дублирует выбор не только цветом.
-- Примеры вопросов — статичные, не кнопки, чтобы не обещать работающий чат.
-- В тёмной теме выбранная звезда чуть светлее акцента (`#E0393C`) ради контраста с тёмным диалогом — на согласование; `--color-text-secondary` тёмная `#A9A9A9` (см. #14).
+## Decisions
+- Rate Us is a centered dialog, not a sheet: the content is short, and it differs from the payment sheet (`12-payment`). Closing: ×, Esc, Close button. Role `dialog`, `aria-modal`, the stars are a `radiogroup` (arrows switch), each star is 48×48.
+- Selected stars use the accent color, empty ones are outlined (icon `rate_icon.svg`). The label under the stars repeats the choice by more than color alone.
+- The sample questions are static, not buttons, so as not to promise a working chat.
+- In the dark theme the selected star is slightly lighter than the accent (`#E0393C`) for contrast with the dark dialog, pending approval; the dark `--color-text-secondary` is `#A9A9A9` (see #14).
 
-## Компоненты
-Переиспользовать: шапка экрана, кнопка Pill/Primary, иконки `support_icon.svg`, `rate_icon.svg`. Добавить: `RateUsDialog` (+ `StarRating`), `ChatPlaceholder`.
+## Components
+Reuse: the screen header, the Pill/Primary button, icons `support_icon.svg`, `rate_icon.svg`. Add: `RateUsDialog` (+ `StarRating`), `ChatPlaceholder`.
 
-## Открытые вопросы владельцу
-1. Можно ли повторно оценить (после «Thank you» окно при следующем открытии показывает прежнюю оценку или пустое)? Сейчас в `Thank you` показана сохранённая.
-2. Нужно ли поле комментария в Rate Us (нет в спецификации — не рисовал)?
-3. Тексты заглушки и примеры вопросов — мои, подтвердить.
-4. Иконка ассистента — временная (`support_icon`); нужна ли фирменная?
+## Open questions for the owner
+1. Can a user rate again (after "Thank you", does the dialog show the previous rating or an empty one on the next open)? Currently "Thank you" shows the saved one.
+2. Is a comment field needed in Rate Us (it is not in the spec, so I did not draw it)?
+3. The stub texts and sample questions are mine; please confirm.
+4. The assistant icon is temporary (`support_icon`); is a branded one needed?
