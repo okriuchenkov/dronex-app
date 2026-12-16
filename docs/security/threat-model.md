@@ -152,6 +152,22 @@ only test passwords in `backend/tests/` and `tests/e2e/`, the demo password for 
 a test value), empty values in `*.env.example` and field and variable names in code and documents. The `.env`,
 `.pem`, `.key` files never entered the history. Values were not copied into this document.
 
+**Before the repository went public** (2026-12-16) the history search was repeated (the same patterns plus
+`AIza…`, database URLs with a password, personal data of the owner): only the fake test URLs in `backend/tests/test_db_url.py`
+(`ep-x…neon.tech`) matched. After publishing, GitHub secret scanning and push protection are enabled on the repository.
+
+**Secrets and AI agents.** Agents work in the same checkout and worktrees as the secrets files, so their access is limited
+in two layers:
+
+- `permissions.deny` in `.claude/settings.json` (enforced by Claude Code): reading the root `.env` files, force-push, pushing
+  to `main`, `git reset --hard`, `git clean`, deleting branches.
+- A `PreToolUse` hook, `.claude/helpers/guard.mjs` (enforced by Claude Code for every session and subagent that runs on a
+  checkout with it): blocks `Read` and `Grep` of any `.env*` file except `.env.example`, `Bash` commands that name such a
+  file, and `docker compose` (the containers belong to the owner; agents use `tests/e2e/e2e_db.py` for a temporary
+  database). The agent gets the reason on stderr.
+
+Prompts (`CLAUDE.md`, agent definitions, the coordinator's briefs) repeat these rules but are not a control by themselves.
+
 ## 6. Dependencies
 
 Audit of 2026-12-15, nothing was updated (updates are made only with the owner's consent).
@@ -190,6 +206,7 @@ Audit of 2026-12-15, nothing was updated (updates are made only with the owner's
 | Compose ports are open on all interfaces | `5432`, `8000`, `1025`, `8025` are reachable from the local network. Mailpit (`8025`) shows reset emails to everyone on the network | Local development. If needed, bind to `127.0.0.1:` in `docker-compose.yml` |
 | The origin from `ALLOWED_ORIGINS` and `APP_URL` is compared strictly by scheme, host and port | Case does not matter (`_allowed_origins()` lowercases it, `test_boundaries.py::test_origins_case_insensitive`), but an explicit default port (`https://x:443`) or the wrong scheme (`http` instead of `https`) will not match the browser's `Origin`: it will be 403, no leak | `docs/deploy.md`: the exact address from Vercel → Domains, without `/` and port |
 | The limit of 20 `/ws` connections per IP and `X-Forwarded-For` | `realtime.ws_ip` takes `CF-Connecting-IP` first. Cloudflare in front of Render sets this header itself and rejects the client's (`403`), so a forged `X-Forwarded-For` is not used. **Verified in production (2026-12-16):** 5 demo users × 5 connections from one IP, each connection with its own forged `X-Forwarded-For` → 20 of 25 opened, the rest `403`. The protection depends on Cloudflare in front of Render: the client's `X-Forwarded-For` does reach the API, and the code takes it as the first (leftmost) address if there is no `CF-Connecting-IP` | When changing hosting, check `X-Forwarded-For` again (the same experiment: 25 connections, 20 open are expected); the pass is single-use, the limit of 5 connections per user stays in any case |
+| The agent guard hook matches patterns | `guard.mjs` reads tool arguments, not intent: a command that builds the file name at run time (for example `python -c` with string concatenation) or a tool outside `Bash`/`Read`/`Grep` is not caught. It stops accidental and obvious access and tells the agent the rule | Defence in depth with `permissions.deny` and the Claude Code sandbox; extend the matcher and cases when a new tool or bypass appears |
 | No audit log | See "R" | Outside M4 (there is a transactions table) |
 | Dev dependencies with vulnerabilities | See section 6 | Update with the owner's consent |
 
