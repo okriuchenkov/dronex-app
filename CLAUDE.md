@@ -33,3 +33,4 @@ Screens and tokens — `docs/design/README.md`, mockups of every screen — `doc
 - Code — in `src/`, tests — in `tests/`, documentation — in `docs/`. Do not put working files in the root.
 - Colors and font — only from `docs/design/README.md`; every screen — in both themes.
 - Repository text — docs, code comments, commit messages, PR descriptions and issue texts — is in English. Talk to the owner in Russian.
+- A PreToolUse hook (.claude/helpers/guard.mjs) blocks reading .env* files (except .env.example) and docker compose for every agent.

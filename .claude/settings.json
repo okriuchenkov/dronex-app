@@ -47,5 +47,19 @@
       "Bash(git reset --hard:*)",
       "Bash(git clean:*)"
     ]
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash|Read|Grep",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node .claude/helpers/guard.mjs"
+          }
+        ]
+      }
+    ]
   }
 }
+
