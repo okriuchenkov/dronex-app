@@ -6,11 +6,12 @@ export const listOrders = (status?: OrderStatus) => api<Order[]>('GET', `/orders
 
 export const getOrder = (id: string) => api<Order>('GET', `/orders/${encodeURIComponent(id)}`);
 
-// Test-mode payment: the CVV is checked here and goes nowhere; the server gets only the card id and the promo id
+// Demo payment with a saved card (method "card"): the CVV is checked here and goes nowhere; the server gets only the card id and the promo id
 // (it answers 422 to a body with `cvv`). Status, paid time and discount come back from the server.
 export async function payOrder(id: string, { cardId, cvv, promoId }: { cardId: string; cvv: string; promoId?: string }): Promise<Order> {
   if (!/^\d{3,4}$/.test(cvv)) throw new ApiError(400, 'CVV must be 3 or 4 digits', 'cvv');
-  return api<Order>('POST', `/orders/${encodeURIComponent(id)}/pay`, promoId ? { cardId, promoId } : { cardId });
+  const body = { method: 'card', cardId };
+  return api<Order>('POST', `/orders/${encodeURIComponent(id)}/pay`, promoId ? { ...body, promoId } : body);
 }
 
 const cents = (n: number) => Math.round(n * 100) / 100;

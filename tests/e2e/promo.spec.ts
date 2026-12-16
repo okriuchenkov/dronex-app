@@ -85,7 +85,7 @@ test('demo pays FD554385773PW with a promo: in flight, after a reload too; only 
   await expect(sheet).toBeHidden();
 
   expect(bodies).toHaveLength(1);
-  expect(Object.keys(bodies[0] as object).sort()).toEqual(['cardId', 'promoId']); // no CVV
+  expect(Object.keys(bodies[0] as object).sort()).toEqual(['cardId', 'method', 'promoId']); // no CVV
 
   await page.reload();
   await page.getByRole('button', { name: /American Eagle/ }).click();

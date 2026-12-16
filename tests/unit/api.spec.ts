@@ -19,7 +19,7 @@ function stubFetch(...replies: unknown[]) {
   return { sent, restore: () => void (globalThis.fetch = real) };
 }
 
-test('payOrder checks the CVV here and sends only cardId (+ promoId when chosen)', async () => {
+test('payOrder checks the CVV here and sends only method card, cardId (+ promoId when chosen)', async () => {
   const { sent, restore } = stubFetch({ id: 'o1', status: 'in_progress' }, { id: 'o2', status: 'in_progress' });
   try {
     await expect(payOrder('o1', { cardId: 'c1', cvv: '12' })).rejects.toMatchObject({ field: 'cvv' });
@@ -29,8 +29,8 @@ test('payOrder checks the CVV here and sends only cardId (+ promoId when chosen)
     restore();
   }
   expect(sent).toEqual([
-    { url: '/api/orders/o1/pay', method: 'POST', body: '{"cardId":"c1"}' },
-    { url: '/api/orders/o2/pay', method: 'POST', body: '{"cardId":"c1","promoId":"p1"}' },
+    { url: '/api/orders/o1/pay', method: 'POST', body: '{"method":"card","cardId":"c1"}' },
+    { url: '/api/orders/o2/pay', method: 'POST', body: '{"method":"card","cardId":"c1","promoId":"p1"}' },
   ]);
 });
 
