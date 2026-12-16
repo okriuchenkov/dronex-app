@@ -17,7 +17,7 @@ from app import clock, flight, orders
 from app.auth import hash_token
 from app.db import session_factory
 from app.limits import ip_key
-from app.models import Order, RealtimeTicket
+from app.models import AuthSession, Order, RealtimeTicket
 from app.schemas import Api
 
 log = logging.getLogger(__name__)
@@ -86,6 +86,7 @@ class WsSubscribe(Api):  # the only message a client sends
 class Conn:
     ws: WebSocket
     user_id: uuid.UUID
+    session_id: uuid.UUID  # the session the ticket came from: gone (logout, reset, ...) = connection closed
     ip: str
     orders: dict[uuid.UUID, None] = field(default_factory=dict)  # subscriptions, oldest first
 
@@ -106,15 +107,16 @@ def ws_ip(ws: WebSocket) -> str:
     return ip_key(ip or (ws.client.host if ws.client else ""))
 
 
-async def redeem(token: str) -> uuid.UUID | None:
-    """The ticket's user, once: a single UPDATE, so two tabs racing with one ticket cannot both get it."""
+async def redeem(token: str) -> tuple[uuid.UUID, uuid.UUID] | None:
+    """(user, session) of the ticket, once: a single UPDATE, so two tabs racing with one ticket cannot both get it."""
     now = clock.now()
     async with session_factory() as db:
-        user_id = await db.scalar(update(RealtimeTicket).where(
+        row = (await db.execute(update(RealtimeTicket).where(
             RealtimeTicket.token_hash == hash_token(token), RealtimeTicket.used_at.is_(None),
-            RealtimeTicket.expires_at > now).values(used_at=now).returning(RealtimeTicket.user_id))
+            RealtimeTicket.expires_at > now).values(used_at=now).returning(
+            RealtimeTicket.user_id, RealtimeTicket.session_id))).first()
         await db.commit()
-    return user_id
+    return tuple(row) if row else None
 
 
 def add(conn: Conn) -> bool:
@@ -174,29 +176,46 @@ def _messages(o: Order, old: tuple | None, now: datetime) -> tuple[tuple, list[_
     return snap, to_all, subs
 
 
+async def _send_all(conn: Conn, msgs: list[_Msg]) -> None:
+    for m in msgs:
+        await conn.ws.send_text(m.model_dump_json(by_alias=True))
+
+
 async def _send(conn: Conn, msgs: list[_Msg]) -> None:
-    try:
-        for m in msgs:
-            await asyncio.wait_for(conn.ws.send_text(m.model_dump_json(by_alias=True)), SEND_TIMEOUT)
+    try:  # one timeout for the whole batch: a slow reader cannot stretch the tick
+        await asyncio.wait_for(_send_all(conn, msgs), SEND_TIMEOUT)
     except Exception:  # a dead or stuck socket: drop it, the others go on
-        drop(conn)
-        with suppress(Exception):
-            await asyncio.wait_for(conn.ws.close(1011), SEND_TIMEOUT)
+        await close(conn, 1011)
+
+
+async def close(conn: Conn, code: int) -> None:
+    drop(conn)
+    with suppress(Exception):
+        await asyncio.wait_for(conn.ws.close(code), SEND_TIMEOUT)
 
 
 async def tick() -> None:
-    if not users:
+    # Taken before the queries: a user who connects meanwhile waits for the next tick (else his first look would be
+    # an empty list and every existing order would "change" on the tick after).
+    uids = list(users)
+    if not uids:
         return
     now = clock.now()
     async with session_factory() as db:
+        live = set(await db.scalars(select(AuthSession.id).where(
+            AuthSession.user_id.in_(uids), AuthSession.expires_at > now)))
         rows = (await db.scalars(select(Order).where(
-            Order.user_id.in_(list(users)),
+            Order.user_id.in_(uids),
             or_(orders.delivered_at.is_(None), orders.delivered_at > now - RECENT)))).all()
+    # The session behind a connection is gone (logout, password reset, e-mail change, user deleted): close it.
+    await asyncio.gather(*(close(c, 1008) for uid in uids for c in list(users.get(uid, ())) if c.session_id not in live))
     by_user = defaultdict(list)
     for o in rows:
         by_user[o.user_id].append(o)
     sends = []
-    for uid, conns in list(users.items()):
+    for uid in uids:
+        if not (conns := users.get(uid)):
+            continue
         first, seen = uid not in _seen, _seen.get(uid, {})
         snaps, to_all, subs = {}, [], defaultdict(list)
         for o in by_user[uid]:

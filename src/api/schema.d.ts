@@ -429,7 +429,8 @@ export interface paths {
         put?: never;
         /**
          * Ticket
-         * @description A one-time pass for /ws (through the proxy, with the session cookie): 30 s, only its sha256 is stored.
+         * @description A one-time pass for /ws (through the proxy, with the session cookie): 30 s, only its sha256 is stored, tied to
+         *     the session (the connection is closed when the session goes). The user's spent and dead passes go first.
          */
         post: operations["ticket_api_realtime_ticket_post"];
         delete?: never;

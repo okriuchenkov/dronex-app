@@ -18,15 +18,17 @@ async def test_cleanup_removes_only_old(clock):
         u = User(email="a@b.co", name="A", password_hash="x")
         s.add(u)
         await s.flush()
+        live = AuthSession(user_id=u.id, token_hash="live", expires_at=T0 + timedelta(days=1))
+        s.add(live)
+        await s.flush()
         s.add_all([
             AuthSession(user_id=u.id, token_hash="old", expires_at=T0 - timedelta(minutes=1)),
-            AuthSession(user_id=u.id, token_hash="live", expires_at=T0 + timedelta(days=1)),
             PasswordReset(user_id=u.id, token_hash="old", created_at=old, expires_at=old + timedelta(minutes=30)),
             PasswordReset(user_id=u.id, token_hash="live", created_at=fresh, expires_at=T0 + timedelta(minutes=10)),
             Attempt(kind="login", key_hash="old", created_at=old),
             Attempt(kind="login", key_hash="fresh", created_at=fresh),
-            RealtimeTicket(user_id=u.id, token_hash="old", expires_at=old),
-            RealtimeTicket(user_id=u.id, token_hash="fresh", expires_at=fresh, used_at=fresh),
+            RealtimeTicket(user_id=u.id, session_id=live.id, token_hash="old", expires_at=old),
+            RealtimeTicket(user_id=u.id, session_id=live.id, token_hash="fresh", expires_at=fresh, used_at=fresh),
         ])
         await s.commit()
     assert await cleanup.run() == {"auth_sessions": 1, "password_resets": 1, "attempts": 1, "demo_users": 0,

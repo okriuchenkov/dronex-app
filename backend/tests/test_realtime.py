@@ -1,21 +1,24 @@
+import logging
+import time
 from contextlib import ExitStack
 from datetime import datetime, timedelta
 
 import pytest
-from sqlalchemy import select, update
+from sqlalchemy import delete, select, update
 from starlette.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
 
 from app import clock as c
 from app import realtime
 from app.db import session_factory
-from app.main import app
+from app.main import HideTicket, app
 from app.models import Order, RealtimeTicket, User
 from app.seed import DEMO_EMAIL
 from app.settings import settings
 from helpers import add_orders
 from test_auth import post
 from test_orders import signed_in
+from test_password_reset import ask, confirm, token_of
 
 APP = "https://app.test"
 
@@ -70,6 +73,64 @@ async def test_ticket_needs_session_and_is_stored_hashed(client):
     async with session_factory() as s:
         row = (await s.scalars(select(RealtimeTicket))).one()
     assert row.token_hash != t and len(t) >= 40 and row.used_at is None
+
+
+async def test_ticket_drops_spent_and_dead_ones(client, clock, ws):
+    clock.set(c.now())
+    await signed_in(client)
+    with connect(ws, await ticket(client)):  # spent
+        pass
+    await ticket(client)
+    clock.advance(31)  # dead
+    live = await ticket(client)
+    async with session_factory() as s:
+        assert len((await s.scalars(select(RealtimeTicket))).all()) == 1
+    with connect(ws, live):
+        pass
+
+
+def closed_by_server(conn, uid):
+    for _ in range(300):  # the registry first: waiting on the socket would hang if it is never closed
+        if uid not in realtime.users:
+            break
+        time.sleep(0.01)
+    else:
+        raise AssertionError("still connected")
+    with pytest.raises(WebSocketDisconnect) as e:
+        until(conn, lambda m: False)
+    assert e.value.code == 1008
+
+
+async def test_logout_closes_connection(client, ws):
+    await signed_in(client)
+    with connect(ws, await ticket(client)) as conn:
+        assert (await client.post("/api/auth/logout")).status_code == 204
+        closed_by_server(conn, await demo_id())
+
+
+async def test_password_reset_closes_connection(client, ws, outbox):
+    await signed_in(client)
+    with connect(ws, await ticket(client)) as conn:
+        await ask(client, DEMO_EMAIL)
+        assert (await confirm(client, token_of(outbox[-1]))).status_code == 200  # all old sessions end
+        closed_by_server(conn, await demo_id())
+
+
+async def test_deleted_user_closes_connection(client, ws):
+    await signed_in(client)
+    uid = await demo_id()
+    with connect(ws, await ticket(client)) as conn:
+        async with session_factory() as s:
+            await s.execute(delete(User).where(User.id == uid))
+            await s.commit()
+        closed_by_server(conn, uid)
+
+
+def test_ticket_hidden_in_uvicorn_log(caplog):
+    with caplog.at_level(logging.INFO, logger="uvicorn.error"):
+        logging.getLogger("uvicorn.error").info('%s - "WebSocket %s" 403', "1.2.3.4:5", "/ws?ticket=abc-DEF_1&x=1")
+    assert "abc-DEF_1" not in caplog.text and "/ws?ticket=***&x=1" in caplog.text
+    assert any(isinstance(f, HideTicket) for f in logging.getLogger("uvicorn.access").filters)
 
 
 async def test_ticket_once_and_expires(client, clock, ws):

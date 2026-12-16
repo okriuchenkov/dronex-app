@@ -129,6 +129,7 @@ class RealtimeTicket(Base):  # app/realtime.py: a one-time pass for /ws, 30 s
     __tablename__ = "realtime_tickets"
     id: Mapped[uuid.UUID] = _id()
     user_id: Mapped[uuid.UUID] = _fk("users.id", index=True)
+    session_id: Mapped[uuid.UUID] = _fk("auth_sessions.id", index=True)  # /ws lives only as long as this session
     token_hash: Mapped[str] = mapped_column(String, unique=True)  # sha256
     expires_at: Mapped[datetime] = _ts()
     used_at: Mapped[datetime | None] = _ts(nullable=True)

@@ -14,16 +14,20 @@ def upgrade() -> None:
     op.create_table('realtime_tickets',
     sa.Column('id', sa.UUID(), nullable=False),
     sa.Column('user_id', sa.UUID(), nullable=False),
+    sa.Column('session_id', sa.UUID(), nullable=False),
     sa.Column('token_hash', sa.String(), nullable=False),
     sa.Column('expires_at', sa.DateTime(timezone=True), nullable=False),
     sa.Column('used_at', sa.DateTime(timezone=True), nullable=True),
     sa.ForeignKeyConstraint(['user_id'], ['users.id'], ondelete='CASCADE'),
+    sa.ForeignKeyConstraint(['session_id'], ['auth_sessions.id'], ondelete='CASCADE'),
     sa.PrimaryKeyConstraint('id'),
     sa.UniqueConstraint('token_hash')
     )
     op.create_index(op.f('ix_realtime_tickets_user_id'), 'realtime_tickets', ['user_id'], unique=False)
+    op.create_index(op.f('ix_realtime_tickets_session_id'), 'realtime_tickets', ['session_id'], unique=False)
 
 
 def downgrade() -> None:
+    op.drop_index(op.f('ix_realtime_tickets_session_id'), table_name='realtime_tickets')
     op.drop_index(op.f('ix_realtime_tickets_user_id'), table_name='realtime_tickets')
     op.drop_table('realtime_tickets')
