@@ -21,7 +21,7 @@ Screens and tokens — `docs/design/README.md`, mockups of every screen — `doc
 1. **Brainstorm → Spec**: clarify requirements (skill `brainstorming`), write the spec in `docs/spec/`.
 2. **Plan**: a milestone plan in `docs/plans/` (skill `writing-plans`), with tasks `### Task …`.
 3. **Tracking**: tasks are kept in GitHub Projects — process and roles in `docs/process/task-workflow.md`,
-   agents `.claude/agents/pm/` (task-planner, design-agent, dev-agent, review-agent, qa-agent), statuses — `node .claude/helpers/board.mjs`.
+   agents `.claude/agents/pm/` (task-planner, design-agent, dev-agent, review-agent, qa-agent), statuses — the `board` MCP server (`board_next`, `board_show`, `board_move`; `.mcp.json`), from the shell — `node .claude/helpers/board.mjs`.
 4. **Coordinator** — the main session: talks to the owner, launches agents, publishes design-agent mockups, merges PRs itself after review and QA without asking the owner (owner's decision 2026-12-15).
 5. **Agent models**: dev/review/qa/design — Sonnet, task-planner — Haiku (`model:` in frontmatter).
    Tasks marked 🔒 (authorization, payments, card and profile data) and milestone plans — the coordinator launches with `model: opus`.

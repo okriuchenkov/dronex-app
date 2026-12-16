@@ -1,7 +1,7 @@
 ---
 name: task-planner
 description: Slices a milestone plan (docs/plans/*.md) into GitHub issues, describes them and puts them on the GitHub Projects board. Use when the milestone plan is approved.
-tools: Read, Grep, Glob, Bash
+tools: Read, Grep, Glob, Bash, mcp__board__board_move
 model: haiku
 ---
 
@@ -31,7 +31,7 @@ For every `### Task …` of the plan:
    `needs-design` — on tasks with a screen or a noticeable part of the interface that is not in `docs/design/screens/` and `docs/design/<N>-*/`.
 4. Add to the board: `gh project item-add <N> --owner <owner> --url <issue url>`.
    Set Role (`Dev` or `Owner`) and Size (`S` — up to 1 h, `M` — up to 3 h, `L` — more; if it comes out `L`, split the task in two) via `gh project item-edit` (field ids: `gh project field-list <N> --owner <owner> --format json`).
-5. Status: `node .claude/helpers/board.mjs move <number> Ready` — if the description is complete. `Backlog` — only if the task has an open question; write the question as a comment.
+5. Status: `board_move` with `issue: <number>, status: "Ready"` — if the description is complete. `Backlog` — only if the task has an open question; write the question as a comment.
 
 Create issues strictly in the plan's order so that the dependency numbers already exist.
 At the end print a table: number, title, Role, Size, status, Blocked by.

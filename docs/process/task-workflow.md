@@ -1,7 +1,9 @@
 # Task process (GitHub Projects + agents)
 
 The board: GitHub Projects ["Dronex"](https://github.com/users/okriuchenkov/projects/2) (the number and the repository are in `.github/project-board.json`).
-Statuses are changed only with the command `node .claude/helpers/board.mjs move <issue> "<Status>"`.
+Agents work with the board through the `board` MCP server (`.mcp.json` → `.claude/helpers/board-mcp.mjs`): the tools
+`board_next` (role), `board_show` (issue) and `board_move` (issue, status; the status is checked against the list of board statuses).
+Statuses are changed only with `board_move`, or with the command below.
 
 ## Statuses and who changes them
 
@@ -19,6 +21,8 @@ Statuses are changed only with the command `node .claude/helpers/board.mjs move 
 | any → Blocked | any agent | the owner, a secret or an external step is needed (write the reason in a comment) |
 
 ## Helper commands
+
+The same actions from the shell, for people and as a fallback; `init` exists only here.
 
 ```bash
 node .claude/helpers/board.mjs next dev       # the next task in Ready (or null)
@@ -56,7 +60,7 @@ if the coordinator gave you a task number, work with it.
 The approved screens from Figma — `docs/design/screens/*.png`. If a task needs a screen that is not there,
 task-planner sets the `needs-design` label; while it is present, dev-agent does not take the task.
 
-1. `design-agent` takes the task (`board.mjs next design`), makes HTML mockups in `docs/design/<N>-<slug>/`
+1. `design-agent` takes the task (`board_next` with `role: design`), makes HTML mockups in `docs/design/<N>-<slug>/`
    (390 px, dark and light themes, all states, tokens from `docs/design/README.md`, style — as in `screens/`)
    and opens a PR with `Refs #N`. It puts `design:review` on the issue.
 2. The coordinator publishes `index.html` to the owner as a private page (Artifact) and sends the link.
