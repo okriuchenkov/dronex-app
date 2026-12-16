@@ -1,3 +1,5 @@
+import { execFileSync } from 'node:child_process';
+
 import { expect, test, type Page } from '@playwright/test';
 
 // Screenshot (after icons and images load, animations stopped: spinners in the start frame) to test-results/screens/<name>-<project>.png + no horizontal overflow.
@@ -84,4 +86,9 @@ export async function readMail(to: string): Promise<{ subject: string; text: str
   }, { timeout: 10_000, message: `no mail to ${to}` }).toBeTruthy();
   const m = await (await fetch(`${base}/message/${id}`)).json();
   return { subject: m.Subject, text: m.Text };
+}
+
+// Gives an order one flight event in the e2e database (the generator draws none at a tiny FLIGHT_SCALE): see e2e_db.py.
+export function setEvent(orderId: string, at: number, kind: 'wind' | 'hold', delayS: number): void {
+  execFileSync('uv', ['run', '--quiet', '--directory', 'backend', 'python', '../tests/e2e/e2e_db.py', 'event', orderId, String(at), kind, String(delayS)]);
 }

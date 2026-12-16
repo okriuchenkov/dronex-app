@@ -1,0 +1,23 @@
+.row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--color-surface);
+  color: var(--color-text);
+  list-style: none;
+}
+
+.row div { display: flex; flex: 1; flex-direction: column; min-width: 0; }
+.row b { font-size: 16px; }
+.row small { font-size: 13px; color: var(--color-text-secondary); }
+
+.chip {
+  padding: 4px 10px;
+  border-radius: var(--radius-pill);
+  background: var(--color-accent);
+  color: #fff;
+  font-size: 14px;
+  font-weight: 700;
+}

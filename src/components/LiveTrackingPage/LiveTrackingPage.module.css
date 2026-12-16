@@ -124,3 +124,11 @@
 .empty {
   padding: 28px 12px;
 }
+
+.events {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0 0 12px;
+  padding: 0;
+}

@@ -21,7 +21,7 @@ function toApi(request: NextRequest) {
 export function proxy(request: NextRequest) {
   if (request.nextUrl.pathname === '/api' || request.nextUrl.pathname.startsWith('/api/')) return toApi(request);
   const nonce = btoa(crypto.randomUUID());
-  const csp = buildCsp(nonce, dev);
+  const csp = buildCsp(nonce, dev, apiUrl);
   const headers = new Headers(request.headers);
   headers.set('x-nonce', nonce);
   headers.set('Content-Security-Policy', csp);
