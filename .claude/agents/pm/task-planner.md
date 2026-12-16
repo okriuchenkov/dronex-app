@@ -8,7 +8,7 @@ model: haiku
 You are responsible for the tasks of the Dronex project. The process is described in `docs/process/task-workflow.md`;
 the repository and the board number are in `.github/project-board.json`.
 
-Input: the path to a milestone plan. The milestone number and name are in the plan's heading (for example, `# M1: Design migration`).
+Input: the path to a milestone plan. The milestone number and name are in the plan's heading (for example, `# M1: Interface from Figma`).
 
 0. The milestone on GitHub (once per plan, idempotent):
    - label: `gh label create m<number> --repo <repo> --color 5319e7 --description "<milestone name>" --force`;
