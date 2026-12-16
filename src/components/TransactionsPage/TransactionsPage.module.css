@@ -1,0 +1,71 @@
+.page {
+  --page: var(--color-bg);
+  min-height: 100dvh;
+  background: var(--page);
+  color: var(--color-text);
+}
+
+:global(:root[data-theme='dark']) .page { --page: var(--color-surface); }
+
+.main { padding: 16px 12px 32px; }
+
+.list { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 0; list-style: none; }
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 84px;
+  padding: 10px 12px;
+  border-radius: 16px;
+  background: var(--color-surface-2);
+}
+
+:global([data-theme='light']) .row { background: var(--color-surface); }
+
+.icon {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: var(--color-bg);
+}
+
+.meta { flex: 1; min-width: 0; }
+.meta small, .amount small { display: block; margin-top: 2px; color: var(--color-text-secondary); font-size: 13px; }
+
+.line { display: flex; gap: 6px; margin: 0; font-size: 16px; }
+.line b { flex: none; }
+
+.number {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--color-text-secondary);
+  font-size: 14px;
+  line-height: 22px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.amount { display: flex; flex: none; flex-direction: column; align-items: flex-end; gap: 1px; }
+.amount b { font: 700 16px var(--font-heading), sans-serif; }
+.amount span { font-size: 13px; font-weight: 600; }
+
+.plus, .ok { color: var(--color-success); }
+.bad { color: var(--color-link); }
+.wait { color: var(--color-text-secondary); }
+
+/* loading skeleton, as in the mockup */
+.sk { background: var(--color-text-secondary); opacity: 0.3; }
+.skl { display: block; height: 12px; margin: 6px 0; border-radius: 6px; background: var(--color-text-secondary); opacity: 0.3; animation: pulse 1.4s ease-in-out infinite; }
+.amount .skl { margin-left: auto; }
+.w60 { width: 60%; }
+.w90 { width: 90%; }
+.w40 { width: 60px; }
+.w30 { width: 40px; }
+
+@keyframes pulse { 50% { opacity: 0.45; } }
+@media (prefers-reduced-motion: reduce) { .skl { animation: none; } }

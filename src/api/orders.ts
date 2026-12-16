@@ -14,11 +14,30 @@ export async function payOrder(id: string, { cardId, cvv, promoId }: { cardId: s
   return api<Order>('POST', `/orders/${encodeURIComponent(id)}/pay`, promoId ? { ...body, promoId } : body);
 }
 
-const cents = (n: number) => Math.round(n * 100) / 100;
+// plata by mono: the answer is mono's payment page, the browser goes there; the order is paid when mono says so.
+export const payWithMono = (id: string, promoId?: string) =>
+  api<{ pageUrl: string }>('POST', `/orders/${encodeURIComponent(id)}/pay`, promoId ? { method: 'mono', promoId } : { method: 'mono' });
 
+export const cancelOrder = (id: string) => api<Order>('POST', `/orders/${encodeURIComponent(id)}/cancel`);
+
+// Asks the server to check a pending mono payment with mono (it does so only after a pause); changes nothing for the cache.
+export const checkPayment = (id: string) => api<Order>('POST', `/orders/${encodeURIComponent(id)}/payment/check`, undefined, true);
+
+// ₴ the same as the invoice for mono: round half up (cents × rate) in integers (the rate is a decimal string, e.g. "41.5").
+export function uahTotal(order: Order, promo?: Promo): number | undefined {
+  if (!order.uahPerUsd) return undefined;
+  const [int, frac = ''] = order.uahPerUsd.split('.');
+  const num = BigInt(int + frac);
+  const den = BigInt('1' + '0'.repeat(frac.length));
+  const cents = BigInt(Math.round(quote(order, promo).total * 100));
+  return Number((BigInt(2) * cents * num + den) / (BigInt(2) * den)) / 100;
+}
+
+// Integer cents, the discount rounded half up like the server's Decimal (a float here is off by a cent on exact halves).
 export function quote(order: Order, promo?: Promo): Quote {
-  const discount = cents((order.amount * (promo?.discountPercent ?? 0)) / 100);
-  return { amount: order.amount, discount, taxes: order.taxes, total: cents(order.amount - discount + order.taxes) };
+  const ac = Math.round(order.amount * 100);
+  const dc = Math.floor((ac * (promo?.discountPercent ?? 0) + 50) / 100);
+  return { amount: order.amount, discount: dc / 100, taxes: order.taxes, total: (ac - dc + Math.round(order.taxes * 100)) / 100 };
 }
 
 export function matchesQuery(order: Order, query: string): boolean {

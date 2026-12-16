@@ -1,9 +1,9 @@
 'use client';
 
 import Link from 'next/link';
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 
-import { ApiError, listCards, payOrder, quote, useApi, type Order, type Promo } from '@/api';
+import { ApiError, listCards, payOrder, payWithMono, quote, uahTotal, useApi, type Order, type Promo } from '@/api';
 
 import { BottomSheet } from '../BottomSheet/BottomSheet';
 import { Button } from '../Button/Button';
@@ -39,42 +39,79 @@ export const PaymentSheet = ({ open, onClose, ...props }: PaymentSheetProps) => 
 const PaymentForm = ({ order, promo, onPaid, busy, setBusy }: FormProps) => {
   const { data: cards } = useApi(listCards, []);
   const card = cards?.find((c) => c.isDefault) ?? cards?.[0];
+  const [method, setMethod] = useState<'mono' | 'card'>('mono');
   const [cvv, setCvv] = useState('');
   const [error, setError] = useState<ApiError>();
   const q = quote(order, promo);
+  const uah = uahTotal(order, promo);
+
+  // Back from the mono page out of the browser's cache: the sheet comes back as it was left, busy
+  useEffect(() => {
+    const back = (e: PageTransitionEvent) => e.persisted && setBusy(false);
+    window.addEventListener('pageshow', back);
+    return () => window.removeEventListener('pageshow', back);
+  }, [setBusy]);
 
   async function submit(e: FormEvent) {
     e.preventDefault();
-    if (busy || !card) return;
+    if (busy || (method === 'card' && !card)) return;
     setBusy(true);
     setError(undefined);
     try {
-      onPaid(await payOrder(order.id, { cardId: card.id, cvv, promoId: promo?.id }));
+      if (method === 'mono') {
+        window.location.assign((await payWithMono(order.id, promo?.id)).pageUrl);
+        return; // busy stays on until the page changes
+      }
+      onPaid(await payOrder(order.id, { cardId: card!.id, cvv, promoId: promo?.id }));
     } catch (err) {
       setError(err instanceof ApiError ? err : new ApiError(500, 'Something went wrong'));
-    } finally {
-      setBusy(false);
     }
+    setBusy(false);
   }
 
   return (
     <form className={s.form} onSubmit={submit} noValidate>
-      <div className={s.cvv}>
-        <p className={s.card}>
-          {!cards ? <Spinner /> : card ? `Credit card: **** **** **** ${card.last4}` : <Link href="/profile/cards/new">Add a credit card</Link>}
-        </p>
-        <TextField
-          value={cvv}
-          onChange={setCvv}
-          placeholder="Enter CVV"
-          type="password"
-          inputMode="numeric"
-          autoComplete="cc-csc"
-          name="cvv"
-          error={error?.field === 'cvv' ? error.message : undefined}
-          trailing={card?.brand === 'visa' ? <Icon src="/visa_logo_icon.svg" size={54} label="Visa" /> : card && <span>Mastercard</span>}
-        />
-      </div>
+      <fieldset className={s.group}>
+        <legend className={s.legend}>Payment method</legend>
+        <label className={s.opt}>
+          <input type="radio" name="method" className={s.input} checked={method === 'mono'} onChange={() => setMethod('mono')} />
+          <span className={s.radio} aria-hidden="true" />
+          <span className={s.text}><b>plata by mono</b><small>{uah === undefined ? 'Pay in UAH' : `Pay in UAH: ₴${uah.toLocaleString('en-US', { minimumFractionDigits: 2 })}`}</small></span>
+          <span className={s.monoLogo} aria-hidden="true">mono</span>
+        </label>
+        {method === 'mono' && (
+          <p className={`${s.note} ${s.test}`}>
+            <span className={s.tag}>Test mode</span>Use card <b>4242 4242 4242 4242</b> with any future date and any CVV.
+          </p>
+        )}
+        <label className={s.opt}>
+          <input type="radio" name="method" className={s.input} checked={method === 'card'} onChange={() => setMethod('card')} />
+          <span className={s.radio} aria-hidden="true" />
+          <span className={s.text}>
+            <b>Saved card</b>
+            <small>{!cards ? <Spinner /> : card ? `${card.brand === 'visa' ? 'Visa' : 'Mastercard'} **** ${card.last4}` : 'No saved card'}</small>
+          </span>
+          <span className={`${s.tag} ${s.demo}`}>Demo</span>
+        </label>
+        {method === 'card' && (
+          <div className={s.cvv}>
+            <p className={s.note}><span className={s.tag}>Demo</span>Simulation: no real charge. The order is paid instantly.</p>
+            {card ? (
+              <TextField
+                value={cvv}
+                onChange={setCvv}
+                placeholder="Enter CVV"
+                type="password"
+                inputMode="numeric"
+                autoComplete="cc-csc"
+                name="cvv"
+                error={error?.field === 'cvv' ? error.message : undefined}
+                trailing={card.brand === 'visa' ? <Icon src="/visa_logo_icon.svg" size={54} label="Visa" /> : <span>Mastercard</span>}
+              />
+            ) : cards && <p className={s.note}><Link href="/profile/cards/new">Add a credit card</Link></p>}
+          </div>
+        )}
+      </fieldset>
 
       <Link href="/promo" className={s.promo}>
         <span className={promo ? undefined : s.placeholder}>{promo ? `${promo.shop} ${promo.title}` : 'Promocode'}</span>
@@ -87,7 +124,10 @@ const PaymentForm = ({ order, promo, onPaid, busy, setBusy }: FormProps) => {
         <div><dt>Taxes:</dt><dd>{usd(q.taxes)}</dd></div>
       </dl>
 
-      <Button type="submit" loading={busy} disabled={!card}>Pay {usd(q.total)}</Button>
+      <div>
+        <Button type="submit" loading={busy} busyLabel="Paying…" disabled={method === 'card' && !card}>Pay {usd(q.total)}</Button>
+        {method === 'mono' && <p className={s.fine}><Icon src="/icons/lock.svg" size={14} />You&apos;ll continue on the plata by mono page</p>}
+      </div>
       {error && error.field !== 'cvv' && <p role="alert" className={s.error}>{error.message}</p>}
     </form>
   );

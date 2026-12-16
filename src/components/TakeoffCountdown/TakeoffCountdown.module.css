@@ -1,0 +1,14 @@
+.box {
+  margin: 4px 0 8px;
+  padding: 12px 14px;
+  border-radius: var(--radius-m);
+  background: var(--color-surface);
+}
+
+.row { display: flex; justify-content: space-between; margin: 0; font-size: 16px; }
+.row b { font: 700 20px var(--font-heading), sans-serif; }
+
+.bar { height: 6px; margin: 10px 0; border-radius: 3px; background: var(--color-border); }
+.bar i { display: block; height: 100%; border-radius: 3px; background: var(--color-accent); }
+
+.hint { color: var(--color-text-secondary); font-size: 14px; }

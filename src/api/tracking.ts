@@ -37,7 +37,7 @@ export function subscribeTracking(orderId: string, onUpdate: (u: TrackingUpdate)
         const at = new Map(t.stages.map((s) => [s.stage, s.at]));
         onUpdate(last = {
           orderId, route: t.route as [number, number][], position: t.position, progress: t.progress, stage: t.stage,
-          eta: t.eta, events: t.events, stages: stages.map((stage) => ({ stage, at: at.get(stage) })),
+          eta: t.eta, departsAt: t.departsAt, status: t.status, events: t.events, stages: stages.map((stage) => ({ stage, at: at.get(stage) })),
         });
         if (t.stage === 'delivered') stop();
       },

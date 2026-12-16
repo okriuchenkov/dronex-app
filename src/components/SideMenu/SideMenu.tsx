@@ -16,6 +16,7 @@ import s from './SideMenu.module.css';
 
 const items = [
   { href: '/home', label: 'Home page', icon: '/home_icon.svg' },
+  { href: '/transactions', label: 'Transactions', icon: '/icons/receipt.svg' },
   { href: '/support', label: 'Support', icon: '/support_icon.svg' },
   { href: '/settings', label: 'Settings', icon: '/settings_icon.svg' },
 ];

@@ -39,6 +39,8 @@ test('quote applies promo to amount only', () => {
   const o = { amount: 22, taxes: 2.84 } as Order;
   expect(quote(o)).toEqual({ amount: 22, discount: 0, taxes: 2.84, total: 24.84 });
   expect(quote(o, { discountPercent: 20 } as Promo).total).toBe(20.44);
+  // 5 % of $11.30 is exactly half a cent: the server rounds it up ($0.57), so does the sheet
+  expect(quote({ amount: 11.3, taxes: 1 } as Order, { discountPercent: 5 } as Promo)).toEqual({ amount: 11.3, discount: 0.57, taxes: 1, total: 11.73 });
 });
 
 // Card calls go to the API: fetch is replaced and records what would leave the browser.

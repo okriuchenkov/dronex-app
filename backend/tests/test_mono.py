@@ -526,3 +526,24 @@ async def test_parallel_cancels_call_mono_once(client, clock, fake):
     assert codes == [200, 409] and len(fake.cancels) == 1
     async with session_factory() as s:
         assert await s.scalar(select(func.count()).select_from(Payment).where(Payment.kind == "refund")) == 1
+
+
+async def test_order_rate_gives_the_invoice_amount(client, clock, fake):
+    """The sheet shows ₴ computed in the browser from the order (amount, taxes, promo %) and `uahPerUsd`, in integer
+    cents with the discount rounded half up like the server's Decimal; those kopiyky must be the ones mono is asked for,
+    ties included (DXL 5 % on $11.30 is exactly half a cent: $0.565)."""
+    clock.set(NOW)
+    await setup(client, clock)
+    for amount, taxes, promo, percent in [(10, 2.35, None, 0), (22, 2.84, ("-20% on delivery", "Samsung Service Center"), 20),
+                                          (11.30, 1.00, ("-5% on delivery", "DXL"), 5)]:
+        order_id = await new_order(amount=amount, taxes=taxes)
+        o = (await client.get(f"/api/orders/{order_id}")).json()
+        assert o["uahPerUsd"] == "41.5"
+        ac = round(o["amount"] * 100)
+        total = ac - (2 * ac * percent + 100) // 200 + round(o["taxes"] * 100)  # half-up, as the browser does
+        num, den = 415, 10  # "41.5" as the browser splits it
+        kop = (2 * total * num + den) // (2 * den)
+        r = await pay_mono(client, order_id, **({"promoId": await promo_id(*promo)} if promo else {}))
+        assert r.status_code == 200, r.text
+        assert fake.created[-1]["amount"] == kop
+        await webhook(client, fake, invoice(r.json()["pageUrl"].rsplit("/", 1)[1], "failure", 1))  # frees the promo for the next
