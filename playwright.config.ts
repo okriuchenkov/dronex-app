@@ -62,6 +62,8 @@ export default defineConfig({
         // An ALLOWED_ORIGINS from backend/.env would not list this port: every POST would get 403.
         ALLOWED_ORIGINS: url,
         PROXY_SECRET: proxySecret,
+        // /ws as the browser reaches it: straight to this API (the default points at :8000)
+        PUBLIC_WS_URL: `ws://localhost:${apiPort}/ws`,
         // A MONO_TOKEN from backend/.env would reach the real mono: the stub instead.
         MONO_TOKEN: monoToken,
         MONO_API_URL: monoUrl,

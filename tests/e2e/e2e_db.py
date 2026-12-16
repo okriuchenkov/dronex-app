@@ -3,10 +3,12 @@
 Run from backend/ (`uv run --directory backend python ../tests/e2e/e2e_db.py url|setup`):
   url   — print its DATABASE_URL for the API process (base URL from the backend settings, only the name swapped);
   setup — drop and create it, `alembic upgrade head`, seed the demo (DEMO_PASSWORD from the environment);
+  event <order-id> <at> <wind|hold> <delay-s> — give the order one flight event (the generator draws none at a tiny FLIGHT_SCALE);
   drop  — drop it (global teardown, so bases of removed worktrees do not pile up).
 """
 import asyncio
 import hashlib
+import json
 import os
 import re
 import subprocess
@@ -43,6 +45,17 @@ elif sys.argv[1:] == ["setup"]:
     env = {**os.environ, "DATABASE_URL": url}
     subprocess.run([sys.executable, "-m", "alembic", "upgrade", "head"], cwd=BACKEND, env=env, check=True)
     subprocess.run([sys.executable, "-m", "app.seed"], cwd=BACKEND, env=env, check=True)
+elif sys.argv[1:2] == ["event"] and len(sys.argv) == 6:
+    _, oid, at, kind, delay = sys.argv[1:]
+    ev = json.dumps([{"at": float(at), "kind": kind, "delayS": int(delay)}])
+    assert kind in ("wind", "hold")
+
+    async def put() -> None:
+        c = await asyncpg.connect(base.set(drivername="postgresql", database=NAME).render_as_string(hide_password=False))
+        await c.execute("UPDATE orders SET events = $1::jsonb, delay_s = $2 WHERE id = $3::uuid", ev, int(delay), oid)
+        await c.close()
+
+    asyncio.run(put())
 elif sys.argv[1:] == ["drop"]:
     asyncio.run(admin(DROP))
 else:

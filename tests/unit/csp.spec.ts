@@ -18,6 +18,13 @@ test('dev allows hot reload only in dev', () => {
   expect(buildCsp('abc', false)).not.toContain('ws:');
 });
 
+test('connect-src gets the WebSocket origin of the API, never a bare scheme in production', () => {
+  const connect = (api: string) => directive(buildCsp('abc', false, api), 'connect-src');
+  expect(connect('https://api.example.com')).toContain(' wss://api.example.com');
+  expect(connect('https://api.example.com')).not.toMatch(/ wss?:( |$)/);
+  expect(connect('http://localhost:8000')).toContain(' ws://localhost:8000');
+});
+
 test('mapbox and framing', () => {
   const csp = buildCsp('abc', false);
   expect(directive(csp, 'connect-src')).toContain('https://api.mapbox.com');

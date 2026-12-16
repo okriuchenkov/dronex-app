@@ -6,6 +6,7 @@ export { listShops, suggestAddresses, quoteDelivery, createOrder } from './deliv
 export type { Shop, AddressSuggestion, DeliveryQuote } from './delivery';
 export { listPayments } from './payments';
 export { subscribeTracking } from './tracking';
+export { onDelivered } from './realtime';
 export { getMe, updateMe } from './profile';
 export { listCards, addCard, saveCardChanges } from './cards';
 export { listPromos } from './promos';

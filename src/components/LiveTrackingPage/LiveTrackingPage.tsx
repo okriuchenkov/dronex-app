@@ -11,6 +11,7 @@ import { AppHeader } from '../AppHeader/AppHeader';
 import { Button } from '../Button/Button';
 import { ConfirmDialog } from '../ConfirmDialog/ConfirmDialog';
 import { EmptyState } from '../EmptyState/EmptyState';
+import { FlightEventRow } from '../FlightEventRow/FlightEventRow';
 import { Icon } from '../Icon/Icon';
 import { Spinner } from '../Spinner/Spinner';
 import { TakeoffCountdown } from '../TakeoffCountdown/TakeoffCountdown';
@@ -99,6 +100,14 @@ export const LiveTrackingPage = ({ orderId }: { orderId: string }) => {
           <span className={s.etaLabel}>Estimated time</span>
           <span className={s.etaTime}>{time(update.eta)}</span>
         </div>
+        {update.events.length > 0 && (
+          <ul className={s.events} aria-label="Flight events">
+            {/* Estimated time before event i = now minus the delays of event i and the later ones; newest on top */}
+            {update.events.map((e, i) => (
+              <FlightEventRow key={e.at} event={e} from={time(new Date(+new Date(update.eta) - update.events.slice(i).reduce((n, x) => n + x.delayS * 1000, 0)).toISOString())} />
+            )).reverse()}
+          </ul>
+        )}
         <ul className={`${s.steps} ${open ? s.open : ''}`}>
           {order.map((stage) => {
             const at = update.stages.find((x) => x.stage === stage)?.at;
