@@ -12,6 +12,7 @@ function stubFetch(...replies: unknown[]) {
   const sent: { url: string; method?: string; body?: string }[] = [];
   const real = globalThis.fetch;
   globalThis.fetch = (async (url: string, init?: RequestInit) => {
+    if (url.endsWith('/realtime/ticket')) return new Response('{"message":"Down"}', { status: 503 }); // no WebSocket here: tracking polls
     sent.push({ url, method: init?.method, body: init?.body as string | undefined });
     const r = replies.length > 1 ? replies.shift() : replies[0];
     return typeof r === 'number' ? new Response('{"message":"Down"}', { status: r }) : new Response(JSON.stringify(r), { status: 200 });
@@ -142,6 +143,13 @@ test('tracking: a failed request is retried by the next poll; not found or not p
     });
     expect(missing).toMatchObject({ sent: 1, updates: [] });
   }
+});
+
+test('tracking: after the order is cancelled (409) the poll stops, even if it was seen before', async () => {
+  const { sent, updates } = await track([tracking('accepted', [0]), 409], async (tick) => {
+    for (let i = 0; i < 4; i++) await tick();
+  });
+  expect([sent, updates.length]).toEqual([2, 1]);
 });
 
 test('tracking: a slow answer is never asked again while it is on the way', async () => {

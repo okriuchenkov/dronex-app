@@ -1,0 +1,53 @@
+/* Over everything, under the status bar, inside the phone column (≤ 430 px). */
+.wrap {
+  position: fixed;
+  top: 52px;
+  left: 50%;
+  z-index: 50;
+  width: min(100% - 24px, 406px);
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
+.toast {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 64px;
+  padding: 10px 16px;
+  border-radius: 16px;
+  background: var(--color-surface-2);
+  border: 1px solid var(--color-border);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 35%);
+  color: var(--color-text);
+  pointer-events: auto;
+}
+
+.check {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: var(--color-success);
+  color: #101010;
+}
+
+[data-theme='light'] .check { color: #fff; }
+
+.text { display: flex; flex-direction: column; flex: 1; min-width: 0; }
+.text b { font: 700 16px var(--font-heading), sans-serif; }
+.text small { font-size: 14px; color: var(--color-text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+.view {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  min-height: 44px;
+  color: var(--color-link);
+  font-weight: 600;
+  text-decoration: none;
+}
