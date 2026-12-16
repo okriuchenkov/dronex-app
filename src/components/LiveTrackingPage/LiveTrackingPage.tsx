@@ -80,6 +80,11 @@ export const LiveTrackingPage = ({ orderId }: { orderId: string }) => {
     try {
       setCancelled((await cancelOrder(orderId)).status);
     } catch (e) {
+      // 409: the order changed meanwhile (cancelled in another tab, the drone left): show what it really is now
+      if (e instanceof ApiError && e.status === 409) {
+        const now = await getOrder(orderId).catch(() => undefined);
+        if (now && (now.status === 'cancelling' || now.status === 'cancelled')) setCancelled(now.status);
+      }
       setCancelError(e instanceof ApiError ? e.message : 'Something went wrong, try again');
     }
     setCancelling(false);

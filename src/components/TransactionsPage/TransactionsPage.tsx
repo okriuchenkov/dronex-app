@@ -6,7 +6,6 @@ import { AppHeader } from '../AppHeader/AppHeader';
 import { EmptyState } from '../EmptyState/EmptyState';
 import { Icon } from '../Icon/Icon';
 import { LoadError } from '../LoadError/LoadError';
-import { Spinner } from '../Spinner/Spinner';
 
 import s from './TransactionsPage.module.css';
 
@@ -32,7 +31,17 @@ export const TransactionsPage = () => {
     <div className={s.page}>
       <AppHeader title="Transactions" back="/home" />
       <main className={s.main}>
-        {!data && (error ? <LoadError message="Couldn’t load transactions." onRetry={reload} /> : <div className={s.center}><Spinner /></div>)}
+        {!data && (error ? <LoadError message="Couldn’t load transactions." onRetry={reload} /> : (
+          <ul className={s.list} role="status" aria-label="Loading">
+            {[0, 1, 2, 3].map((i) => (
+              <li key={i} className={s.row} aria-hidden="true">
+                <span className={`${s.icon} ${s.sk}`} />
+                <div className={s.meta}><i className={`${s.skl} ${s.w60}`} /><i className={`${s.skl} ${s.w90}`} /></div>
+                <div className={s.amount}><i className={`${s.skl} ${s.w40}`} /><i className={`${s.skl} ${s.w30}`} /></div>
+              </li>
+            ))}
+          </ul>
+        ))}
         {data && !data.length && <EmptyState title="No transactions yet" text="Payments and refunds show up here" />}
         {data && data.length > 0 && (
           <ul className={s.list}>

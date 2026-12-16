@@ -52,6 +52,19 @@ test('mono: sheet → mono page → "Confirming payment…" → tracking with ta
   await shot(page, 'tracking-takeoff');
 });
 
+test('mono with a promo: the ₴ in the sheet is the invoice amount', async ({ page }) => {
+  await signUp(page);
+  const order = await newOrder(page);
+  const sheet = await openSheet(page, order.trackingNumber);
+  await sheet.getByRole('link', { name: 'Promocode' }).click();
+  await page.getByRole('button', { name: /DXL/ }).click(); // -5 %: discounts that land on half a cent are rounded up, as the server does
+  const withPromo = page.getByRole('dialog', { name: 'Payment' });
+  await expect(withPromo.getByText('DXL -5% on delivery')).toBeVisible();
+  const shown = (await withPromo.getByText(/Pay in UAH: ₴/).textContent())!.replace(/[^\d.]/g, '');
+  await withPromo.getByRole('button', { name: /^Pay \$/ }).click();
+  await expect(page.getByRole('heading', { name: `Pay ${shown} UAH` })).toBeVisible();
+});
+
 test('mono declined: "Payment didn\'t go through" and Pay again', async ({ page }) => {
   await signUp(page);
   const order = await newOrder(page);
@@ -122,7 +135,13 @@ test('mono payment shows $ and ₴; no cancel button after takeoff', async ({ pa
 
 test('transactions: empty, error with Try again, menu entry', async ({ page }) => {
   await signUp(page);
+  let release = () => {};
+  const held = new Promise<void>((r) => (release = r));
+  await page.route('**/api/payments', async (r) => (await held, r.continue()));
   await page.goto('/transactions');
+  await expect(page.getByRole('status', { name: 'Loading' })).toBeVisible(); // skeleton rows
+  await shot(page, 'transactions-loading');
+  release();
   await expect(page.getByText('No transactions yet')).toBeVisible();
   await shot(page, 'transactions-empty');
 
@@ -139,4 +158,15 @@ test('transactions: empty, error with Try again, menu entry', async ({ page }) =
   await page.getByRole('button', { name: 'Menu' }).click();
   await page.getByRole('link', { name: 'Transactions' }).click();
   await expect(page).toHaveURL('/transactions');
+});
+
+test('cancel refused (409): the order was cancelled elsewhere, the screen shows its real state', async ({ page }) => {
+  await signUp(page);
+  const card = await newCard(page);
+  const order = await newOrder(page, { cardId: card.id });
+  await page.goto(`/track/${order.id}`);
+  await page.getByRole('button', { name: 'Cancel order' }).click();
+  expect((await page.request.post(`/api/orders/${order.id}/cancel`)).status()).toBe(200); // "another tab"
+  await page.getByRole('dialog', { name: 'Cancel this order?' }).getByRole('button', { name: 'Cancel order' }).click();
+  await expect(page.getByText('Order cancelled', { exact: true })).toBeVisible();
 });

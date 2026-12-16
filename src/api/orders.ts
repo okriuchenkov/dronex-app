@@ -23,8 +23,6 @@ export const cancelOrder = (id: string) => api<Order>('POST', `/orders/${encodeU
 // Asks the server to check a pending mono payment with mono (it does so only after a pause); changes nothing for the cache.
 export const checkPayment = (id: string) => api<Order>('POST', `/orders/${encodeURIComponent(id)}/payment/check`, undefined, true);
 
-const cents = (n: number) => Math.round(n * 100) / 100;
-
 // ₴ the same as the invoice for mono: round half up (cents × rate) in integers (the rate is a decimal string, e.g. "41.5").
 export function uahTotal(order: Order, promo?: Promo): number | undefined {
   if (!order.uahPerUsd) return undefined;
@@ -35,9 +33,11 @@ export function uahTotal(order: Order, promo?: Promo): number | undefined {
   return Number((BigInt(2) * cents * num + den) / (BigInt(2) * den)) / 100;
 }
 
+// Integer cents, the discount rounded half up like the server's Decimal (a float here is off by a cent on exact halves).
 export function quote(order: Order, promo?: Promo): Quote {
-  const discount = cents((order.amount * (promo?.discountPercent ?? 0)) / 100);
-  return { amount: order.amount, discount, taxes: order.taxes, total: cents(order.amount - discount + order.taxes) };
+  const ac = Math.round(order.amount * 100);
+  const dc = Math.floor((ac * (promo?.discountPercent ?? 0) + 50) / 100);
+  return { amount: order.amount, discount: dc / 100, taxes: order.taxes, total: (ac - dc + Math.round(order.taxes * 100)) / 100 };
 }
 
 export function matchesQuery(order: Order, query: string): boolean {

@@ -15,6 +15,7 @@ import { Spinner } from '../Spinner/Spinner';
 import s from './PaymentResultPage.module.css';
 
 const POLL_MS = 2000;
+const GIVE_UP_MS = 120_000; // still pending after this: stop asking, say so
 
 // Where plata by mono sends the browser back: waits for the answer (the webhook, or our own check with mono),
 // then goes to the tracking (paid) or offers to pay again (declined).
@@ -23,9 +24,11 @@ export const PaymentResultPage = ({ orderId }: { orderId: string }) => {
   const [order, setOrder] = useState<Order>();
   const [error, setError] = useState<ApiError>();
   const [paying, setPaying] = useState(false);
+  const [gaveUp, setGaveUp] = useState(false);
 
   useEffect(() => {
     let stopped = false;
+    const since = Date.now();
     let timer: ReturnType<typeof setTimeout>;
     const poll = async () => {
       try {
@@ -41,6 +44,7 @@ export const PaymentResultPage = ({ orderId }: { orderId: string }) => {
         setError(e instanceof ApiError ? e : new ApiError(500, 'Something went wrong'));
         if (e instanceof ApiError && e.status === 404) return;
       }
+      if (Date.now() - since > GIVE_UP_MS) return setGaveUp(true);
       timer = setTimeout(poll, POLL_MS);
     };
     poll();
@@ -75,7 +79,14 @@ export const PaymentResultPage = ({ orderId }: { orderId: string }) => {
         <span className={s.spin}><Spinner /></span>
         <h1 className={s.title}>Confirming payment…</h1>
         <p className={s.text}>We&apos;re waiting for plata by mono to confirm it. This usually takes a few seconds. Please keep this page open.</p>
+        {gaveUp && <p className={s.text}>This is taking longer than usual. We&apos;ll keep your order safe: check its status later.</p>}
       </div>
+      {gaveUp && (
+        <div className={s.bottom}>
+          <Link href={`/track/${orderId}`} className={s.back}>Open order</Link>
+          <Link href="/home" className={s.back}>Back to home</Link>
+        </div>
+      )}
     </div>
   );
 };
