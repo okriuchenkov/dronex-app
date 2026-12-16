@@ -81,7 +81,7 @@ test.describe('fresh user', () => {
     await sheet.getByRole('button', { name: `Pay ${usd(Math.round((order.amount + order.taxes) * 100) / 100)}` }).dblclick();
     await expect(sheet).toBeHidden();
     await expect(section(page, 'Expecting payment').getByText('All paid')).toBeVisible();
-    expect(bodies).toEqual([{ cardId: card.id }]); // one request, no CVV, no empty promoId
+    expect(bodies).toEqual([{ method: 'card', cardId: card.id }]); // one request, no CVV, no empty promoId
     await expect(page.getByText('already been paid')).toHaveCount(0);
     expect(errors).toEqual([]);
   });

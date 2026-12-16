@@ -125,6 +125,25 @@ class PromoRedemption(Base):
     order_id: Mapped[uuid.UUID] = _fk("orders.id")
 
 
+class Payment(Base):  # a transaction: a payment or a refund of an order (app/payments.py); no card data but last4
+    __tablename__ = "payments"
+    __table_args__ = (CheckConstraint("provider in ('mono','demo_card','demo_seed')"),
+                      CheckConstraint("kind in ('payment','refund')"))
+    id: Mapped[uuid.UUID] = _id()
+    order_id: Mapped[uuid.UUID] = _fk("orders.id", index=True)
+    user_id: Mapped[uuid.UUID] = _fk("users.id", index=True)
+    provider: Mapped[str] = mapped_column(String)
+    kind: Mapped[str] = mapped_column(String)
+    status: Mapped[str] = mapped_column(String)  # mono's invoice status, or success/failure
+    amount_usd: Mapped[Decimal] = mapped_column(Numeric(10, 2))
+    amount_uah_kop: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    invoice_id: Mapped[str | None] = mapped_column(String, unique=True, nullable=True)
+    card_last4: Mapped[str | None] = mapped_column(String(4), nullable=True)
+    provider_modified_at: Mapped[datetime | None] = _ts(nullable=True)
+    created_at: Mapped[datetime] = _ts(default=lambda: clock.now())
+    updated_at: Mapped[datetime] = _ts(default=lambda: clock.now(), onupdate=lambda: clock.now())
+
+
 class RealtimeTicket(Base):  # app/realtime.py: a one-time pass for /ws, 30 s
     __tablename__ = "realtime_tickets"
     id: Mapped[uuid.UUID] = _id()

@@ -1,0 +1,36 @@
+from datetime import datetime
+
+from fastapi import APIRouter
+from sqlalchemy import select
+
+from app.auth import CurrentUser
+from app.db import SessionDep
+from app.models import Order, Payment
+from app.schemas import Api
+
+router = APIRouter(prefix="/api/payments", tags=["payments"])
+
+
+class PaymentOut(Api):
+    id: str
+    order_id: str
+    tracking_number: str
+    provider: str
+    kind: str
+    status: str
+    amount_usd: float
+    amount_uah: float | None
+    card_last4: str | None
+    created_at: datetime
+
+
+@router.get("")
+async def list_payments(user: CurrentUser, db: SessionDep) -> list[PaymentOut]:
+    """The user's payments and refunds, newest first."""
+    # ponytail: no paging, a user has tens of transactions; add a limit like /api/history if that grows.
+    rows = await db.execute(select(Payment, Order.tracking_number).join(Order).where(Payment.user_id == user.id)
+                            .order_by(Payment.created_at.desc(), Payment.id))
+    return [PaymentOut(id=str(p.id), order_id=str(p.order_id), tracking_number=t, provider=p.provider, kind=p.kind,
+                       status=p.status, amount_usd=p.amount_usd,
+                       amount_uah=None if p.amount_uah_kop is None else p.amount_uah_kop / 100,
+                       card_last4=p.card_last4, created_at=p.created_at) for p, t in rows]

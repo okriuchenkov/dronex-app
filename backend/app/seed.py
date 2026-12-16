@@ -11,10 +11,10 @@ from datetime import timedelta
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app import clock, flight
+from app import clock, flight, payments
 from app.auth import hasher
 from app.db import session_factory, engine
-from app.models import Card, Order, Promo, Shop, User
+from app.models import Card, Order, Payment, Promo, Shop, User
 from app.geo import build_route
 from app.seed_data import ADDRESS, CARDS, ORDERS, PAST_SHOPS, PROMOS, SHOPS
 from app.settings import settings
@@ -89,10 +89,12 @@ async def fill_demo(s: AsyncSession, user: User, shops: dict[str, Shop], *, uniq
         o = Order(id=uuid.uuid4(), user_id=user.id, shop_id=sh.id, tracking_number=track_no(track), address=label,
                   lng=lng, lat=lat, amount=amount, taxes=taxes, discount=0,
                   route=build_route((sh.lng, sh.lat), (lng, lat)), duration_s=dur, created_at=created)
+        s.add(o)
         if paid:  # paid back then: the flight plan as a real payment writes it (the id seeds its events)
             flight.start(o, paid)
             ends.append(o.departs_at + timedelta(seconds=o.duration_s + o.delay_s))
-        s.add(o)
+            s.add(Payment(order_id=o.id, user_id=user.id, provider="demo_seed", kind="payment", status="success",
+                          amount_usd=payments.total_usd(o), created_at=paid))
 
     # exactly the newest delivery is unread: read-mark sits between the two latest deliveries
     done = sorted(e for e in ends if e <= now)

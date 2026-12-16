@@ -6,7 +6,7 @@ from contextlib import asynccontextmanager, suppress
 from fastapi import FastAPI
 
 from app import cleanup, errors, realtime
-from app.routers import auth, cards, history, me, notices, password_reset, promos, shops
+from app.routers import auth, cards, history, me, notices, password_reset, payments, promos, shops
 from app.routers import orders as orders_router
 from app.routers import realtime as realtime_router
 
@@ -54,6 +54,7 @@ app.include_router(orders_router.router)
 app.include_router(history.router)
 app.include_router(notices.router)
 app.include_router(promos.router)
+app.include_router(payments.router)
 app.include_router(realtime_router.router)
 realtime.add_schemas(app)
 

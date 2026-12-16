@@ -1,13 +1,13 @@
 """realtime tickets: one-time passes for the WebSocket
 
 Revision ID: 0007
-Revises: 0005
+Revises: 0006
 """
 from alembic import op
 import sqlalchemy as sa
 
 revision = '0007'
-down_revision = '0005'  # 0006_payments (#134) is in flight: re-point to '0006' once it lands
+down_revision = '0006'
 
 
 def upgrade() -> None:

@@ -13,12 +13,12 @@ from pydantic import AfterValidator, Field, model_validator
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
-from app import clock, flight, orders
+from app import clock, flight, orders, payments
 from app.auth import CurrentUser
 from app.db import SessionDep
 from app.errors import ApiError
 from app.geo import build_route, distance_km, flight_seconds, in_service_area, price
-from app.models import Card, Order, Promo, PromoRedemption, Shop
+from app.models import Card, Order, Payment, Promo, PromoRedemption, Shop
 from app.schemas import Api, Id, Text
 from app.settings import settings
 
@@ -176,7 +176,8 @@ CARD_DATA = {"cvv", "cvc", "number", "cardnumber", "pan", "securitycode"}
 
 
 class PayIn(Api):  # amount, discount, status, paidAt and the like are ignored: pydantic drops extras
-    card_id: Id
+    method: Literal["card", "mono"] = "card"  # card: the demo payment with a saved card (no provider, no charge)
+    card_id: Id | None = None
     promo_id: Id | None = None
 
     @model_validator(mode="before")
@@ -191,6 +192,8 @@ class PayIn(Api):  # amount, discount, status, paidAt and the like are ignored: 
 @router.post("/{order_id}/pay")
 async def pay(order_id: str, body: PayIn, user: CurrentUser, db: SessionDep) -> OrderOut:
     """Demo payment: no payment provider, the order is just marked paid; card data never reaches the server."""
+    if body.method == "mono":
+        raise ApiError(501, "This payment method is not available yet")
     oid = parse_id(order_id)
     # Row lock: a second payment of the same order waits here and then sees it paid.
     order = oid and await db.scalar(
@@ -199,8 +202,9 @@ async def pay(order_id: str, body: PayIn, user: CurrentUser, db: SessionDep) -> 
         raise ApiError(404, "Order not found")
     if order.payment_status != "unpaid":
         raise ApiError(409, "This order has already been paid")
-    card_id = parse_id(body.card_id)
-    if not card_id or not await db.scalar(select(Card.id).where(Card.id == card_id, Card.user_id == user.id)):
+    card_id = body.card_id and parse_id(body.card_id)
+    card = card_id and await db.scalar(select(Card).where(Card.id == card_id, Card.user_id == user.id))
+    if not card:
         raise ApiError(422, "Choose a card", "cardId")
     if body.promo_id is not None:
         pid, today = parse_id(body.promo_id), clock.today()
@@ -214,10 +218,36 @@ async def pay(order_id: str, body: PayIn, user: CurrentUser, db: SessionDep) -> 
         order.discount = (order.amount * promo.discount_percent / 100).quantize(Decimal("0.01"), ROUND_HALF_UP)
         order.promo_id = promo.id
         db.add(PromoRedemption(promo_id=promo.id, user_id=user.id, order_id=order.id))
-    flight.start(order, clock.now())
+    now = clock.now()
+    flight.start(order, now)
+    db.add(Payment(order_id=order.id, user_id=user.id, provider="demo_card", kind="payment", status="success",
+                   amount_usd=payments.total_usd(order), card_last4=card.last4, created_at=now))
     try:
         await db.commit()
     except IntegrityError:  # the same promo redeemed by a parallel payment of another order: the PK says no
         await db.rollback()
         raise ApiError(409, "Promo already used", "promoId") from None
+    return out(order, await db.get(Shop, order.shop_id))
+
+
+@router.post("/{order_id}/cancel")
+async def cancel(order_id: str, user: CurrentUser, db: SessionDep) -> OrderOut:
+    """Cancel with a full refund while the drone is still at the shop (now < departs_at). The promo is not given back."""
+    oid = parse_id(order_id)
+    order = oid and await db.scalar(
+        select(Order).where(Order.id == oid, Order.user_id == user.id).with_for_update())
+    if not order:
+        raise ApiError(404, "Order not found")
+    if order.payment_status != "paid":
+        raise ApiError(409, "This order is not paid")
+    now = clock.now()  # read after the row lock: the edge is decided at the moment the cancel actually happens
+    if now >= order.departs_at:
+        raise ApiError(409, "The drone has already left")
+    paid = await db.scalar(select(Payment).where(Payment.order_id == order.id, Payment.kind == "payment",
+                                                 Payment.status == "success"))
+    # demo_card / demo_seed: no provider, the refund is instant
+    db.add(Payment(order_id=order.id, user_id=user.id, provider=paid.provider, kind="refund", status="success",
+                   amount_usd=paid.amount_usd, card_last4=paid.card_last4, created_at=now))
+    order.payment_status = "cancelled"
+    await db.commit()
     return out(order, await db.get(Shop, order.shop_id))
