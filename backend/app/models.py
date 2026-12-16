@@ -153,3 +153,23 @@ class RealtimeTicket(Base):  # app/realtime.py: a one-time pass for /ws, 30 s
     token_hash: Mapped[str] = mapped_column(String, unique=True)  # sha256
     expires_at: Mapped[datetime] = _ts()
     used_at: Mapped[datetime | None] = _ts(nullable=True)
+
+
+class AssistantMessage(Base):  # app/routers/assistant.py: one row per question or answer
+    __tablename__ = "assistant_messages"
+    __table_args__ = (CheckConstraint("role in ('user','assistant')"),
+                      CheckConstraint("button in ('live_map','order')"))
+    id: Mapped[uuid.UUID] = _id()
+    user_id: Mapped[uuid.UUID] = _fk("users.id", index=True)
+    created_at: Mapped[datetime] = _ts(default=lambda: clock.now())
+    role: Mapped[str] = mapped_column(String)
+    text: Mapped[str] = mapped_column(String)
+    # assistant rows only
+    intent: Mapped[str | None] = mapped_column(String, nullable=True)
+    order_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
+    button: Mapped[str | None] = mapped_column(String, nullable=True)
+    tools: Mapped[list | None] = mapped_column(JSONB, nullable=True)  # [{name, args}]
+    usage: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
+    model: Mapped[str | None] = mapped_column(String, nullable=True)
+    error: Mapped[str | None] = mapped_column(String, nullable=True)
+    messages: Mapped[list | None] = mapped_column(JSONB, nullable=True)  # the turn's pydantic-ai messages, for replay

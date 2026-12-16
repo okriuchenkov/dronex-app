@@ -73,7 +73,7 @@ async def test_out_of_zone_and_unknown_shop(client):
     shop_id = await a_shop()
     for url in ("/api/orders/quote", "/api/orders"):
         r = await post(client, url, {"shopId": shop_id, "address": OUTSIDE})
-        assert r.status_code == 422 and r.json() == {"message": "We don't deliver there yet", "field": "address"}
+        assert r.status_code == 422 and r.json() == {"message": "We don't deliver there yet", "field": "address", "code": None}
         r = await post(client, url, {"shopId": "00000000-0000-0000-0000-000000000000", "address": WORTH})
         assert r.status_code == 422 and r.json()["field"] == "shopId"
         r = await post(client, url, {"shopId": "nope", "address": WORTH})
@@ -100,4 +100,4 @@ async def test_foreign_or_missing_order_is_404(client):
     assert (await client.get("/api/orders")).json() == []
     for oid in (str(mine.id), "00000000-0000-0000-0000-000000000000", "garbage"):
         r = await client.get(f"/api/orders/{oid}")
-        assert r.status_code == 404 and r.json() == {"message": "Order not found", "field": None}
+        assert r.status_code == 404 and r.json() == {"message": "Order not found", "field": None, "code": None}

@@ -5,7 +5,7 @@ async def test_health(client):
 
 async def test_unknown_route_has_error_shape(client):
     r = await client.get("/api/nope")
-    assert r.status_code == 404 and r.json() == {"message": "Not found", "field": None}
+    assert r.status_code == 404 and r.json() == {"message": "Not found", "field": None, "code": None}
 
 
 async def test_non_json_body_is_415(client):
@@ -38,7 +38,7 @@ async def test_api_error_shape(client):
         raise ApiError(409, "Taken", "email")
 
     r = await client.get("/api/_t_err")
-    assert r.status_code == 409 and r.json() == {"message": "Taken", "field": "email"}
+    assert r.status_code == 409 and r.json() == {"message": "Taken", "field": "email", "code": None}
 
 
 async def test_broken_json_has_no_numeric_field(client):

@@ -38,9 +38,9 @@ async def test_profile_read_and_update(client):
 async def test_profile_validation(client):
     await register(client)
     r = await send(client, "PATCH", "/api/me", {"name": "   "})
-    assert r.status_code == 422 and r.json() == {"message": "Enter your name", "field": "name"}
+    assert r.status_code == 422 and r.json() == {"message": "Enter your name", "field": "name", "code": None}
     r = await send(client, "PATCH", "/api/me", {"email": "nope"})
-    assert r.status_code == 422 and r.json() == {"message": "Enter a valid e-mail", "field": "email"}
+    assert r.status_code == 422 and r.json() == {"message": "Enter a valid e-mail", "field": "email", "code": None}
     for body in ({"name": "zzq\u0000"}, {"name": "zzq\ud800"}, {"email": "zzq\ud800@x.io"},
                  {"name": "zzq\nX"}, {"name": "zzq\tX"}, {"name": "zzq\x01"}, {"name": "zzq\x9b"}):
         r = await send(client, "PATCH", "/api/me", body)
@@ -55,7 +55,7 @@ async def test_taken_email_is_409(client):
     # same normalization as sign-up: trim, lower case, NFC (the NFD twin is the same address)
     for email in (" JOSÉ@x.io ", "JOSE\u0301@x.io"):
         r = await send(client, "PATCH", "/api/me", {"email": email, "currentPassword": PASSWORD})
-        assert r.status_code == 409 and r.json() == {"message": "This e-mail is already registered", "field": "email"}
+        assert r.status_code == 409 and r.json() == {"message": "This e-mail is already registered", "field": "email", "code": None}
     assert (await client.get("/api/me")).json()["email"] == "julia@gmail.com"
 
 
@@ -64,7 +64,7 @@ async def test_requires_session(client):
     assert (await send(client, "PATCH", "/api/me", {"name": "X"})).status_code == 401
 
 
-WRONG = {"message": "Wrong password", "field": "currentPassword"}
+WRONG = {"message": "Wrong password", "field": "currentPassword", "code": None}
 
 
 def other_client():

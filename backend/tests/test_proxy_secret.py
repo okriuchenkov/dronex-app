@@ -4,7 +4,7 @@ from app.limits import ip_key
 from app.settings import settings
 from test_limits import wrong
 
-FORBIDDEN = {"message": "Forbidden", "field": None}
+FORBIDDEN = {"message": "Forbidden", "field": None, "code": None}
 
 
 @pytest.fixture

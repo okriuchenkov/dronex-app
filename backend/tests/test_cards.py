@@ -70,7 +70,7 @@ async def test_foreign_card_is_404(client):
     await register(client)
     mine = await add(client)
     assert [c["id"] for c in (await client.get("/api/cards")).json()] == [mine["id"]]
-    expected = {"message": "Card not found", "field": None}
+    expected = {"message": "Card not found", "field": None, "code": None}
     for r in (await client.delete(f"/api/cards/{theirs['id']}"),
               await send(client, "PUT", f"/api/cards/{theirs['id']}/default"),
               await client.delete("/api/cards/00000000-0000-0000-0000-000000000000")):
@@ -115,9 +115,9 @@ async def test_validation_fields(client, clock):
         assert r.status_code == 422 and r.json()["field"] == field, (patch, r.text)
         assert "zzq" not in r.text
     r = await send(client, "POST", "/api/cards", {**CARD, "exp": "11/26"})
-    assert r.json() == {"message": "Check the expiry date", "field": "exp"}
+    assert r.json() == {"message": "Check the expiry date", "field": "exp", "code": None}
     r = await send(client, "POST", "/api/cards", {**CARD, "holder": "x" * 101})
-    assert r.json() == {"message": "String should have at most 100 characters", "field": "holder"}
+    assert r.json() == {"message": "String should have at most 100 characters", "field": "holder", "code": None}
     assert (await add(client, holder="  Julia  "))["holder"] == "Julia"
     r = await send(client, "POST", "/api/cards", {k: v for k, v in CARD.items() if k != "last4"})
     assert r.status_code == 422 and r.json()["field"] == "last4"

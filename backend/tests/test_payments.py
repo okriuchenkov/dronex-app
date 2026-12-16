@@ -94,7 +94,7 @@ async def test_cancel_after_departure_409(client, clock):
     for t in (DEP, DEP + timedelta(seconds=5)):
         clock.set(t)
         r = await cancel(client, order_id)
-        assert r.status_code == 409 and r.json() == {"message": "The drone has already left", "field": None}
+        assert r.status_code == 409 and r.json() == {"message": "The drone has already left", "field": None, "code": None}
         assert (await client.get(f"/api/orders/{order_id}")).json()["status"] == "in_progress"
     assert (await row(order_id)).payment_status == "paid"
     assert [p["kind"] for p in await mine(client, "demo_card")] == ["payment"]
@@ -129,7 +129,7 @@ async def test_cancel_foreign_or_unpaid(client, clock):
     await register(client, "stranger@gmail.com")
     for oid in (order_id, NO_ID, "nope"):
         r = await cancel(client, oid)
-        assert r.status_code == 404 and r.json() == {"message": "Order not found", "field": None}, oid
+        assert r.status_code == 404 and r.json() == {"message": "Order not found", "field": None, "code": None}, oid
     assert (await row(order_id)).payment_status == "paid"
 
 

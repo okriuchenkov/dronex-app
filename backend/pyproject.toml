@@ -9,6 +9,7 @@ dependencies = [
     "cryptography>=51.0.1",
     "email-validator>=2.4.0",
     "fastapi>=0.168.1",
+    "pydantic-ai-slim[google]>=2.81.0",
     "pydantic-settings>=2.16.4",
     "sqlalchemy[asyncio]>=2.1.10",
     "uvicorn>=0.57.0",
