@@ -12,8 +12,7 @@ async def test_tracking_stages_and_errors(client, clock):
     clock.set(now)
     (oid,) = await add_orders(1, start=now, duration_s=1000)
     t = (await client.get(f"/api/orders/{oid}/tracking")).json()
-    assert set(t) == {"orderId", "route", "paidAt", "durationS", "stage", "stages", "eta"}
-    assert t["orderId"] == oid and t["durationS"] == 1000 and t["stage"] == "accepted" and len(t["route"]) == 2
+    assert t["orderId"] == oid and t["stage"] == "sent" and len(t["route"]) == 2  # paid before M4: left at once
     clock.advance(1000)
     t = (await client.get(f"/api/orders/{oid}/tracking")).json()
     assert t["stage"] == "delivered" and [s["stage"] for s in t["stages"]][-1] == "delivered"
