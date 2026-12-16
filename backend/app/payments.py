@@ -57,7 +57,9 @@ async def apply_mono(db: AsyncSession, data: dict) -> None:
     if p.provider_modified_at and not modified:  # cannot be placed after what we know: older news, as far as we can tell
         return
     current = p.status not in CLOSED  # a pending order has one open invoice; its older, closed ones change nothing
-    p.status, p.provider_modified_at = status, modified or p.provider_modified_at
+    if p.status not in ("success", "reversed") or status == "reversed":  # money taken stays taken, refunded stays
+        p.status = status  # refunded: mono sends other invoice statuses while a refund goes on (#148)
+    p.provider_modified_at = modified or p.provider_modified_at
     pan = str((data.get("paymentInfo") or {}).get("maskedPan") or "")
     if pan[-4:].isdigit():
         p.card_last4 = pan[-4:]
@@ -79,6 +81,8 @@ async def apply_mono(db: AsyncSession, data: dict) -> None:
             db.add(refund)
         refund.status = outcome  # "failure" is shown as "Refund failed"; the order stays cancelled either way
         order.payment_status = "cancelled"
+        if outcome == "success":  # a refund (not a same-day reverse) leaves mono's invoice "success": ours is refunded
+            p.status = "reversed"
 
 
 async def refresh(db: AsyncSession, invoice_id: str) -> None:
