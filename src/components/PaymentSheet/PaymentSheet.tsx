@@ -125,8 +125,8 @@ const PaymentForm = ({ order, promo, onPaid, busy, setBusy }: FormProps) => {
       </dl>
 
       <div>
-        <Button type="submit" loading={busy} disabled={method === 'card' && !card}>Pay {usd(q.total)}</Button>
-        {method === 'mono' && <p className={s.fine}>You&apos;ll continue on the plata by mono page</p>}
+        <Button type="submit" loading={busy} busyLabel="Paying…" disabled={method === 'card' && !card}>Pay {usd(q.total)}</Button>
+        {method === 'mono' && <p className={s.fine}><Icon src="/icons/lock.svg" size={14} />You&apos;ll continue on the plata by mono page</p>}
       </div>
       {error && error.field !== 'cvv' && <p role="alert" className={s.error}>{error.message}</p>}
     </form>

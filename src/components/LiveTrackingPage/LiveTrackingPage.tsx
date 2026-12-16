@@ -113,6 +113,7 @@ export const LiveTrackingPage = ({ orderId }: { orderId: string }) => {
             )).reverse()}
           </ul>
         )}
+        {canCancel && <TakeoffCountdown departsAt={update.departsAt} />}
         <ul className={`${s.steps} ${open ? s.open : ''}`}>
           {order.map((stage) => {
             const at = update.stages.find((x) => x.stage === stage)?.at;
@@ -126,12 +127,7 @@ export const LiveTrackingPage = ({ orderId }: { orderId: string }) => {
             );
           })}
         </ul>
-        {canCancel && (
-          <>
-            <TakeoffCountdown departsAt={update.departsAt} />
-            <Button variant="danger" onClick={() => setAsking(true)}>Cancel order</Button>
-          </>
-        )}
+        {canCancel && <Button variant="danger" onClick={() => setAsking(true)}>Cancel order</Button>}
       </section>
       <ConfirmDialog
         open={asking}

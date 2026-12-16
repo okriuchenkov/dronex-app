@@ -148,7 +148,8 @@ test('transactions: empty, error with Try again, menu entry', async ({ page }) =
   let fail = true;
   await page.route('**/api/payments', (r) => (fail ? r.fulfill({ status: 500, json: { message: 'Down' } }) : r.continue()));
   await page.goto('/transactions');
-  await expect(page.getByRole('alert')).toBeVisible();
+  await expect(page.getByText('Couldn’t load transactions.')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Try again' })).toBeVisible();
   await shot(page, 'transactions-error');
   fail = false;
   await page.getByRole('button', { name: 'Try again' }).click();

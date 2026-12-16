@@ -12,7 +12,7 @@ import s from './TransactionsPage.module.css';
 const usd = (n: number) => `$${n.toFixed(2)}`;
 const uah = (n: number) => `₴${n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const when = (iso: string) => new Date(iso).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
-const provider = (p: Payment) => (p.provider === 'mono' ? 'plata by mono' : p.cardLast4 ? `Demo card •••• ${p.cardLast4}` : 'Demo');
+const provider = (p: Payment) => (p.provider === 'mono' ? 'plata by mono' : 'Saved card (demo)');
 
 // Status is always text, the colour only helps: ok / bad / waiting.
 function status(p: Payment): [string, 'ok' | 'bad' | 'wait'] {
@@ -56,7 +56,7 @@ export const TransactionsPage = () => {
                     <small>{provider(p)} · {when(p.createdAt)}</small>
                   </div>
                   <div className={s.amount}>
-                    <b className={refund ? s.plus : undefined}>{refund ? '+' : ''}{usd(p.amountUsd)}</b>
+                    <b className={refund ? s.plus : undefined}>{refund ? '+' : '−'}{usd(p.amountUsd)}</b>
                     {p.amountUah !== null && <small>{uah(p.amountUah)}</small>}
                     <span className={s[tone]}>{label}</span>
                   </div>

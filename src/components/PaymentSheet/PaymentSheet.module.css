@@ -95,6 +95,10 @@
 .cvv { display: flex; flex-direction: column; gap: 8px; }
 
 .fine {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
   margin: 12px 0 0;
   color: var(--color-text-secondary);
   font-size: 14px;
