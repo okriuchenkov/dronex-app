@@ -26,6 +26,9 @@ class Settings(BaseSettings):
     rate_limit_ip_factor: float = 1  # multiplies only the per-IP attempt limits (e2e: all tests share one IP)
     allowed_origins: str = ""  # comma-separated; empty = the origin of app_url
     proxy_secret: str = ""  # shared with the Next proxy; set = only requests carrying it reach the API (but /api/health)
+    mono_token: str = ""  # plata by mono X-Token (test token from api.monobank.ua); empty = paying with mono is off (503)
+    mono_api_url: str = "https://api.monobank.ua"
+    mono_uah_per_usd: float = 41.5  # fixed UAH per $ for mono invoices (test mode: a round rate near the market, not a live one)
 
 
 settings = Settings()

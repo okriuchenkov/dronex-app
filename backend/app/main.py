@@ -1,9 +1,11 @@
+import asyncio
 import logging
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 
 from app import cleanup, errors
+from app.payments import reconcile_forever
 from app.routers import auth, cards, history, me, notices, password_reset, payments, promos, shops
 from app.routers import orders as orders_router
 
@@ -19,7 +21,9 @@ if not _log.handlers:
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     await cleanup.run_safely()  # schedule on the host: the Deploy milestone
+    reconcile = asyncio.create_task(reconcile_forever())  # lost mono webhooks; off without MONO_TOKEN
     yield
+    reconcile.cancel()
 
 
 app = FastAPI(title="Dronex API", lifespan=lifespan)

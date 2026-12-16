@@ -158,10 +158,8 @@ async def test_seed_payments_are_demo_seed(client):
     assert all(p["createdAt"] == by_id[p["orderId"]]["paidAt"] for p in ps)
 
 
-async def test_mono_method_not_yet(client, clock):
+async def test_unknown_method_422(client, clock):
     order_id, card = await setup(client, clock)
-    r = await pay(client, order_id, {"method": "mono"})
-    assert r.status_code == 501
     assert (await pay(client, order_id, {"method": "cash", "cardId": card})).status_code == 422
     assert (await row(order_id)).payment_status == "unpaid" and await mine(client, "demo_card") == []
 
