@@ -686,6 +686,8 @@ export interface components {
             taxes: number;
             /** Discount */
             discount: number;
+            /** Uahperusd */
+            uahPerUsd: string;
         };
         /** PageOut */
         PageOut: {

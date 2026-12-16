@@ -19,6 +19,8 @@ test('mono: sheet → mono page → "Confirming payment…" → tracking with ta
   await expect(sheet.getByText('Test mode')).toBeVisible();
   await expect(sheet.getByText('4242 4242 4242 4242')).toBeVisible();
   await expect(sheet.getByPlaceholder('Enter CVV')).toBeHidden();
+  const shown = (await sheet.getByText(/Pay in UAH: ₴/).textContent())!.replace(/[^\d.]/g, ''); // what the sheet says mono will charge
+  expect(shown).toMatch(/^\d+\.\d{2}$/);
   await shot(page, 'payment-mono');
 
   await sheet.getByRole('radio', { name: /Saved card/ }).check();
@@ -31,6 +33,7 @@ test('mono: sheet → mono page → "Confirming payment…" → tracking with ta
   page.on('request', (r) => /\/pay$/.test(r.url()) && bodies.push(r.postDataJSON()));
   await sheet.getByRole('button', { name: /^Pay \$/ }).click();
   await expect(page).toHaveURL(/\/pay\//); // the stand-in's page
+  await expect(page.getByRole('heading', { name: `Pay ${shown} UAH` })).toBeVisible(); // the invoice is for exactly that
   expect(bodies).toEqual([{ method: 'mono' }]);
 
   // The invoice is open: coming back shows the wait screen

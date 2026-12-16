@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useEffect, useState, type FormEvent } from 'react';
 
-import { ApiError, listCards, payOrder, payWithMono, quote, useApi, type Order, type Promo } from '@/api';
+import { ApiError, listCards, payOrder, payWithMono, quote, uahTotal, useApi, type Order, type Promo } from '@/api';
 
 import { BottomSheet } from '../BottomSheet/BottomSheet';
 import { Button } from '../Button/Button';
@@ -43,6 +43,7 @@ const PaymentForm = ({ order, promo, onPaid, busy, setBusy }: FormProps) => {
   const [cvv, setCvv] = useState('');
   const [error, setError] = useState<ApiError>();
   const q = quote(order, promo);
+  const uah = uahTotal(order, promo);
 
   // Back from the mono page out of the browser's cache: the sheet comes back as it was left, busy
   useEffect(() => {
@@ -75,7 +76,7 @@ const PaymentForm = ({ order, promo, onPaid, busy, setBusy }: FormProps) => {
         <label className={s.opt}>
           <input type="radio" name="method" className={s.input} checked={method === 'mono'} onChange={() => setMethod('mono')} />
           <span className={s.radio} aria-hidden="true" />
-          <span className={s.text}><b>plata by mono</b><small>Pay in UAH</small></span>
+          <span className={s.text}><b>plata by mono</b><small>{uah === undefined ? 'Pay in UAH' : `Pay in UAH: ₴${uah.toLocaleString('en-US', { minimumFractionDigits: 2 })}`}</small></span>
           <span className={s.monoLogo} aria-hidden="true">mono</span>
         </label>
         {method === 'mono' && (

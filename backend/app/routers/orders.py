@@ -67,6 +67,7 @@ class OrderOut(Api):
     amount: float
     taxes: float
     discount: float
+    uah_per_usd: str  # the invoice's rate: the client shows ₴ = round half up (cents × rate), kopiyky as mono is asked
 
 
 def out(o: Order, shop: Shop) -> OrderOut:
@@ -74,7 +75,8 @@ def out(o: Order, shop: Shop) -> OrderOut:
     return OrderOut(
         id=str(o.id), tracking_number=o.tracking_number, shop=shop.name, shop_id=str(shop.id),
         category=shop.category, status=orders.status(o, now), created_at=o.created_at, paid_at=o.paid_at,
-        eta=orders.eta(o, now), address=o.address, amount=o.amount, taxes=o.taxes, discount=o.discount)
+        eta=orders.eta(o, now), address=o.address, amount=o.amount, taxes=o.taxes, discount=o.discount,
+        uah_per_usd=str(payments.uah_rate()))
 
 
 def parse_id(value: str) -> uuid.UUID | None:

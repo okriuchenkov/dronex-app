@@ -25,6 +25,16 @@ export const checkPayment = (id: string) => api<Order>('POST', `/orders/${encode
 
 const cents = (n: number) => Math.round(n * 100) / 100;
 
+// ₴ the same as the invoice for mono: round half up (cents × rate) in integers (the rate is a decimal string, e.g. "41.5").
+export function uahTotal(order: Order, promo?: Promo): number | undefined {
+  if (!order.uahPerUsd) return undefined;
+  const [int, frac = ''] = order.uahPerUsd.split('.');
+  const num = BigInt(int + frac);
+  const den = BigInt('1' + '0'.repeat(frac.length));
+  const cents = BigInt(Math.round(quote(order, promo).total * 100));
+  return Number((BigInt(2) * cents * num + den) / (BigInt(2) * den)) / 100;
+}
+
 export function quote(order: Order, promo?: Promo): Quote {
   const discount = cents((order.amount * (promo?.discountPercent ?? 0)) / 100);
   return { amount: order.amount, discount, taxes: order.taxes, total: cents(order.amount - discount + order.taxes) };

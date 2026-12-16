@@ -24,9 +24,13 @@ def total_usd(order: Order) -> Decimal:
     return order.amount - order.discount + order.taxes
 
 
+def uah_rate() -> Decimal:
+    return Decimal(str(settings.mono_uah_per_usd))
+
+
 def uah_kop(usd: Decimal) -> int:
     """mono takes UAH in kopiyky at the fixed rate: $12.34 at 41.5 → 51211."""
-    return int((usd * Decimal(str(settings.mono_uah_per_usd)) * 100).quantize(Decimal(1), ROUND_HALF_UP))
+    return int((usd * uah_rate() * 100).quantize(Decimal(1), ROUND_HALF_UP))
 
 
 def _when(value) -> datetime | None:
