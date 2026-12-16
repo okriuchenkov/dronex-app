@@ -39,7 +39,8 @@ export default function Home() {
         {!orders && (error ? <LoadError what="orders" onRetry={reload} /> : <Spinner />)}
         {orders && searching && !found.length && <EmptyState title="Nothing found" text="Check the tracking number" />}
         {orders && sections.map(({ status, title, action, empty, text }) => {
-          const byStatus = found.filter((o) => o.status === status);
+          // an open mono invoice is still waiting for payment: Pay hands back the same invoice
+          const byStatus = found.filter((o) => o.status === status || (status === 'awaiting_payment' && o.status === 'payment_pending'));
           // delivered: the 3 newest by date, the rest is on /history
           const list = status === 'delivered' ? byStatus.sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 3) : byStatus;
           if (searching && !list.length) return null;

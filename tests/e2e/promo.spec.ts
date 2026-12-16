@@ -31,7 +31,8 @@ test('promos from the server; a promo used meanwhile is refused in words; a used
 
   await page.getByRole('button', { name: /Samsung/ }).click();
   const sheet = page.getByRole('dialog', { name: 'Payment' });
-  await expect(sheet.getByText(`Credit card: **** **** **** ${card.last4}`)).toBeVisible();
+  await sheet.getByRole('radio', { name: /Saved card/ }).check();
+  await expect(sheet.getByText(`**** ${card.last4}`)).toBeVisible();
   await expect(sheet.getByText('Samsung Service Center -20% on delivery')).toBeVisible();
   await expect(sheet.getByText('Discount:')).toBeVisible();
 
@@ -73,7 +74,8 @@ test('demo pays FD554385773PW with a promo: in flight, after a reload too; only 
   await page.getByRole('dialog', { name: 'Payment' }).getByRole('link', { name: 'Promocode' }).click();
   await page.getByRole('button', { name: /American Eagle/ }).click();
   const sheet = page.getByRole('dialog', { name: 'Payment' });
-  await expect(sheet.getByText('Credit card: **** **** **** 0055')).toBeVisible();
+  await sheet.getByRole('radio', { name: /Saved card/ }).check();
+  await expect(sheet.getByText('**** 0055')).toBeVisible();
   await expect(sheet.getByText('American Eagle -20% on delivery')).toBeVisible();
   await expect(sheet.getByText('$22', { exact: true })).toBeVisible();
   await expect(sheet.getByText('−$4.40')).toBeVisible();

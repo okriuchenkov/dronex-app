@@ -1,9 +1,10 @@
 export * from './types';
 export { ApiError } from './errors';
 export { login, register, startDemo, DEMO_TIMEOUT, requestPasswordReset, confirmPasswordReset, getSession, logout } from './auth';
-export { listOrders, listHistory, getOrder, payOrder, quote, matchesQuery } from './orders';
+export { listOrders, listHistory, getOrder, payOrder, payWithMono, cancelOrder, checkPayment, quote, matchesQuery } from './orders';
 export { listShops, suggestAddresses, quoteDelivery, createOrder } from './delivery';
 export type { Shop, AddressSuggestion, DeliveryQuote } from './delivery';
+export { listPayments } from './payments';
 export { subscribeTracking } from './tracking';
 export { getMe, updateMe } from './profile';
 export { listCards, addCard, saveCardChanges } from './cards';

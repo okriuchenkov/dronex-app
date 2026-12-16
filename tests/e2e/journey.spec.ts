@@ -60,7 +60,8 @@ test('journey: register → card → order delivery → pay with promo → track
   await sheet.getByRole('link', { name: 'Promocode' }).click();
   await expect(page).toHaveURL('/promo');
   await page.getByRole('button', { name: /Samsung/ }).click();
-  await expect(sheet.getByText('Credit card: **** **** **** 4444')).toBeVisible();
+  await sheet.getByRole('radio', { name: /Saved card/ }).check();
+  await expect(sheet.getByText('**** 4444')).toBeVisible();
   await expect(sheet.getByText('Discount:')).toBeVisible();
   await sheet.getByPlaceholder('Enter CVV').fill('123');
   await shot(page, 'journey-07-payment-promo');

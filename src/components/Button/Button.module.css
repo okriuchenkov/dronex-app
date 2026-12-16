@@ -30,6 +30,12 @@
   border-color: var(--color-border);
 }
 
+.danger {
+  color: var(--color-link);
+  background: transparent;
+  border-color: var(--color-link);
+}
+
 .button:disabled {
   cursor: default;
 }

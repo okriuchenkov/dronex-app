@@ -9,7 +9,7 @@ interface ButtonProps {
   type?: 'button' | 'submit';
   disabled?: boolean;
   loading?: boolean;
-  variant?: 'primary' | 'ghost';
+  variant?: 'primary' | 'ghost' | 'danger';
   autoFocus?: boolean;
 }
 

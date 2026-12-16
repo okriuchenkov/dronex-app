@@ -14,6 +14,15 @@ export async function payOrder(id: string, { cardId, cvv, promoId }: { cardId: s
   return api<Order>('POST', `/orders/${encodeURIComponent(id)}/pay`, promoId ? { ...body, promoId } : body);
 }
 
+// plata by mono: the answer is mono's payment page, the browser goes there; the order is paid when mono says so.
+export const payWithMono = (id: string, promoId?: string) =>
+  api<{ pageUrl: string }>('POST', `/orders/${encodeURIComponent(id)}/pay`, promoId ? { method: 'mono', promoId } : { method: 'mono' });
+
+export const cancelOrder = (id: string) => api<Order>('POST', `/orders/${encodeURIComponent(id)}/cancel`);
+
+// Asks the server to check a pending mono payment with mono (it does so only after a pause); changes nothing for the cache.
+export const checkPayment = (id: string) => api<Order>('POST', `/orders/${encodeURIComponent(id)}/payment/check`, undefined, true);
+
 const cents = (n: number) => Math.round(n * 100) / 100;
 
 export function quote(order: Order, promo?: Promo): Quote {

@@ -41,7 +41,8 @@ test.describe('demo', () => {
     const bodies = payBodies(page);
     await page.getByRole('button', { name: 'Pay FD554385773PW' }).click();
     const sheet = page.getByRole('dialog', { name: 'Payment' });
-    await expect(sheet.getByText('Credit card: **** **** **** 0055')).toBeVisible();
+    await sheet.getByRole('radio', { name: /Saved card/ }).check();
+    await expect(sheet.getByText('**** 0055')).toBeVisible();
     await expect(sheet.getByText('Amount:')).toBeVisible();
     await expect(sheet.getByText('$22', { exact: true })).toBeVisible();
     await expect(sheet.getByText('$2.84')).toBeVisible();
@@ -76,7 +77,8 @@ test.describe('fresh user', () => {
 
     await page.getByRole('button', { name: `Pay ${order.trackingNumber}` }).click();
     const sheet = page.getByRole('dialog', { name: 'Payment' });
-    await expect(sheet.getByText(`Credit card: **** **** **** ${card.last4}`)).toBeVisible();
+    await sheet.getByRole('radio', { name: /Saved card/ }).check();
+    await expect(sheet.getByText(`**** ${card.last4}`)).toBeVisible();
     await sheet.getByPlaceholder('Enter CVV').fill('123');
     await sheet.getByRole('button', { name: `Pay ${usd(Math.round((order.amount + order.taxes) * 100) / 100)}` }).dblclick();
     await expect(sheet).toBeHidden();
@@ -122,7 +124,8 @@ test.describe('fresh user', () => {
   test('server refusals are shown in words: card gone, order already paid', async ({ page }) => {
     await page.getByRole('button', { name: `Pay ${order.trackingNumber}` }).click();
     const sheet = page.getByRole('dialog', { name: 'Payment' });
-    await expect(sheet.getByText(`Credit card: **** **** **** ${card.last4}`)).toBeVisible();
+    await sheet.getByRole('radio', { name: /Saved card/ }).check();
+    await expect(sheet.getByText(`**** ${card.last4}`)).toBeVisible();
     await sheet.getByPlaceholder('Enter CVV').fill('123');
 
     expect((await page.request.delete(`/api/cards/${card.id}`)).status()).toBe(204); // removed in another tab

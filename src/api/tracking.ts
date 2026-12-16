@@ -13,7 +13,6 @@ const POLL_MS = 2000; // M4 Task 7: the WebSocket takes over, this poll stays as
 export function subscribeTracking(orderId: string, onUpdate: (u: TrackingUpdate) => void): () => void {
   let asking = false;
   let stopped = false;
-  let seen = false;
 
   const stop = () => {
     stopped = true;
@@ -26,17 +25,16 @@ export function subscribeTracking(orderId: string, onUpdate: (u: TrackingUpdate)
     api<Tracking>('GET', `/orders/${encodeURIComponent(orderId)}/tracking`).then(
       (t) => {
         if (stopped) return;
-        seen = true;
         const at = new Map(t.stages.map((s) => [s.stage, s.at]));
         onUpdate({
           orderId, route: t.route as [number, number][], position: t.position, progress: t.progress, stage: t.stage,
-          eta: t.eta, events: t.events, stages: stages.map((stage) => ({ stage, at: at.get(stage) })),
+          eta: t.eta, departsAt: t.departsAt, status: t.status, events: t.events, stages: stages.map((stage) => ({ stage, at: at.get(stage) })),
         });
         if (t.stage === 'delivered') stop();
       },
       (e) => {
-        // not found / not paid: nothing to track (the page shows why)
-        if (!seen && e instanceof ApiError && (e.status === 404 || e.status === 409)) stop();
+        // not found / not paid (or cancelled since): nothing to track, the page shows why
+        if (e instanceof ApiError && (e.status === 404 || e.status === 409)) stop();
       },
     ).finally(() => (asking = false));
   };

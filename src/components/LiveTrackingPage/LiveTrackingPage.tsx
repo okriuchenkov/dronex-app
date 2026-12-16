@@ -2,13 +2,18 @@
 
 import { useEffect, useState, useSyncExternalStore } from 'react';
 
-import { getOrder, subscribeTracking, useApi, type Stage, type TrackingUpdate } from '@/api';
+import Link from 'next/link';
+
+import { ApiError, cancelOrder, getOrder, subscribeTracking, useApi, type OrderStatus, type Stage, type TrackingUpdate } from '@/api';
 import { getTheme, subscribeTheme } from '@/lib/theme';
 
 import { AppHeader } from '../AppHeader/AppHeader';
+import { Button } from '../Button/Button';
+import { ConfirmDialog } from '../ConfirmDialog/ConfirmDialog';
 import { EmptyState } from '../EmptyState/EmptyState';
 import { Icon } from '../Icon/Icon';
 import { Spinner } from '../Spinner/Spinner';
+import { TakeoffCountdown } from '../TakeoffCountdown/TakeoffCountdown';
 import TrackingMap from '../TrackingMap/TrackingMap';
 
 import s from './LiveTrackingPage.module.css';
@@ -23,6 +28,10 @@ export const LiveTrackingPage = ({ orderId }: { orderId: string }) => {
   const { data: found, error } = useApi(() => getOrder(orderId), [orderId]);
   const [update, setUpdate] = useState<TrackingUpdate>();
   const [open, setOpen] = useState(false);
+  const [asking, setAsking] = useState(false); // «Cancel this order?» is open
+  const [cancelling, setCancelling] = useState(false);
+  const [cancelError, setCancelError] = useState('');
+  const [cancelled, setCancelled] = useState<OrderStatus>(); // the answer of our own cancel
   const theme = useSyncExternalStore(subscribeTheme, getTheme, () => 'dark' as const);
 
   useEffect(() => subscribeTracking(orderId, setUpdate), [orderId]);
@@ -37,7 +46,19 @@ export const LiveTrackingPage = ({ orderId }: { orderId: string }) => {
       </div>
     );
   }
-  if (found?.status === 'awaiting_payment') {
+  const state = cancelled ?? found?.status;
+  if (state === 'cancelling' || state === 'cancelled') {
+    return (
+      <div className={s.page}>
+        <AppHeader title="Live tracking" back="/home" />
+        <div className={s.empty}>
+          <EmptyState title="Order cancelled" text={state === 'cancelling' ? 'Your refund is being processed' : 'The payment was refunded'} />
+          <Link href="/transactions" className={s.link}>View transactions</Link>
+        </div>
+      </div>
+    );
+  }
+  if (state === 'awaiting_payment' || state === 'payment_pending') {
     return (
       <div className={s.page}>
         <AppHeader title="Live tracking" back="/home" />
@@ -48,6 +69,20 @@ export const LiveTrackingPage = ({ orderId }: { orderId: string }) => {
     );
   }
   if (!found || !update) return <div className={s.page}><Spinner /></div>;
+
+  // Cancel is offered only before the drone takes off
+  const canCancel = update.status === 'in_progress' && update.stage === 'accepted';
+
+  async function cancel() {
+    setCancelling(true);
+    setCancelError('');
+    try {
+      setCancelled((await cancelOrder(orderId)).status);
+    } catch (e) {
+      setCancelError(e instanceof ApiError ? e.message : 'Something went wrong, try again');
+    }
+    setCancelling(false);
+  }
 
   return (
     <div className={s.page}>
@@ -77,7 +112,24 @@ export const LiveTrackingPage = ({ orderId }: { orderId: string }) => {
             );
           })}
         </ul>
+        {canCancel && (
+          <>
+            <TakeoffCountdown departsAt={update.departsAt} />
+            <Button variant="danger" onClick={() => setAsking(true)}>Cancel order</Button>
+          </>
+        )}
       </section>
+      <ConfirmDialog
+        open={asking}
+        title="Cancel this order?"
+        text={`The drone hasn't taken off yet. You'll get a full refund of $${(found.amount - (found.discount ?? 0) + found.taxes).toFixed(2)}.`}
+        confirm="Cancel order"
+        keep="Keep order"
+        busy={cancelling}
+        error={cancelError}
+        onConfirm={cancel}
+        onClose={() => { setAsking(false); setCancelError(''); }}
+      />
     </div>
   );
 };
