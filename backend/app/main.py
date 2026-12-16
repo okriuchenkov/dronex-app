@@ -6,6 +6,7 @@ from contextlib import asynccontextmanager, suppress
 from fastapi import FastAPI
 
 from app import cleanup, errors, realtime
+from app.payments import reconcile_forever
 from app.routers import auth, cards, history, me, notices, password_reset, payments, promos, shops
 from app.routers import orders as orders_router
 from app.routers import realtime as realtime_router
@@ -37,10 +38,12 @@ for _name in ("uvicorn.error", "uvicorn.access"):
 async def lifespan(_: FastAPI):
     await cleanup.run_safely()  # schedule on the host: the Deploy milestone
     broadcast = asyncio.create_task(realtime.run())
+    reconcile = asyncio.create_task(reconcile_forever())  # lost mono webhooks; off without MONO_TOKEN
     yield
-    broadcast.cancel()
-    with suppress(asyncio.CancelledError):
-        await broadcast  # finished before the engine goes
+    for task in (broadcast, reconcile):
+        task.cancel()
+        with suppress(asyncio.CancelledError):
+            await task  # finished before the engine goes
 
 
 app = FastAPI(title="Dronex API", lifespan=lifespan)

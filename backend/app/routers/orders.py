@@ -1,28 +1,32 @@
+import asyncio
+import logging
 import math
 import random
 import re
 import string
 import uuid
 from dataclasses import asdict
-from datetime import datetime
+from datetime import datetime, timedelta
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, Query, Request
 from pydantic import AfterValidator, Field, model_validator
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
-from app import clock, flight, orders, payments
+from app import clock, flight, limits, mono, orders, payments
 from app.auth import CurrentUser
 from app.db import SessionDep
 from app.errors import ApiError
 from app.geo import build_route, distance_km, flight_seconds, in_service_area, price
+from app.limits import Rule, client_ip
 from app.models import Card, Order, Payment, Promo, PromoRedemption, Shop
 from app.schemas import Api, Id, Text
 from app.settings import settings
 
 router = APIRouter(prefix="/api/orders", tags=["orders"])
+log = logging.getLogger(__name__)
 
 
 def _label(v: str) -> str:
@@ -189,55 +193,139 @@ class PayIn(Api):  # amount, discount, status, paidAt and the like are ignored: 
         return data
 
 
-@router.post("/{order_id}/pay")
-async def pay(order_id: str, body: PayIn, user: CurrentUser, db: SessionDep) -> OrderOut:
-    """Demo payment: no payment provider, the order is just marked paid; card data never reaches the server."""
-    if body.method == "mono":
-        raise ApiError(501, "This payment method is not available yet")
+class PageOut(Api):
+    page_url: str  # mono's payment page: the browser goes there
+
+
+MONO_INVOICE = Rule("mono_invoice", 10, timedelta(hours=1))  # new invoices per user ("Try demo" must not flood mono)
+MONO_INVOICE_IP = Rule("mono_invoice_ip", 30, timedelta(hours=1), per_ip=True)
+
+
+async def own(db: SessionDep, order_id: str, user, lock: bool = False) -> Order:
+    """The user's order, or 404. lock: the order's row lock (till commit), fresh from the database; every change of
+    an order and its transactions (pay, cancel, payments.apply_mono) takes it first."""
     oid = parse_id(order_id)
-    # Row lock: a second payment of the same order waits here and then sees it paid.
-    order = oid and await db.scalar(
-        select(Order).where(Order.id == oid, Order.user_id == user.id).with_for_update())
+    q = select(Order).where(Order.id == oid, Order.user_id == user.id)
+    if lock:
+        q = q.with_for_update().execution_options(populate_existing=True)
+    order = oid and await db.scalar(q)
     if not order:
         raise ApiError(404, "Order not found")
+    return order
+
+
+async def hold_promo(db: SessionDep, order: Order, user, promo_id: str | None) -> None:
+    """Apply the promo to the order and take it from the user: for good on a card payment, for the invoice's life
+    with mono (payments.apply_mono gives it back on failure)."""
+    if promo_id is None:
+        return
+    pid, today = parse_id(promo_id), clock.today()
+    promo = pid and await db.scalar(
+        select(Promo).where(Promo.id == pid, Promo.valid_from <= today, Promo.valid_to >= today))
+    if not promo:
+        raise ApiError(422, "Promo not found", "promoId")
+    if await db.get(PromoRedemption, (promo.id, user.id)):
+        raise ApiError(409, "Promo already used", "promoId")
+    # Discount on the delivery amount only, never on taxes.
+    order.discount = (order.amount * promo.discount_percent / 100).quantize(Decimal("0.01"), ROUND_HALF_UP)
+    order.promo_id = promo.id
+    db.add(PromoRedemption(promo_id=promo.id, user_id=user.id, order_id=order.id))
+
+
+def not_payable(order: Order) -> None:
+    if order.payment_status == "pending":
+        raise ApiError(409, "This order is being paid")
     if order.payment_status != "unpaid":
         raise ApiError(409, "This order has already been paid")
+
+
+async def commit_promo(db: SessionDep) -> None:
+    try:
+        await db.flush()
+    except IntegrityError:  # the same promo redeemed by a parallel payment of another order: the PK says no
+        await db.rollback()
+        raise ApiError(409, "Promo already used", "promoId") from None
+
+
+async def open_invoice(db: SessionDep, order: Order) -> Payment | None:
+    """The order's mono invoice that is not closed (an order has at most one)."""
+    return await db.scalar(select(Payment).where(Payment.order_id == order.id, Payment.provider == "mono",
+                                                 Payment.kind == "payment", Payment.status.not_in(payments.CLOSED)))
+
+
+@router.post("/{order_id}/pay")
+async def pay(order_id: str, body: PayIn, request: Request, user: CurrentUser, db: SessionDep) -> OrderOut | PageOut:
+    """card: the demo payment, no provider, the order is paid at once (the answer is the order).
+    mono: an invoice at plata by mono (the answer is its page); paid only when mono says so (payments.apply_mono).
+    Card data never reaches the server."""
+    if body.method == "mono":
+        return await pay_mono(order_id, body, request, user, db)
+    # Row lock: a second payment of the same order waits here and then sees it paid.
+    order = await own(db, order_id, user, lock=True)
+    not_payable(order)
     card_id = body.card_id and parse_id(body.card_id)
     card = card_id and await db.scalar(select(Card).where(Card.id == card_id, Card.user_id == user.id))
     if not card:
         raise ApiError(422, "Choose a card", "cardId")
-    if body.promo_id is not None:
-        pid, today = parse_id(body.promo_id), clock.today()
-        promo = pid and await db.scalar(
-            select(Promo).where(Promo.id == pid, Promo.valid_from <= today, Promo.valid_to >= today))
-        if not promo:
-            raise ApiError(422, "Promo not found", "promoId")
-        if await db.get(PromoRedemption, (promo.id, user.id)):
-            raise ApiError(409, "Promo already used", "promoId")
-        # Discount on the delivery amount only, never on taxes.
-        order.discount = (order.amount * promo.discount_percent / 100).quantize(Decimal("0.01"), ROUND_HALF_UP)
-        order.promo_id = promo.id
-        db.add(PromoRedemption(promo_id=promo.id, user_id=user.id, order_id=order.id))
+    await hold_promo(db, order, user, body.promo_id)
+    await commit_promo(db)
     now = clock.now()
     flight.start(order, now)
     db.add(Payment(order_id=order.id, user_id=user.id, provider="demo_card", kind="payment", status="success",
                    amount_usd=payments.total_usd(order), card_last4=card.last4, created_at=now))
+    await db.commit()
+    return out(order, await db.get(Shop, order.shop_id))
+
+
+async def pay_mono(order_id: str, body: PayIn, request: Request, user, db: SessionDep) -> PageOut:
+    if not settings.mono_token:
+        raise ApiError(503, "Payments are not available")
+    if (await own(db, order_id, user)).payment_status != "pending":  # giving back a live invoice is not limited
+        await limits.hit(db, [(MONO_INVOICE, str(user.id)), (MONO_INVOICE_IP, client_ip(request))])  # commits
+    # Held while mono creates the invoice: a parallel Pay waits here, then gets the same page (Review Focus 5).
+    order = await own(db, order_id, user, lock=True)
+    if order.payment_status == "pending":
+        # ponytail: the page is given back until reconcile() learns the invoice expired (≤ a minute after it did).
+        return PageOut(page_url=(await open_invoice(db, order)).page_url)
+    not_payable(order)
+    await hold_promo(db, order, user, body.promo_id)
+    await commit_promo(db)
+    total = payments.total_usd(order)
+    kop, app_url = payments.uah_kop(total), settings.app_url.rstrip("/")
     try:
-        await db.commit()
-    except IntegrityError:  # the same promo redeemed by a parallel payment of another order: the PK says no
-        await db.rollback()
-        raise ApiError(409, "Promo already used", "promoId") from None
+        invoice_id, page_url = await asyncio.to_thread(
+            mono.create_invoice, kop, str(order.id), f"{app_url}/order/{order.id}/paid",
+            f"{app_url}/api/payments/mono/webhook", payments.INVOICE_VALIDITY_S)
+    except (mono.MonoError, KeyError, TypeError) as e:
+        await db.rollback()  # the promo is not held, the order stays unpaid
+        log.warning("mono invoice not created: %s", type(e).__name__)
+        raise ApiError(502, "Could not start the payment, try again") from None
+    order.payment_status = "pending"
+    db.add(Payment(order_id=order.id, user_id=user.id, provider="mono", kind="payment", status="created",
+                   amount_usd=total, amount_uah_kop=kop, invoice_id=invoice_id, page_url=page_url, created_at=clock.now()))
+    await db.commit()
+    return PageOut(page_url=page_url)
+
+
+@router.post("/{order_id}/payment/check")
+async def payment_check(order_id: str, user: CurrentUser, db: SessionDep) -> OrderOut:
+    """The return page from mono polls this: no webhook after CHECK_AFTER_S → ask mono (the webhook's path)."""
+    order = await own(db, order_id, user)
+    p = await open_invoice(db, order)
+    if (order.payment_status == "pending" and p and settings.mono_token
+            and clock.now() - p.updated_at >= timedelta(seconds=payments.CHECK_AFTER_S)):
+        try:
+            await payments.refresh(db, p.invoice_id)
+        except mono.MonoError as e:
+            log.warning("mono status check failed: %s", type(e).__name__)
     return out(order, await db.get(Shop, order.shop_id))
 
 
 @router.post("/{order_id}/cancel")
 async def cancel(order_id: str, user: CurrentUser, db: SessionDep) -> OrderOut:
-    """Cancel with a full refund while the drone is still at the shop (now < departs_at). The promo is not given back."""
-    oid = parse_id(order_id)
-    order = oid and await db.scalar(
-        select(Order).where(Order.id == oid, Order.user_id == user.id).with_for_update())
-    if not order:
-        raise ApiError(404, "Order not found")
+    """Cancel with a full refund while the drone is still at the shop (now < departs_at). The promo is not given back.
+    Demo card: refunded at once. mono: mono is asked to refund; "cancelling" till its answer (payments.apply_mono)."""
+    order = await own(db, order_id, user, lock=True)
     if order.payment_status != "paid":
         raise ApiError(409, "This order is not paid")
     now = clock.now()  # read after the row lock: the edge is decided at the moment the cancel actually happens
@@ -245,9 +333,22 @@ async def cancel(order_id: str, user: CurrentUser, db: SessionDep) -> OrderOut:
         raise ApiError(409, "The drone has already left")
     paid = await db.scalar(select(Payment).where(Payment.order_id == order.id, Payment.kind == "payment",
                                                  Payment.status == "success"))
-    # demo_card / demo_seed: no provider, the refund is instant
-    db.add(Payment(order_id=order.id, user_id=user.id, provider=paid.provider, kind="refund", status="success",
-                   amount_usd=paid.amount_usd, card_last4=paid.card_last4, created_at=now))
-    order.payment_status = "cancelled"
+    if not paid:  # paid by M4.1 code just before transactions existed: nothing to refund from
+        raise ApiError(409, "This order cannot be cancelled")
+    refund = Payment(id=uuid.uuid4(), order_id=order.id, user_id=user.id, provider=paid.provider, kind="refund",
+                     status="success", amount_usd=paid.amount_usd, amount_uah_kop=paid.amount_uah_kop,
+                     card_last4=paid.card_last4, created_at=now)
+    if paid.provider == "mono":
+        try:  # the row lock is held meanwhile: a webhook about this order waits and then sees "cancelling"
+            answer = await asyncio.to_thread(mono.cancel_invoice, paid.invoice_id, str(refund.id))
+        except mono.MonoError as e:
+            log.warning("mono cancel failed: %s", type(e).__name__)
+            answer = {}
+        if not isinstance(answer, dict) or answer.get("status") not in ("processing", "success"):
+            raise ApiError(502, "Could not cancel, try again")
+        refund.status, order.payment_status = "processing", "cancelling"
+    else:  # demo_card / demo_seed: no provider, the refund is instant
+        order.payment_status = "cancelled"
+    db.add(refund)
     await db.commit()
     return out(order, await db.get(Shop, order.shop_id))

@@ -138,6 +138,7 @@ class Payment(Base):  # a transaction: a payment or a refund of an order (app/pa
     amount_usd: Mapped[Decimal] = mapped_column(Numeric(10, 2))
     amount_uah_kop: Mapped[int | None] = mapped_column(Integer, nullable=True)
     invoice_id: Mapped[str | None] = mapped_column(String, unique=True, nullable=True)
+    page_url: Mapped[str | None] = mapped_column(String, nullable=True)  # mono's payment page of the invoice
     card_last4: Mapped[str | None] = mapped_column(String(4), nullable=True)
     provider_modified_at: Mapped[datetime | None] = _ts(nullable=True)
     created_at: Mapped[datetime] = _ts(default=lambda: clock.now())
