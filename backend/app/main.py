@@ -4,7 +4,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 
 from app import cleanup, errors
-from app.routers import auth, cards, history, me, notices, password_reset, promos, shops
+from app.routers import auth, cards, history, me, notices, password_reset, payments, promos, shops
 from app.routers import orders as orders_router
 
 # uvicorn configures only its own loggers; give ours (app.*) INFO and a handler, other loggers keep their levels.
@@ -33,6 +33,7 @@ app.include_router(orders_router.router)
 app.include_router(history.router)
 app.include_router(notices.router)
 app.include_router(promos.router)
+app.include_router(payments.router)
 
 
 @app.get("/api/health")
