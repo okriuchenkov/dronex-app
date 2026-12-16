@@ -1,38 +1,38 @@
-# ADR 0002: FastAPI + PostgreSQL, same-origin через rewrites Next
+# ADR 0002: FastAPI + PostgreSQL, same-origin through Next rewrites
 
-Дата: 2026-12-15. Статус: принято.
+Date: 2026-12-15. Status: accepted.
 
-## Контекст
+## Context
 
-После M1 интерфейс жил на моках в памяти браузера. M2 даёт настоящий бэкенд: пользователи, заказы, карты,
-уведомления. Нужно было выбрать стек, способ связи браузера с API и способ хранить сессию.
+After M1 the interface lived on mocks in browser memory. M2 provides a real backend: users, orders, cards,
+notifications. We had to choose the stack, the way the browser talks to the API and the way to store the session.
 
-## Решение
+## Decision
 
-- **Бэкенд** — `backend/`: FastAPI, Pydantic 2, SQLAlchemy 2 async + asyncpg, Alembic, Python 3.13, зависимости через `uv`.
-  База — PostgreSQL 17 в `docker compose` (`db`, `api`). Тесты — pytest (+ pytest-asyncio, httpx).
-- **Same-origin.** Браузер ходит на тот же адрес `/api/*`; `rewrites` в `next.config.js` перенаправляют его
-  на `API_URL` (по умолчанию `http://localhost:8000`). Нет CORS, нет междоменных cookie.
-- **Сессия** — токен в HttpOnly-cookie `dronex_session` (SameSite=Lax), в базе хранится только его хэш; пароли — argon2.
-  В браузере о сессии нет ничего (ни `localStorage`, ни JS-доступа).
-- **Типы фронтенда** генерируются из OpenAPI FastAPI (`npm run gen:api` → `src/api/schema.d.ts`), фронт и бэк не расходятся молча.
-- **Сервер — единственный источник истины:** цену, зону, время доставки и статус заказа считает бэкенд.
-  Статус не хранится, а выводится из `paid_at + duration_s`.
-- **Карты:** только `brand`, `last4`, `exp`, `holder`; полный номер и CVV на сервер не попадают.
-- **Тесты на настоящем бэкенде, без моков.** pytest работает с базой `dronex_test_<h>`, e2e Playwright сам поднимает API
-  и базу `dronex_e2e_<h>` (`<h>` — хэш пути копии репозитория), teardown её удаляет. Так параллельные worktree
-  не делят ни базу, ни порт. Worktree берёт настройки из `backend/.env` основной копии (`app/envfile.py`).
-- **Без GitHub Actions** (решение владельца 2026-12-15): все проверки запускаются локально перед PR.
+- **Backend** — `backend/`: FastAPI, Pydantic 2, SQLAlchemy 2 async + asyncpg, Alembic, Python 3.13, dependencies through `uv`.
+  The database is PostgreSQL 17 in `docker compose` (`db`, `api`). Tests — pytest (+ pytest-asyncio, httpx).
+- **Same-origin.** The browser uses the same address `/api/*`; `rewrites` in `next.config.js` forward it
+  to `API_URL` (`http://localhost:8000` by default). No CORS, no cross-domain cookies.
+- **Session** — a token in the HttpOnly cookie `dronex_session` (SameSite=Lax); only its hash is stored in the database; passwords — argon2.
+  The browser knows nothing about the session (no `localStorage`, no JS access).
+- **Frontend types** are generated from the FastAPI OpenAPI (`npm run gen:api` → `src/api/schema.d.ts`), so the front and the back do not drift apart silently.
+- **The server is the only source of truth:** the price, the zone, the delivery time and the order status are computed by the backend.
+  The status is not stored but derived from `paid_at + duration_s`.
+- **Cards:** only `brand`, `last4`, `exp`, `holder`; the full number and CVV never reach the server.
+- **Tests on a real backend, no mocks.** pytest works with the database `dronex_test_<h>`, Playwright e2e starts the API itself
+  and the database `dronex_e2e_<h>` (`<h>` is a hash of the repository copy's path), and teardown deletes it. This way parallel worktrees
+  share neither a database nor a port. A worktree takes its settings from `backend/.env` of the main copy (`app/envfile.py`).
+- **No GitHub Actions** (owner's decision 2026-12-15): all checks are run locally before a PR.
 
-## Отклонённые варианты
+## Rejected options
 
-- Браузер → FastAPI напрямую: CORS и cookie между доменами — частый источник ошибок сессий.
-- Отдельный репозиторий бэкенда: два репозитория для просмотра, сквозные задачи сложнее.
-- Моки в e2e: не ловят расхождения контракта; настоящий бэкенд на отдельной базе стоит ненамного дороже.
-- JWT в `localStorage`: доступен XSS; cookie HttpOnly надёжнее и проще для SSR/rewrites.
+- Browser → FastAPI directly: CORS and cookies between domains are a frequent source of session errors.
+- A separate backend repository: two repositories to browse, cross-cutting tasks are harder.
+- Mocks in e2e: they do not catch contract drift; a real backend on a separate database costs only a little more.
+- JWT in `localStorage`: reachable by XSS; an HttpOnly cookie is more reliable and simpler for SSR/rewrites.
 
-## Последствия
+## Consequences
 
-- Для запуска нужен Docker (база) и `backend/.env` (в репозитории только `backend/.env.example`).
-- Тестовые базы удалённых worktree копятся (pytest их не чистит) — раз в какое-то время удалять вручную.
-- Остальное (rate limiting, CSP, сброс паролей письмом, Stripe, WebSocket) — M3/M4; список долга — `docs/handover/m2.md`.
+- Running needs Docker (the database) and `backend/.env` (only `backend/.env.example` is in the repository).
+- Test databases of deleted worktrees pile up (pytest does not clean them) — delete them by hand from time to time.
+- The rest (rate limiting, CSP, password reset by email, Stripe, WebSocket) — M3/M4; the debt list — `docs/handover/m2.md`.

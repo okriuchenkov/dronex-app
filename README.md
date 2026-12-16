@@ -1,81 +1,91 @@
 # Dronex
 
-Мобильное веб-приложение для отслеживания доставки посылок дронами. Контекст и правила — `CLAUDE.md`.
+Mobile web app for tracking parcels delivered by drones: sign-up and login, tracking by number, delivery payment, a live drone flight map, a profile with bank cards, notifications and promos, in dark and light themes.
 
-**Оплата и real-time (M4).** Доставка оплачивается через plata by mono в **тестовом режиме** (страница mono, подписанные вебхуки,
-отмена до вылета с возвратом, история транзакций; тестовая карта — любой номер, верный по алгоритму Луна, например
-`4242 4242 4242 4242`; без `MONO_TOKEN` остаётся оплата демо-картой). Полёт дрона ведёт сервер: положение, этапы, ETA с событиями
-(ветер, задержки) приходят по WebSocket. Итог — [`docs/handover/m4.md`](docs/handover/m4.md).
+**Live demo:** https://dronex-app.vercel.app. Press the "Try demo" button (the first visit after idle can take up to a minute while the free-tier API wakes up).
+
+**Stack:** Next.js 16 (App Router) + React 19 + TypeScript, CSS Modules; FastAPI + SQLAlchemy 2 async + Alembic + PostgreSQL 17; WebSocket for real-time tracking; Playwright e2e and pytest.
+
+**How it is built:** by a team of role-based Claude Code agents (task planner, developer, reviewer, QA, designer) working from specs and plans kept in `docs/`, with tasks tracked on a GitHub Project board.
+
+- Roadmap and specs: [`docs/spec/roadmap.md`](docs/spec/roadmap.md)
+- Agent workflow and roles: [`docs/process/task-workflow.md`](docs/process/task-workflow.md), [`CLAUDE.md`](CLAUDE.md), [`.claude/agents/pm/`](.claude/agents/pm/)
+- Threat model: [`docs/security/threat-model.md`](docs/security/threat-model.md)
+
+**Payments and real-time (M4).** Delivery is paid through plata by mono in **test mode** (the mono page, signed webhooks,
+cancellation before takeoff with a refund, transaction history; the test card is any number that passes the Luhn check, for example
+`4242 4242 4242 4242`; without `MONO_TOKEN` payment by the demo card remains). The drone flight is driven by the server: position, stages and ETA with events
+(wind, delays) arrive over WebSocket. Summary — [`docs/handover/m4.md`](docs/handover/m4.md).
 
 ```
-Браузер ──/api/*──▶ Next.js (proxy.ts) ──▶ FastAPI ──▶ PostgreSQL
- (тот же адрес,        :3000                 :8000        :5432
-  cookie HttpOnly)
+Browser ──/api/*──▶ Next.js (proxy.ts) ──▶ FastAPI ──▶ PostgreSQL
+ (same address,        :3000                 :8000        :5432
+  HttpOnly cookie)
 ```
 
-Браузер говорит только с Next; `/api/*` `src/proxy.ts` перенаправляет в FastAPI (`API_URL`, по умолчанию `http://localhost:8000`).
-Решение — `docs/adr/0002-backend-fastapi-same-origin.md`, подробности и ограничения — `docs/handover/m2.md`.
+The browser talks only to Next; `src/proxy.ts` forwards `/api/*` to FastAPI (`API_URL`, `http://localhost:8000` by default).
+Decision — `docs/adr/0002-backend-fastapi-same-origin.md`, details and limitations — `docs/handover/m2.md`.
 
-## Запуск
+## Running
 
-Нужны Docker, Node ≥ 20.9 и [uv](https://docs.astral.sh/uv/).
+You need Docker, Node ≥ 20.9 and [uv](https://docs.astral.sh/uv/).
 
 ```bash
-cp backend/.env.example backend/.env   # заполните значения (пароль БД, DATABASE_URL, DEMO_PASSWORD)
-docker compose up -d                   # PostgreSQL 17, Mailpit и API на :8000 (миграции и демо-данные при старте)
+cp backend/.env.example backend/.env   # fill in the values (DB password, DATABASE_URL, DEMO_PASSWORD)
+docker compose up -d                   # PostgreSQL 17, Mailpit and the API on :8000 (migrations and demo data on startup)
 npm ci
 npm run dev                            # http://localhost:3000
 ```
 
-Вход: `julia_mayer@gmail.com` и `DEMO_PASSWORD` из `backend/.env`. Письма (сброс пароля) ловит Mailpit: ящик — http://localhost:8025. Для карты в трекинге — `NEXT_PUBLIC_MAPBOX_TOKEN` в `.env.local` (см. `.env.example`); без него показывается заглушка.
+Login: `julia_mayer@gmail.com` and `DEMO_PASSWORD` from `backend/.env`. Emails (password reset) are caught by Mailpit: the mailbox is at http://localhost:8025. For the tracking map set `NEXT_PUBLIC_MAPBOX_TOKEN` in `.env.local` (see `.env.example`); without it a placeholder is shown.
 
-API отклоняет изменяющие запросы (`POST/PATCH/PUT/DELETE`) с чужим заголовком `Origin` (`403 Forbidden origin`). Свой origin берётся из `APP_URL` (по умолчанию `http://localhost:3000`). Если dev-сервер открыт не по `APP_URL` (другой порт, адрес в сети, телефон), вход и любые изменения получат 403. Тогда перечислите все адреса через запятую в `ALLOWED_ORIGINS` в `backend/.env`: `ALLOWED_ORIGINS=http://localhost:3000,http://192.168.1.10:3000`, затем `docker compose up -d api`. Тело запроса — не больше 16 КБ (`413`).
+The API rejects state-changing requests (`POST/PATCH/PUT/DELETE`) with a foreign `Origin` header (`403 Forbidden origin`). Its own origin comes from `APP_URL` (`http://localhost:3000` by default). If the dev server is opened at an address other than `APP_URL` (another port, a network address, a phone), login and any changes will get 403. In that case list all addresses, comma-separated, in `ALLOWED_ORIGINS` in `backend/.env`: `ALLOWED_ORIGINS=http://localhost:3000,http://192.168.1.10:3000`, then run `docker compose up -d api`. The request body is at most 16 KB (`413`).
 
-После обновления до M3 перезапустите API: `docker compose up -d api`. При старте применится миграция `0003` (таблица попыток `attempts`), а uvicorn запустится с `--no-proxy-headers`.
+After upgrading to M3, restart the API: `docker compose up -d api`. On startup migration `0003` (the `attempts` table) is applied, and uvicorn starts with `--no-proxy-headers`.
 
-Ручная проверка production-сборки: `API_URL` (и `PROXY_SECRET`, если он задан у API) `src/proxy.ts` читает во время работы, поэтому задавайте их при запуске: `npm run build && API_URL=http://localhost:8000 npx next start` (на :3000 вместо `npm run dev`; другой порт `-p` добавьте в `ALLOWED_ORIGINS`). Строгая CSP (без `'unsafe-eval'`) и HSTS включены только в такой сборке.
+Manual check of the production build: `src/proxy.ts` reads `API_URL` (and `PROXY_SECRET`, if the API has one) at runtime, so set them at startup: `npm run build && API_URL=http://localhost:8000 npx next start` (on :3000 instead of `npm run dev`; add another `-p` port to `ALLOWED_ORIGINS`). The strict CSP (without `'unsafe-eval'`) and HSTS are enabled only in such a build.
 
-## Деплой
+## Deployment
 
-Демо: https://dronex-app.vercel.app — кнопка «Try demo»; первый заход после простоя — до минуты.
+Demo: https://dronex-app.vercel.app — the "Try demo" button; the first visit after idle takes up to a minute.
 
-Vercel (Next) → Render (API, Docker) → Neon (PostgreSQL), бесплатные тарифы: API засыпает без запросов, первый заход
-после паузы — до минуты (экран «Waking up the server…»). Посетители входят кнопкой «Try demo». Аккаунты, переменные,
-секрет прокси, откат и чек-лист проверки — [`docs/deploy.md`](docs/deploy.md).
+Vercel (Next) → Render (API, Docker) → Neon (PostgreSQL), free tiers: the API sleeps without requests, the first visit
+after a pause takes up to a minute (the "Waking up the server…" screen). Visitors sign in with the "Try demo" button. Accounts, variables,
+the proxy secret, rollback and the verification checklist — [`docs/deploy.md`](docs/deploy.md).
 
-## Проверки (локально перед PR)
+## Checks (locally before a PR)
 
 ```bash
-docker compose up -d db mail          # e2e читает письма из Mailpit
+docker compose up -d db mail          # e2e reads emails from Mailpit
 cd backend && uv sync && uv run pytest
-npx playwright install chromium       # один раз, для e2e
+npx playwright install chromium       # once, for e2e
 npm run lint && npm run build && npm run test:e2e
 ```
 
-e2e сам поднимает API и отдельную базу `dronex_e2e_<h>` и удаляет её после прогона. GitHub Actions не используются.
+e2e starts the API and a separate database `dronex_e2e_<h>` itself and deletes it after the run. GitHub Actions are not used.
 
-### Письма: Mailpit и Resend
+### Email: Mailpit and Resend
 
-По умолчанию письма уходят в Mailpit (`docker compose up -d db mail`, ящик http://localhost:8025). Чтобы слать настоящие через Resend, задайте в `backend/.env` ключи `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_STARTTLS`, `MAIL_FROM`, `APP_URL` (имена и пример — в `backend/.env.example`; значения и ключ API в репозиторий не попадают). После правки compose пересоздайте API: `docker compose up -d api`.
+By default emails go to Mailpit (`docker compose up -d db mail`, mailbox http://localhost:8025). To send real ones through Resend, set the keys `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_STARTTLS`, `MAIL_FROM`, `APP_URL` in `backend/.env` (names and an example are in `backend/.env.example`; values and the API key do not go into the repository). After editing compose, recreate the API: `docker compose up -d api`.
 
-## Безопасность
+## Security
 
-Модель угроз — [`docs/security/threat-model.md`](docs/security/threat-model.md): активы, точки входа, угрозы STRIDE со
-ссылками на код и тесты, секреты, аудит зависимостей, остаточные риски. Коротко:
+Threat model — [`docs/security/threat-model.md`](docs/security/threat-model.md): assets, entry points, STRIDE threats with
+links to code and tests, secrets, dependency audit, residual risks. In short:
 
-- **Лимиты попыток** (`backend/app/limits.py`): вход, текущий пароль в профиле, регистрация, сброс пароля. Сверх лимита —
-  `429 Too many attempts. Try again in N minutes.` и `Retry-After`. В таблице `attempts` только sha256 ключей. IP — адрес
-  соединения (uvicorn с `--no-proxy-headers`), `X-Forwarded-For` не читается. Если у API задан `PROXY_SECRET`, запросы без
-  него получают `403` (кроме `GET /api/health`), а IP посетителя берётся из `X-Client-IP`, который ставит `src/proxy.ts`.
-- **Границы API** (`backend/app/errors.py`): тело больше 16 КБ — `413`, чужой `Origin` — `403`, только JSON — `415`,
-  на всех ответах `Cache-Control: no-store` и `X-Content-Type-Options: nosniff`, 500 без деталей.
-- **Страницы** (`src/proxy.ts`, `src/lib/csp.ts`): CSP с nonce на каждый запрос (в production без `'unsafe-inline'` и
-  `'unsafe-eval'` для скриптов), `frame-ancestors 'none'`, HSTS (production), `nosniff`, `Referrer-Policy`, `Permissions-Policy`.
-- **Сброс пароля**: ссылка `/restore/new#token=…`, токен во фрагменте не попадает в журналы и `Referer`.
-- **Чистка** (`backend/app/cleanup.py`): при старте API удаляются истёкшие сессии, ссылки сброса и попытки старше суток.
-- Выкладка (Vercel + Render + Neon): пошагово, со списком переменных (`DATABASE_URL`, `PROXY_SECRET`, `API_URL`, `APP_URL`, `ALLOWED_ORIGINS`, `SESSION_COOKIE_SECURE`, `RESEND_API_KEY`, `MAIL_FROM`, `NEXT_PUBLIC_MAPBOX_TOKEN`) — `docs/deploy.md`. Если задан `RESEND_API_KEY`, письма идут через HTTP API Resend, иначе по SMTP. `RESEND_API_KEY` задаётся только в Render, не в локальном `backend/.env` (иначе e2e уйдут мимо Mailpit).
-- Секреты — только в `backend/.env` и `.env.local` (в git не попадают); данные карт — только brand, last4, exp, holder.
+- **Attempt limits** (`backend/app/limits.py`): login, current password in the profile, sign-up, password reset. Over the limit —
+  `429 Too many attempts. Try again in N minutes.` and `Retry-After`. The `attempts` table stores only sha256 of the keys. The IP is the address
+  of the connection (uvicorn with `--no-proxy-headers`); `X-Forwarded-For` is not read. If the API has `PROXY_SECRET` set, requests without
+  it get `403` (except `GET /api/health`), and the visitor's IP is taken from `X-Client-IP`, which `src/proxy.ts` sets.
+- **API boundaries** (`backend/app/errors.py`): body over 16 KB — `413`, foreign `Origin` — `403`, JSON only — `415`,
+  `Cache-Control: no-store` and `X-Content-Type-Options: nosniff` on all responses, 500 without details.
+- **Pages** (`src/proxy.ts`, `src/lib/csp.ts`): CSP with a nonce per request (in production without `'unsafe-inline'` and
+  `'unsafe-eval'` for scripts), `frame-ancestors 'none'`, HSTS (production), `nosniff`, `Referrer-Policy`, `Permissions-Policy`.
+- **Password reset**: link `/restore/new#token=…`; a token in the fragment does not end up in logs or `Referer`.
+- **Cleanup** (`backend/app/cleanup.py`): on API startup, expired sessions, reset links and attempts older than a day are deleted.
+- Deployment (Vercel + Render + Neon): step by step, with the list of variables (`DATABASE_URL`, `PROXY_SECRET`, `API_URL`, `APP_URL`, `ALLOWED_ORIGINS`, `SESSION_COOKIE_SECURE`, `RESEND_API_KEY`, `MAIL_FROM`, `NEXT_PUBLIC_MAPBOX_TOKEN`) — `docs/deploy.md`. If `RESEND_API_KEY` is set, emails go through the Resend HTTP API, otherwise via SMTP. `RESEND_API_KEY` is set only in Render, not in the local `backend/.env` (otherwise e2e would bypass Mailpit).
+- Secrets live only in `backend/.env` and `.env.local` (they never reach git); card data is only brand, last4, exp, holder.
 
-Что проверяется только на живом HTTPS-адресе (`client_ip` за прокси, HSTS, `Secure`-cookie, CSP с картой Mapbox,
-расписание чистки), передано вехе «Деплой» — см. [`docs/handover/m3.md`](docs/handover/m3.md); итог M3b и проверка на проде —
-[`docs/handover/m3b.md`](docs/handover/m3b.md). Оплата mono и WebSocket на проде (`MONO_TOKEN`, `MONO_UAH_PER_USD`, `PUBLIC_WS_URL`) — `docs/deploy.md`, итог M4 — [`docs/handover/m4.md`](docs/handover/m4.md).
+What can only be checked on a live HTTPS address (`client_ip` behind a proxy, HSTS, the `Secure` cookie, CSP with the Mapbox map,
+the cleanup schedule) was handed over to the "Deployment" milestone — see [`docs/handover/m3.md`](docs/handover/m3.md); the M3b summary and the production check —
+[`docs/handover/m3b.md`](docs/handover/m3b.md). mono payment and WebSocket in production (`MONO_TOKEN`, `MONO_UAH_PER_USD`, `PUBLIC_WS_URL`) — `docs/deploy.md`, M4 summary — [`docs/handover/m4.md`](docs/handover/m4.md).
