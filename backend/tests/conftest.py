@@ -74,6 +74,13 @@ def _no_resend_key(monkeypatch):
     monkeypatch.setattr(settings, "resend_api_key", "")
 
 
+@pytest.fixture(autouse=True)
+def _no_real_mono(monkeypatch):
+    """A MONO_TOKEN in backend/.env must never reach api.monobank.ua from tests: mono is off unless a test fakes it."""
+    monkeypatch.setattr(settings, "mono_token", "")
+    monkeypatch.setattr(settings, "mono_api_url", "http://mono.invalid")
+
+
 @pytest.fixture
 def clock(monkeypatch):
     c, real = Clock(), clock_module.now
