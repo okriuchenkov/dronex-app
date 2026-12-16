@@ -1,30 +1,30 @@
-# Роадмап Dronex
+# Dronex roadmap
 
-Dronex — портфолио-проект под вакансии AI Full-Stack / AI Product / AI Agent Engineer / LLM Application Developer.
-Цель — не очередной чат-бот, а рабочая платформа доставки посылок дронами: мобильный интерфейс, Python-бэкенд,
-интеграции, AI-ассистент и AI-агент с подтверждением действий человеком. Стек осваивается по мере реализации,
-по одной вехе. Существующий дизайн из Figma — основа, без нужды не переделывается.
+Dronex is a portfolio project aimed at AI Full-Stack / AI Product / AI Agent Engineer / LLM Application Developer roles.
+The goal is not yet another chatbot but a working drone parcel delivery platform: a mobile interface, a Python backend,
+integrations, an AI assistant and an AI agent whose actions a human confirms. The stack is learned as it is implemented,
+one milestone at a time. The existing Figma design is the basis and is not redone without need.
 
-Итог для работодателя: репозиторий с понятной структурой, README с архитектурой и диаграммой
-(Frontend ↔ Backend ↔ DB ↔ LLM), живое демо по ссылке, короткое видео, примеры AI-запросов и вызовов инструментов,
-тесты бэкенда и AI, описание ошибок, ограничений и безопасности. В резюме — только реализованное и протестированное.
+The result for an employer: a repository with a clear structure, a README with the architecture and a diagram
+(Frontend ↔ Backend ↔ DB ↔ LLM), a live demo by link, a short video, examples of AI requests and tool calls,
+backend and AI tests, a description of errors, limitations and security. The résumé lists only what is implemented and tested.
 
-## Вехи
+## Milestones
 
-| Веха | Что | Ключевые технологии |
+| Milestone | What | Key technologies |
 |---|---|---|
-| **M1** ✅ | Весь интерфейс из Figma, кликабельный, обе темы, моки в форме будущего API ([спецификация](2026-12-14-m1-figma-ui-design.md)) | Next 16, CSS Modules, Mapbox, Playwright |
-| **M2** ✅ | Python-бэкенд: пользователи, магазины, заказы, статусы. Фронтенд на настоящих данных. Каталог и оформление заказа (новые экраны — design-agent) | FastAPI, Pydantic, SQLAlchemy, PostgreSQL, Alembic, pytest, Docker ([ADR 0002](../adr/0002-backend-fastapi-same-origin.md), [handover](../handover/m2.md)) |
-| **M2b** ✅ | Аккаунт: сброс пароля по письму (Mailpit локально, Resend в реальной работе), чистка истёкших сессий, смена e-mail с паролем ([спецификация](2026-12-15-m2b-account-design.md), [план](../plans/2026-12-15-m2b-account.md), [handover](../handover/m2b.md)) | smtplib, Mailpit, Resend |
-| **M3** ✅ | Безопасность: модель угроз, лимиты попыток, строгая CSP и заголовки, границы API, токен сброса вне журналов ([спецификация](2026-12-15-m3-security-design.md), [план](../plans/2026-12-15-m3-security.md), [handover](../handover/m3.md), [модель угроз](../security/threat-model.md)) | PostgreSQL advisory locks, Next proxy (CSP nonce) |
-| **M3b** ✅ | Деплой: Vercel + бесплатный хостинг для FastAPI и PostgreSQL, живое демо по ссылке ([dronex-app.vercel.app](https://dronex-app.vercel.app)); проверка HTTPS, HSTS, Secure-cookie, IP за прокси и CSP с картой на настоящем адресе (решение владельца 2026-12-15 — раньше M7) ([спецификация](2026-12-15-m3b-deploy-design.md), [план](../plans/2026-12-15-m3b-deploy.md), [handover](../handover/m3b.md), [выкладка](../deploy.md)) | Vercel, Render (Docker), Neon |
-| **M4** ✅ | Real-time и интеграции: полёт ведёт сервер (события ветра и задержек, ETA), координаты по WebSocket, автоматические статусы, plata by mono (test mode) + подписанные вебхуки вместо Stripe, история транзакций, возврат ([спецификация](2026-12-16-m4-realtime-payments-design.md), [план](../plans/2026-12-16-m4-realtime-payments.md), [handover](../handover/m4.md)); хвосты — #148 и проверка `X-Forwarded-For` | async Python, WebSockets, plata by mono |
-| **M5** | AI Delivery Assistant: чат (экран — design-agent), определение намерения, tool calling к API заказов, structured outputs, streaming. ETA считает бэкенд, не модель | OpenAI / Anthropic API |
-| **M6** | RAG по правилам доставки + агент управления заказами (смена адреса, тикеты) с human-in-the-loop, MCP. Агент не управляет полётом и маршрутом | pgvector, embeddings, LangGraph, MCP |
-| **M7** | Оценка и эксплуатация: тесты AI-ответов, tool calling и RAG, трассировка, деплой, демо-видео. Опционально — n8n-автоматизации (вебхуки заказов, уведомления в Telegram/e-mail, триаж поддержки) | Promptfoo / DeepEval, Langfuse, n8n |
+| **M1** ✅ | The whole interface from Figma, clickable, both themes, mocks in the shape of the future API ([spec](2026-12-14-m1-figma-ui-design.md)) | Next 16, CSS Modules, Mapbox, Playwright |
+| **M2** ✅ | Python backend: users, stores, orders, statuses. The frontend on real data. Catalog and checkout (new screens — design-agent) | FastAPI, Pydantic, SQLAlchemy, PostgreSQL, Alembic, pytest, Docker ([ADR 0002](../adr/0002-backend-fastapi-same-origin.md), [handover](../handover/m2.md)) |
+| **M2b** ✅ | Account: password reset by email (Mailpit locally, Resend in real use), cleanup of expired sessions, email change with a password ([spec](2026-12-15-m2b-account-design.md), [plan](../plans/2026-12-15-m2b-account.md), [handover](../handover/m2b.md)) | smtplib, Mailpit, Resend |
+| **M3** ✅ | Security: threat model, attempt limits, strict CSP and headers, API boundaries, reset token kept out of logs ([spec](2026-12-15-m3-security-design.md), [plan](../plans/2026-12-15-m3-security.md), [handover](../handover/m3.md), [threat model](../security/threat-model.md)) | PostgreSQL advisory locks, Next proxy (CSP nonce) |
+| **M3b** ✅ | Deployment: Vercel + free hosting for FastAPI and PostgreSQL, a live demo by link ([dronex-app.vercel.app](https://dronex-app.vercel.app)); a check of HTTPS, HSTS, the Secure cookie, the IP behind a proxy and CSP with the map on the real address (owner's decision 2026-12-15 — earlier than M7) ([spec](2026-12-15-m3b-deploy-design.md), [plan](../plans/2026-12-15-m3b-deploy.md), [handover](../handover/m3b.md), [deployment](../deploy.md)) | Vercel, Render (Docker), Neon |
+| **M4** ✅ | Real-time and integrations: the server drives the flight (wind and delay events, ETA), coordinates over WebSocket, automatic statuses, plata by mono (test mode) + signed webhooks instead of Stripe, transaction history, refund ([spec](2026-12-16-m4-realtime-payments-design.md), [plan](../plans/2026-12-16-m4-realtime-payments.md), [handover](../handover/m4.md)); leftovers — #148 and the `X-Forwarded-For` check | async Python, WebSockets, plata by mono |
+| **M5** | AI Delivery Assistant: chat (screen — design-agent), intent detection, tool calling to the orders API, structured outputs, streaming. The backend computes the ETA, not the model | OpenAI / Anthropic API |
+| **M6** | RAG over the delivery rules + an order management agent (address change, tickets) with human-in-the-loop, MCP. The agent does not control the flight or the route | pgvector, embeddings, LangGraph, MCP |
+| **M7** | Evaluation and operations: tests of AI answers, tool calling and RAG, tracing, deployment, a demo video. Optionally — n8n automations (order webhooks, Telegram/email notifications, support triage) | Promptfoo / DeepEval, Langfuse, n8n |
 
-Безопасность — сквозная тема: базовые правила действуют с M1 (нет секретов в коде, нет хранения номеров карт),
-а в M3 она продумывается целиком, до появления денег и AI-агента. Защита от prompt injection и ограничения
-инструментов агента — дополнительно в M5–M6.
+Security is a cross-cutting theme: the basic rules apply from M1 (no secrets in code, no storing of card numbers),
+and in M3 it is thought through as a whole, before money and the AI agent appear. Protection against prompt injection and limits
+on the agent's tools — additionally in M5–M6.
 
-CI в GitHub Actions не используется (решение владельца 2026-12-15): все проверки запускаются локально перед PR.
+CI in GitHub Actions is not used (owner's decision 2026-12-15): all checks are run locally before a PR.

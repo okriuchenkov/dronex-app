@@ -1,34 +1,34 @@
 # ADR 0001: Next 16 + App Router, CSS Modules, Playwright
 
-Дата: 2026-12-14. Статус: принято.
+Date: 2026-12-14. Status: accepted.
 
-## Контекст
+## Context
 
-Проект стоял на Next 13.5 и React 18, маршруты в двух системах (`src/app` и `src/pages`).
-Стили одновременно на Emotion (`@emotion/styled`) и styled-components (только `createGlobalStyle`).
-styled-components с марта 2025 в режиме поддержки, а runtime CSS-in-JS плохо дружит с серверными
-компонентами App Router. Шрифт Kallisto не загружался. Тестов не было.
+The project was on Next 13.5 and React 18, with routes in two systems (`src/app` and `src/pages`).
+Styles were on Emotion (`@emotion/styled`) and styled-components (only `createGlobalStyle`) at the same time.
+styled-components has been in maintenance mode since March 2025, and runtime CSS-in-JS does not get along with the server
+components of the App Router. The Kallisto font was not loading. There were no tests.
 
-## Решение
+## Decision
 
-- **Next 16.5, React 19.3, TypeScript 5.9** (TS 7 пока не поддерживается `eslint-config-next`). Node ≥ 20.9.
-- **Только App Router**: `src/app/<route>/page.tsx` рендерит экран из `src/components/<Name>Page/`.
-  Интерактивные экраны помечены `'use client'`.
-- **CSS Modules** вместо CSS-in-JS: `<Name>.module.css` рядом с `<Name>.tsx`, классы `s.Name`.
-  Варианты — модификаторы-классы или нативные псевдоклассы (`:disabled`), не пропсы.
-  Темы (M1) — CSS-переменные из `docs/design/README.md` на `[data-theme]`. Новых зависимостей для стилей нет.
-- **Шрифт** — `next/font/local` в `src/app/layout.tsx`.
-- **ESLint 9** flat config (`eslint.config.mjs`), `next lint` в Next 16 удалён → `npm run lint` = `eslint .`.
-- **Playwright** (`npm run test:e2e`): мобильный viewport 375 px, тесты в `tests/`,
-  скриншоты экранов в `test-results/screens/` для сверки с макетом.
+- **Next 16.5, React 19.3, TypeScript 5.9** (TS 7 is not yet supported by `eslint-config-next`). Node ≥ 20.9.
+- **App Router only**: `src/app/<route>/page.tsx` renders the screen from `src/components/<Name>Page/`.
+  Interactive screens are marked `'use client'`.
+- **CSS Modules** instead of CSS-in-JS: `<Name>.module.css` next to `<Name>.tsx`, classes `s.Name`.
+  Variants — modifier classes or native pseudo-classes (`:disabled`), not props.
+  Themes (M1) — CSS variables from `docs/design/README.md` on `[data-theme]`. No new dependencies for styles.
+- **Font** — `next/font/local` in `src/app/layout.tsx`.
+- **ESLint 9** flat config (`eslint.config.mjs`); `next lint` was removed in Next 16 → `npm run lint` = `eslint .`.
+- **Playwright** (`npm run test:e2e`): mobile viewport 375 px, tests in `tests/`,
+  screen screenshots in `test-results/screens/` to compare with the mockup.
 
-## Отклонённые варианты
+## Rejected options
 
-- Tailwind — длинные строки классов, владелец не хочет.
-- Оставить Emotion — runtime, трения с RSC, экосистема не развивается.
-- vanilla-extract / Panda — типизированные темы, но лишний плагин сборки и вопрос совместимости с Turbopack;
-  для мобильного приложения на моках CSS Modules хватает.
+- Tailwind — long strings of classes, the owner does not want it.
+- Keep Emotion — runtime, friction with RSC, the ecosystem is not developing.
+- vanilla-extract / Panda — typed themes, but an extra build plugin and a Turbopack compatibility question;
+  for a mobile app on mocks CSS Modules are enough.
 
-## Последствия
+## Consequences
 
-Старые экраны сконвертированы 1:1 (цвета пока захардкожены); перевод на токены и светлую тему — в M1.
+The old screens were converted 1:1 (colors are still hardcoded); the move to tokens and the light theme is in M1.

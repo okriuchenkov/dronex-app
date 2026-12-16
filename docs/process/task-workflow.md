@@ -1,79 +1,79 @@
-# Процесс ведения задач (GitHub Projects + агенты)
+# Task process (GitHub Projects + agents)
 
-Доска: GitHub Projects [«Dronex»](https://github.com/users/okriuchenkov/projects/2) (номер и репозиторий — в `.github/project-board.json`).
-Статусы меняются только командой `node .claude/helpers/board.mjs move <issue> "<Status>"`.
+The board: GitHub Projects ["Dronex"](https://github.com/users/okriuchenkov/projects/2) (the number and the repository are in `.github/project-board.json`).
+Statuses are changed only with the command `node .claude/helpers/board.mjs move <issue> "<Status>"`.
 
-## Статусы и кто их меняет
+## Statuses and who changes them
 
-| Из → В | Кто | Когда |
+| From → To | Who | When |
 |---|---|---|
-| — → Backlog | task-planner | issue создан по плану |
-| Backlog → Ready | task-planner / координатор | описание полное, зависимости понятны |
-| Ready → In Progress | dev-agent | взял задачу (метка `agent:dev`, комментарий) |
-| In Progress → In Review | dev-agent | PR открыт с `Closes #N`, локальные проверки зелёные |
-| In Review → Testing | review-agent | в ревью нет блокирующих замечаний |
-| In Review → Ready | review-agent | нужны правки, замечания оставлены в PR |
-| Testing → Ready to Merge | qa-agent | все критерии приёмки проверены |
-| Testing → Ready | qa-agent | найден баг, шаги воспроизведения в issue |
-| Ready to Merge → Done | координатор | `gh pr merge --squash --delete-branch` сам, после ревью и QA, без вопроса владельцу; затем отчитывается (решение владельца 2026-12-15) |
-| любой → Blocked | любой агент | нужен владелец, секрет или внешний шаг (причину написать в комментарии) |
+| — → Backlog | task-planner | the issue was created from the plan |
+| Backlog → Ready | task-planner / coordinator | the description is complete, dependencies are clear |
+| Ready → In Progress | dev-agent | took the task (label `agent:dev`, comment) |
+| In Progress → In Review | dev-agent | the PR is open with `Closes #N`, local checks are green |
+| In Review → Testing | review-agent | the review has no blocking remarks |
+| In Review → Ready | review-agent | changes needed, remarks left in the PR |
+| Testing → Ready to Merge | qa-agent | all acceptance criteria are checked |
+| Testing → Ready | qa-agent | a bug was found, reproduction steps in the issue |
+| Ready to Merge → Done | coordinator | `gh pr merge --squash --delete-branch` on its own, after review and QA, without asking the owner; then reports (owner's decision 2026-12-15) |
+| any → Blocked | any agent | the owner, a secret or an external step is needed (write the reason in a comment) |
 
-## Команды хелпера
+## Helper commands
 
 ```bash
-node .claude/helpers/board.mjs next dev       # следующая задача в Ready (или null)
-node .claude/helpers/board.mjs next review    # следующая в In Review
-node .claude/helpers/board.mjs next qa        # следующая в Testing
-node .claude/helpers/board.mjs next design    # следующая с меткой needs-design
+node .claude/helpers/board.mjs next dev       # the next task in Ready (or null)
+node .claude/helpers/board.mjs next review    # the next one in In Review
+node .claude/helpers/board.mjs next qa        # the next one in Testing
+node .claude/helpers/board.mjs next design    # the next one with the needs-design label
 node .claude/helpers/board.mjs move 12 "In Review"
 node .claude/helpers/board.mjs show 12
-node .claude/helpers/board.mjs init          # перекэшировать id после изменения статусов доски
+node .claude/helpers/board.mjs init          # re-cache ids after the board statuses change
 ```
 
-`next` возвращает задачу с наименьшим номером, у которой все `Blocked by: #…` уже в Done.
-Задачи с меткой `owner` он пропускает.
+`next` returns the task with the lowest number whose `Blocked by: #…` are all already in Done.
+It skips tasks with the `owner` label.
 
-GitHub жёстко ограничивает частоту запросов к Projects. Поэтому `move` берёт id проекта и статусов
-из `.github/project-board.json` (их кэширует `init`). Не вызывайте `next`/`show` в цикле:
-если координатор передал номер задачи, работайте с ним.
+GitHub strictly limits the rate of requests to Projects. That is why `move` takes the project and status ids
+from `.github/project-board.json` (cached by `init`). Do not call `next`/`show` in a loop:
+if the coordinator gave you a task number, work with it.
 
-## Правила
+## Rules
 
-- Одна задача — одна ветка `m<веха>/<номер>-<slug>` от `main` — один PR с `Closes #<номер>`.
-- В `main` напрямую не пушим, всё идёт через PR.
-- Задачи с меткой `owner` агенты не берут. Задачи `type:rollout` (выкатка на прод) делает только координатор вместе с владельцем.
-- Задача, вернувшаяся в Ready, продолжается в той же ветке и том же PR. Сначала прочитать все
-  комментарии в issue и PR.
-- TDD обязателен. Проверки перед PR: `npm run lint`, `npm run build`, `npm run test:e2e` (Playwright, 375 px;
-  скриншоты экранов — в `test-results/screens/`).
-  Перед сменой статуса — `verification-before-completion`: команды запущены, их вывод приложен комментарием.
-- Каждый агент пишет в issue комментарий, когда берёт задачу и когда передаёт её дальше.
-  Префикс роли: `🎨 design-agent`, `🛠 dev-agent`, `🔍 review-agent`, `🧪 qa-agent`.
-- Секреты не коммитятся. Платежи — только в тестовом режиме.
+- One task — one branch `m<milestone>/<number>-<slug>` from `main` — one PR with `Closes #<number>`.
+- We do not push to `main` directly; everything goes through a PR.
+- Agents do not take tasks with the `owner` label. Tasks of `type:rollout` (rollout to production) are done only by the coordinator together with the owner.
+- A task that returned to Ready continues in the same branch and the same PR. First read all
+  the comments in the issue and the PR.
+- TDD is mandatory. Checks before a PR: `npm run lint`, `npm run build`, `npm run test:e2e` (Playwright, 375 px;
+  screen screenshots — in `test-results/screens/`).
+  Before changing a status — `verification-before-completion`: the commands were run, their output is attached as a comment.
+- Each agent writes a comment in the issue when taking a task and when handing it on.
+  Role prefix: `🎨 design-agent`, `🛠 dev-agent`, `🔍 review-agent`, `🧪 qa-agent`.
+- Secrets are not committed. Payments — only in test mode.
 
-## Дизайн
+## Design
 
-Утверждённые экраны из Figma — `docs/design/screens/*.png`. Если задаче нужен экран, которого там нет,
-task-planner ставит метку `needs-design`; пока она есть, dev-agent задачу не берёт.
+The approved screens from Figma — `docs/design/screens/*.png`. If a task needs a screen that is not there,
+task-planner sets the `needs-design` label; while it is present, dev-agent does not take the task.
 
-1. `design-agent` берёт задачу (`board.mjs next design`), делает HTML-макеты в `docs/design/<N>-<slug>/`
-   (390 px, тёмная и светлая темы, все состояния, токены из `docs/design/README.md`, стиль — как в `screens/`)
-   и открывает PR с `Refs #N`. На issue он ставит `design:review`.
-2. Координатор публикует `index.html` владельцу как приватную страницу (Artifact) и присылает ссылку.
-3. Владелец утверждает макет или просит правки. Правки делает design-agent в той же ветке.
-4. После утверждения координатор вливает PR с макетом, снимает `needs-design` и `design:review`,
-   ставит `design:approved` и добавляет в issue ссылку на `docs/design/<N>-<slug>/`. С этого
-   момента задачу берёт dev-agent и верстает по макету. Отклонения от макета — только с согласия владельца.
+1. `design-agent` takes the task (`board.mjs next design`), makes HTML mockups in `docs/design/<N>-<slug>/`
+   (390 px, dark and light themes, all states, tokens from `docs/design/README.md`, style — as in `screens/`)
+   and opens a PR with `Refs #N`. It puts `design:review` on the issue.
+2. The coordinator publishes `index.html` to the owner as a private page (Artifact) and sends the link.
+3. The owner approves the mockup or asks for changes. design-agent makes the changes in the same branch.
+4. After approval the coordinator merges the mockup PR, removes `needs-design` and `design:review`,
+   sets `design:approved` and adds a link to `docs/design/<N>-<slug>/` to the issue. From that
+   moment dev-agent takes the task and builds it from the mockup. Deviations from the mockup — only with the owner's consent.
 
-## Запуск
+## Launch
 
-1. Спецификация (`docs/spec/`) и план вехи (`docs/plans/<дата>-m<N>-<slug>.md`, заголовок `# M<N>: <название>`) —
-   координатор вместе с владельцем.
-2. Нарезать веху: агент `task-planner`, на вход — путь к плану. Он сам создаёт milestone `M<N>: <название>`
-   и метку `m<N>`, если их ещё нет.
-3. Цикл: координатор (основная сессия) запускает `dev-agent`, до 3 параллельно на независимых задачах.
-   `dev-agent`, `qa-agent` и `design-agent` объявлены с `isolation: worktree` — каждый запуск получает свой worktree
-   в `.claude/worktrees/` и не трогает чужие ветки. `review-agent` тоже работает в своей копии: `uv sync`, свои базы `dronex_test_<h>` и `dronex_e2e_<h>`, как в его инструкции.
-   Затем по мере появления задач в очередях запускаются `review-agent` и `qa-agent`.
-4. Задачи в Ready to Merge координатор вливает сам (без вопроса владельцу) и отчитывается. Спрашивать владельца — только про новые пакеты, удаление данных, секреты и изменения вне задачи.
-5. Проверки перед PR — локально (GitHub Actions не используем): `docker compose up -d db && cd backend && uv run pytest`, затем `npm run lint && npm run build && npm run test:e2e`.
+1. The spec (`docs/spec/`) and the milestone plan (`docs/plans/<date>-m<N>-<slug>.md`, heading `# M<N>: <name>`) —
+   the coordinator together with the owner.
+2. Slicing the milestone: the `task-planner` agent, with the path to the plan as input. It creates the milestone `M<N>: <name>`
+   and the label `m<N>` itself if they do not exist yet.
+3. The loop: the coordinator (the main session) launches `dev-agent`, up to 3 in parallel on independent tasks.
+   `dev-agent`, `qa-agent` and `design-agent` are declared with `isolation: worktree` — every launch gets its own worktree
+   in `.claude/worktrees/` and does not touch other branches. `review-agent` also works in its own copy: `uv sync`, its own databases `dronex_test_<h>` and `dronex_e2e_<h>`, as in its instructions.
+   Then, as tasks appear in the queues, `review-agent` and `qa-agent` are launched.
+4. Tasks in Ready to Merge are merged by the coordinator itself (without asking the owner), who then reports. Ask the owner only about new packages, data deletion, secrets and changes outside the task.
+5. Checks before a PR are local (we do not use GitHub Actions): `docker compose up -d db && cd backend && uv run pytest`, then `npm run lint && npm run build && npm run test:e2e`.

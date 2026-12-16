@@ -1,16 +1,16 @@
 Closes #
 
-## Что сделано
+## What was done
 
 -
 
-## Отклонения от плана
+## Deviations from the plan
 
-- нет
+- none
 
-## Проверки
+## Checks
 
 - [ ] `npm run lint`
 - [ ] `npm run build`
 - [ ] `npm run test:e2e`
-- [ ] скриншоты `test-results/screens/` сверены с макетом (если менялись экраны)
+- [ ] `test-results/screens/` screenshots compared with the mockup (if screens changed)

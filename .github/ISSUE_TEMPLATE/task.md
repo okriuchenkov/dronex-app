@@ -1,22 +1,22 @@
 ---
-name: Задача
-about: Задача вехи (создаётся task-planner)
+name: Task
+about: A milestone task (created by task-planner)
 labels: []
 ---
 
-**Цель:**
+**Goal:**
 
-**Контекст:** план — `docs/plans/…`, спецификация — `docs/spec/…`
+**Context:** plan — `docs/plans/…`, spec — `docs/spec/…`
 
-**Файлы:**
+**Files:**
 -
 
-**Критерии приёмки:**
+**Acceptance criteria:**
 
 - [ ]
 
-**Как проверить:**
+**How to verify:**
 
-    команды
+    commands
 
 Blocked by: —

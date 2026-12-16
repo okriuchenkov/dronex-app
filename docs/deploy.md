@@ -1,128 +1,128 @@
-# Выкладка Dronex (Vercel + Render + Neon)
+# Dronex deployment (Vercel + Render + Neon)
 
-Только имена переменных и где их взять. Значения — в панелях хостингов, не в репозитории, не в чате.
-Аккаунты и секреты создаёт владелец. Схема: браузер → Vercel (Next, `src/proxy.ts`) → Render (API, `backend/`) → Neon (Postgres).
-API принимает запросы только с общим `PROXY_SECRET`; адрес Render напрямую отвечает `403`.
+Only variable names and where to get them. Values live in the hosting panels, not in the repository and not in chat.
+The owner creates accounts and secrets. The scheme: browser → Vercel (Next, `src/proxy.ts`) → Render (API, `backend/`) → Neon (Postgres).
+The API accepts requests only with the shared `PROXY_SECRET`; the Render address answers `403` when called directly.
 
-## 1. Секрет прокси
+## 1. Proxy secret
 
-`openssl rand -hex 32` — одно значение. Его вписывают в Render и в Vercel под именем `PROXY_SECRET` (должны совпадать).
+`openssl rand -hex 32` — a single value. It goes into Render and Vercel under the name `PROXY_SECRET` (they must match).
 
-## Порядок шагов (адреса зависят друг от друга)
+## Order of steps (the addresses depend on each other)
 
-1. Сгенерировать `PROXY_SECRET` (шаг 1) и сохранить: он понадобится в Render и в Vercel.
-2. Neon (шаг 2) → строка `DATABASE_URL`.
-3. Vercel: создать проект (шаг 5), **не** вписывая `API_URL` пока нет Render. Взять точный адрес сайта: Project → Settings → Domains
-   (например `https://<проект>.vercel.app`; если имя проекта занято, Vercel добавит суффикс, `https://<проект>-<суффикс>.vercel.app`).
-   Нужен именно тот адрес, что показан в Domains, без `/` в конце и без порта.
-4. Mapbox (шаг 6): создать отдельный публичный токен для прода с URL restrictions на этот точный адрес.
-5. Resend (шаг 3) → ключ.
-6. Render (шаг 4): `APP_URL` и `ALLOWED_ORIGINS` = `https://<точный-адрес>` из шага 3. Дождаться деплоя, взять адрес Render.
-7. Vercel: вписать `API_URL` = адрес Render, `PROXY_SECRET`, `NEXT_PUBLIC_MAPBOX_TOKEN` (прод-токен из шага 4) → **Redeploy**.
-   `NEXT_PUBLIC_MAPBOX_TOKEN` встраивается в сайт при сборке, поэтому после **любого** изменения переменных Vercel нужен Redeploy
-   (Deployments → последний → ⋯ → Redeploy).
-8. Проверка (шаг 8).
+1. Generate `PROXY_SECRET` (step 1) and save it: it is needed in Render and in Vercel.
+2. Neon (step 2) → the `DATABASE_URL` string.
+3. Vercel: create the project (step 5) **without** entering `API_URL` while there is no Render. Take the exact site address: Project → Settings → Domains
+   (for example `https://<project>.vercel.app`; if the project name is taken, Vercel adds a suffix, `https://<project>-<suffix>.vercel.app`).
+   You need exactly the address shown in Domains, with no trailing `/` and no port.
+4. Mapbox (step 6): create a separate public token for production with URL restrictions on this exact address.
+5. Resend (step 3) → the key.
+6. Render (step 4): `APP_URL` and `ALLOWED_ORIGINS` = `https://<exact-address>` from step 3. Wait for the deploy, take the Render address.
+7. Vercel: enter `API_URL` = the Render address, `PROXY_SECRET`, `NEXT_PUBLIC_MAPBOX_TOKEN` (the production token from step 4) → **Redeploy**.
+   `NEXT_PUBLIC_MAPBOX_TOKEN` is embedded into the site at build time, so after **any** change to the Vercel variables a Redeploy is needed
+   (Deployments → the latest → ⋯ → Redeploy).
+8. Verification (step 8).
 
-## 2. Neon (база)
+## 2. Neon (the database)
 
-1. Создать проект (регион ближе к Render).
-2. Connection Details → **Direct connection** (хост без `-pooler`: режим транзакций пулера ломает подготовленные запросы asyncpg).
-3. Из строки `postgresql://USER:PASSWORD@HOST/DB?sslmode=require&channel_binding=require` собрать `DATABASE_URL`:
-   схема `postgresql+asyncpg://`, параметры — только `?ssl=require` (без `sslmode` и `channel_binding`):
-   `postgresql+asyncpg://USER:PASSWORD@HOST/DB?ssl=require`. Знак `@` между паролем и хостом **остаётся как есть**.
-   `%40` пишут только вместо `@` *внутри самого пароля*; в паролях Neon его нет, поэтому проще всего скопировать строку
-   из Connect целиком и заменить в ней только схему и параметры.
-   Разбор такой строки проверяет `backend/tests/test_db_url.py`. Если строка не разбирается, API падает при старте
-   с `DATABASE_URL is not a valid database URL` (без текста строки, чтобы пароль не попал в лог Render).
+1. Create a project (a region close to Render).
+2. Connection Details → **Direct connection** (a host without `-pooler`: the pooler's transaction mode breaks asyncpg prepared statements).
+3. From the string `postgresql://USER:PASSWORD@HOST/DB?sslmode=require&channel_binding=require` build `DATABASE_URL`:
+   scheme `postgresql+asyncpg://`, parameters — only `?ssl=require` (without `sslmode` and `channel_binding`):
+   `postgresql+asyncpg://USER:PASSWORD@HOST/DB?ssl=require`. The `@` sign between the password and the host **stays as it is**.
+   `%40` is written only instead of an `@` *inside the password itself*; Neon passwords do not have one, so the easiest way is to copy the string
+   from Connect whole and replace only the scheme and the parameters in it.
+   The parsing of such a string is checked by `backend/tests/test_db_url.py`. If the string cannot be parsed, the API fails on startup
+   with `DATABASE_URL is not a valid database URL` (without the text of the string, so the password does not end up in the Render log).
 
-## 3. Resend (почта)
+## 3. Resend (email)
 
-Создать API-ключ → `RESEND_API_KEY`. **Задаётся только в Render**, не в локальном `backend/.env`: иначе локальные запуски и e2e
-пойдут в настоящий Resend мимо Mailpit. Без своего домена `MAIL_FROM` = `Dronex <onboarding@resend.dev>`, и письма уходят
-только на адрес владельца аккаунта Resend (посетителям не придут). Render Free блокирует SMTP, поэтому API шлёт письма по HTTP
-(с собственным `User-Agent`: Cloudflare перед Resend блокирует `Python-urllib`).
+Create an API key → `RESEND_API_KEY`. **Set only in Render**, not in the local `backend/.env`: otherwise local runs and e2e
+would go to the real Resend, bypassing Mailpit. Without your own domain `MAIL_FROM` = `Dronex <onboarding@resend.dev>`, and emails go
+only to the address of the Resend account owner (visitors will not receive them). Render Free blocks SMTP, so the API sends emails over HTTP
+(with its own `User-Agent`: Cloudflare in front of Resend blocks `Python-urllib`).
 
-## 3a. plata by mono (оплата, тестовый режим)
+## 3a. plata by mono (payment, test mode)
 
-Тестовый токен владелец берёт на https://api.monobank.ua/ (вход по QR из приложения monobank, без ФОП) — это `MONO_TOKEN`.
-**Задаётся только в Render** и при желании в локальном `backend/.env` (локально вебхук mono до `localhost` не дойдёт, оплату
-подтвердят проверка статуса со страницы возврата и сверка раз в минуту). В pytest и e2e токен владельца не используется: pytest
-подменяет mono, e2e ходит в заменитель `tests/e2e/mono_stub.py`. Без `MONO_TOKEN` API стартует, а оплата через mono отвечает `503`
-(имитация сохранённой картой работает). Сумма в mono — гривна по курсу `MONO_UAH_PER_USD` (по умолчанию 41.5).
-Тестовая карта: любой номер, верный по алгоритму Луна (например `4242 4242 4242 4242`), любые срок и CVV
+The owner gets the test token at https://api.monobank.ua/ (sign in by QR from the monobank app, no sole proprietorship needed) — this is `MONO_TOKEN`.
+**Set only in Render** and optionally in the local `backend/.env` (locally the mono webhook will not reach `localhost`; the payment will be
+confirmed by the status check from the return page and the reconciliation every minute). pytest and e2e do not use the owner's token: pytest
+replaces mono, e2e talks to the stand-in `tests/e2e/mono_stub.py`. Without `MONO_TOKEN` the API starts, and payment through mono answers `503`
+(the simulation with a saved card works). The amount in mono is hryvnia at the `MONO_UAH_PER_USD` rate (41.5 by default).
+Test card: any number that passes the Luhn check (for example `4242 4242 4242 4242`), any expiry and CVV
 (https://monobank.ua/api-docs/acquiring/dev/test).
 
 ## 4. Render (API)
 
-New → Web Service из репозитория, Language **Docker**, Root Directory `backend` (тогда Dockerfile Path `./Dockerfile`, Docker Build Context Directory `.`), ветка `main`, автодеплой.
+New → Web Service from the repository, Language **Docker**, Root Directory `backend` (then Dockerfile Path `./Dockerfile`, Docker Build Context Directory `.`), branch `main`, auto-deploy.
 
-- **Docker Command**: `./start-prod.sh` (миграции, сид магазинов и промо без демо-пользователя, uvicorn на `$PORT`). Проверено на проде 2026-12-16.
-- **Health Check Path**: `/api/health`. Render ходит на него методом `GET` (документация Render, «Health checks»), поэтому
-  `HEAD` (он вернёт 403 без секрета) не нужен.
-- Переменные окружения:
-  - `DATABASE_URL` — из шага 2
-  - `PROXY_SECRET` — из шага 1
-  - `APP_URL` и `ALLOWED_ORIGINS` — `https://<точный-адрес из Vercel → Domains>`, без `/` в конце и без порта
+- **Docker Command**: `./start-prod.sh` (migrations, seeding of stores and promos without a demo user, uvicorn on `$PORT`). Verified in production on 2026-12-16.
+- **Health Check Path**: `/api/health`. Render calls it with the `GET` method (Render documentation, "Health checks"), so
+  `HEAD` (which would return 403 without the secret) is not needed.
+- Environment variables:
+  - `DATABASE_URL` — from step 2
+  - `PROXY_SECRET` — from step 1
+  - `APP_URL` and `ALLOWED_ORIGINS` — `https://<exact address from Vercel → Domains>`, with no trailing `/` and no port
   - `SESSION_COOKIE_SECURE` — `true`
-  - `RESEND_API_KEY`, `MAIL_FROM` — из шага 3
-  - `MONO_TOKEN` (секрет) и, если нужен другой курс, `MONO_UAH_PER_USD` (по умолчанию 41.5) — из шага 3a
-  - `PUBLIC_WS_URL` — `wss://<тот же хост, что API_URL в Vercel>/ws`, например `wss://dronex-api-naxe.onrender.com/ws`. Без неё
-    API отдаёт браузеру `ws://localhost:8000/ws`, и живая карта не подключится. Хост должен совпадать с `API_URL`: CSP
-    `connect-src` (`src/lib/csp.ts`) строится из `API_URL`, и сокет на другой хост браузер заблокирует
-  - `DEMO_PASSWORD` **не задавать** (демо-пользователь Julia на проде не создаётся)
-- Free-сервис засыпает через 15 минут; первый запрос после сна ~1 минуту (сайт покажет экран пробуждения).
+  - `RESEND_API_KEY`, `MAIL_FROM` — from step 3
+  - `MONO_TOKEN` (a secret) and, if another rate is needed, `MONO_UAH_PER_USD` (41.5 by default) — from step 3a
+  - `PUBLIC_WS_URL` — `wss://<the same host as API_URL in Vercel>/ws`, for example `wss://dronex-api-naxe.onrender.com/ws`. Without it
+    the API gives the browser `ws://localhost:8000/ws`, and the live map will not connect. The host must match `API_URL`: the CSP
+    `connect-src` (`src/lib/csp.ts`) is built from `API_URL`, and the browser will block a socket to another host
+  - **Do not set** `DEMO_PASSWORD` (the demo user Julia is not created in production)
+- A free service sleeps after 15 minutes; the first request after sleep takes ~1 minute (the site shows the waking-up screen).
 
-## 5. Vercel (сайт)
+## 5. Vercel (the site)
 
-New Project из репозитория, ветка `main`. Превью-деплои **выключить** (только Production; у превью другой адрес — проверка
-Origin отклонит вход, а с общими переменными они ходили бы в прод): Settings → Git. Если переключателя нет — Settings → Git →
-**Ignored Build Step**, команда `[ "$VERCEL_GIT_COMMIT_REF" != "main" ]` (exit 0 пропускает сборку, если ветка не `main`).
-**Не** `[ "$VERCEL_ENV" != "production" ]`: с ней Vercel отменял и production-сборки:
-с #131 по #147 сайт не обновлялся (статус «Canceled by Ignored Build Step»).
-Как заметить: Deployments — у свежего коммита `main` нет production-деплоя или он «Canceled»; тот же статус виден у коммита
-в GitHub. После слияния в `main` стоит убедиться, что появился деплой «Ready».
-Переменные (Production):
+New Project from the repository, branch `main`. **Turn off** preview deploys (Production only; a preview has a different address — the Origin
+check will reject login, and with shared variables they would hit production): Settings → Git. If there is no switch — Settings → Git →
+**Ignored Build Step**, the command `[ "$VERCEL_GIT_COMMIT_REF" != "main" ]` (exit 0 skips the build if the branch is not `main`).
+**Not** `[ "$VERCEL_ENV" != "production" ]`: with it Vercel cancelled production builds too:
+from #131 to #147 the site was not updated (status "Canceled by Ignored Build Step").
+How to notice: Deployments — the fresh `main` commit has no production deploy or it is "Canceled"; the same status is visible on the commit
+in GitHub. After merging into `main`, make sure a "Ready" deploy appeared.
+Variables (Production):
 
-- `API_URL` — адрес Render (`https://<сервис>.onrender.com`)
-- `PROXY_SECRET` — тот же, что в Render
-- `NEXT_PUBLIC_MAPBOX_TOKEN` — публичный токен Mapbox
+- `API_URL` — the Render address (`https://<service>.onrender.com`)
+- `PROXY_SECRET` — the same as in Render
+- `NEXT_PUBLIC_MAPBOX_TOKEN` — a public Mapbox token
 
-После любого изменения переменных — **Redeploy**.
+After any change to the variables — **Redeploy**.
 
 ## 6. Mapbox
 
-Создать **отдельный публичный токен для прода** (Access tokens → Create a token) с **URL restrictions** на точный адрес сайта
-`https://<точный-адрес>`; его вписывают в Vercel как `NEXT_PUBLIC_MAPBOX_TOKEN`. Токен из локального `.env.local` не ограничивать:
-иначе карта на localhost перестанет работать. Токен виден в браузере, ограничение по URL — его защита.
+Create a **separate public token for production** (Access tokens → Create a token) with **URL restrictions** on the exact site address
+`https://<exact-address>`; it goes into Vercel as `NEXT_PUBLIC_MAPBOX_TOKEN`. Do not restrict the token from the local `.env.local`:
+otherwise the map on localhost will stop working. The token is visible in the browser; the URL restriction is its protection.
 
-## 7. Откат
+## 7. Rollback
 
-- Vercel: Deployments → предыдущий успешный деплой → Promote to Production (Instant Rollback).
-- Render: Events/Deploys → предыдущий деплой → Rollback. Миграции назад не откатываются: несовместимую миграцию
-  не выкладывать без плана отката.
-- Пароль базы попал в лог или чат: Neon → Roles → роль базы → Reset password, собрать новый `DATABASE_URL` (шаг 2)
-  и вписать его в Render (сохранить с деплоем: «Save and deploy»). Старый пароль после сброса не действует.
+- Vercel: Deployments → the previous successful deploy → Promote to Production (Instant Rollback).
+- Render: Events/Deploys → the previous deploy → Rollback. Migrations are not rolled back: do not deploy an incompatible migration
+  without a rollback plan.
+- The database password ended up in a log or chat: Neon → Roles → the database role → Reset password, build a new `DATABASE_URL` (step 2)
+  and enter it in Render (save with a deploy: "Save and deploy"). The old password does not work after the reset.
 
-## 8. Проверка на проде
+## 8. Verification in production
 
-- Health Check в Render зелёный.
-- HTTPS, редирект с http; заголовки страниц (CSP с nonce, HSTS, nosniff, Referrer-Policy, Permissions-Policy) и API (`no-store`, `nosniff`).
-- Cookie сессии: `Secure`, `HttpOnly`, `SameSite=Lax`.
-- `curl` на адрес Render без секрета → `403`; `GET /api/health` без секрета → `200`. Через сайт поддельный `X-Client-IP` IP не меняет.
-- Лимит входа по IP срабатывает на 6-й неверной попытке с одного IP и не задевает другой IP (второе устройство или сеть).
-- «Try demo» в обеих темах: заказы, трекинг с картой Mapbox, профиль, уведомления; консоль без нарушений CSP.
-- Первый заход после сна: экран пробуждения, затем приложение.
-- Сброс пароля для аккаунта владельца: письмо Resend приходит, ссылка `#token=` работает.
-- Оплата через mono тестовой картой: «Pay» → страница mono → возврат на `/order/<id>/paid`; заказ оплачен **по вебхуку**,
-  пришедшему через сайт (`<сайт>/api/payments/mono/webhook`): в логе Render нет `400`, `413` и `415` на этот путь (`400` =
-  подпись не сошлась, то есть прокси Vercel изменил тело — проверить первым; `415` = потерян `Content-Type: application/json`;
-  `413` = тело больше 16 КБ, лимит `app/errors.py`). Повторный «Pay» до оплаты — та же страница mono.
-- Отмена такого заказа в первые 30 с: «Cancelling» → «Cancelled», в истории транзакций возврат `success`.
-- В логах Render нет `MONO_TOKEN` и тел вебхуков; без `MONO_TOKEN` сервис стартует.
-- Проверка M4 (2026-12-16, сайт `cabaae1`): CSP `connect-src` страницы содержит `wss://<хост API>`; `/ws` без пропуска, с чужого
-  `Origin` и с повторно использованным пропуском → `403`; с пропуском и подпиской на заказ в полёте приходят `tick` (раз в секунду);
-  вебхук с поддельной подписью через сайт → `400`, Render напрямую → `403`; «Try demo» → заказы с `uahPerUsd` 41.5 и история
-  транзакций; шторка «Pay in UAH» показывает ту же сумму, что и счёт на странице mono; после отмены с возвратом оплата в истории получает «Refunded», а не «Pending» (#148, исправлено в #150); тост доставки на другом экране; обе темы.
-- Лимит `/ws` на IP при поддельном `X-Forwarded-For` (проверено 2026-12-16): 5 пользователей × 5 соединений с одного IP, у каждого
-  свой поддельный заголовок → открывается 20 из 25, остальные `403`. Клиентский `CF-Connecting-IP` отклоняется (`403`). Защита
-  держится на Cloudflare перед Render: при смене хостинга повторить.
+- The Health Check in Render is green.
+- HTTPS, redirect from http; page headers (CSP with a nonce, HSTS, nosniff, Referrer-Policy, Permissions-Policy) and API headers (`no-store`, `nosniff`).
+- Session cookie: `Secure`, `HttpOnly`, `SameSite=Lax`.
+- `curl` to the Render address without the secret → `403`; `GET /api/health` without the secret → `200`. Through the site a forged `X-Client-IP` does not change the IP.
+- The login limit per IP triggers on the 6th wrong attempt from one IP and does not affect another IP (a second device or network).
+- "Try demo" in both themes: orders, tracking with the Mapbox map, profile, notifications; the console has no CSP violations.
+- The first visit after sleep: the waking-up screen, then the app.
+- Password reset for the owner's account: the Resend email arrives, the `#token=` link works.
+- Payment through mono with the test card: "Pay" → the mono page → return to `/order/<id>/paid`; the order is paid **by the webhook**
+  that came through the site (`<site>/api/payments/mono/webhook`): the Render log has no `400`, `413` or `415` on this path (`400` =
+  the signature did not match, i.e. the Vercel proxy changed the body — check this first; `415` = `Content-Type: application/json` was lost;
+  `413` = the body is over 16 KB, the limit in `app/errors.py`). A repeated "Pay" before payment — the same mono page.
+- Cancelling such an order in the first 30 s: "Cancelling" → "Cancelled", the transaction history has a `success` refund.
+- The Render logs contain no `MONO_TOKEN` and no webhook bodies; without `MONO_TOKEN` the service starts.
+- M4 check (2026-12-16, site `cabaae1`): the page's CSP `connect-src` contains `wss://<API host>`; `/ws` without a pass, from a foreign
+  `Origin` and with a reused pass → `403`; with a pass and a subscription to an in-flight order `tick` arrives (once a second);
+  a webhook with a forged signature through the site → `400`, Render directly → `403`; "Try demo" → orders with `uahPerUsd` 41.5 and the transaction
+  history; the "Pay in UAH" sheet shows the same amount as the invoice on the mono page; after a cancellation with a refund the payment in the history gets "Refunded", not "Pending" (#148, fixed in #150); the delivery toast on another screen; both themes.
+- The `/ws` limit per IP with a forged `X-Forwarded-For` (checked 2026-12-16): 5 users × 5 connections from one IP, each
+  with its own forged header → 20 of 25 open, the rest `403`. A client `CF-Connecting-IP` is rejected (`403`). The protection
+  relies on Cloudflare in front of Render: repeat the check when changing hosting.

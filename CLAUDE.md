@@ -1,34 +1,35 @@
-# Dronex — отслеживание доставки посылок дронами
+# Dronex — drone parcel delivery tracking
 
-Мобильное веб-приложение: регистрация и вход, трекинг посылок по номеру, оплата доставки, живая карта
-полёта дрона, профиль с банковскими картами, уведомления, промо. Тёмная и светлая темы.
-Экраны и токены — `docs/design/README.md`, макеты каждого экрана — `docs/design/screens/*.png`.
+A mobile web app: sign-up and login, parcel tracking by number, delivery payment, a live drone flight map,
+a profile with bank cards, notifications, promos. Dark and light themes.
+Screens and tokens — `docs/design/README.md`, mockups of every screen — `docs/design/screens/*.png`.
 
-## Стек (текущее состояние)
+## Stack (current state)
 
-- Next.js **16** (только App Router: `src/app/<route>/page.tsx` → экран из `src/components/<Name>Page/`), React 19, TypeScript 5.9.
-- Стили — **CSS Modules**: `<Name>.module.css` рядом с `<Name>.tsx`. Без CSS-in-JS и Tailwind. Шрифт — `next/font/local` в `src/app/layout.tsx`.
-- Только мобильная версия (375 px, на широком экране — колонка до 430 px по центру).
-- Бэкенд — `backend/`: FastAPI, SQLAlchemy 2 async + asyncpg, Alembic, Pydantic 2, Python 3.13, `uv`; PostgreSQL 17 в `docker compose`.
-  Браузер ходит на тот же адрес `/api/*`, `src/proxy.ts` перенаправляет его в FastAPI с секретом прокси и IP посетителя (`API_URL`, по умолчанию `http://localhost:8000`, и `PROXY_SECRET` читаются во время работы); сессия — HttpOnly-cookie. Все экраны на API, моков нет.
-- Структура `backend/`: `app/routers/` (эндпоинты), `app/models.py`, `app/seed.py` (демо-данные), `app/clock.py` (время), `app/envfile.py` (поиск `backend/.env` в worktree), `app/errors.py` (ошибки и границы API: 413, Origin, заголовки), `app/limits.py` (лимиты попыток, `client_ip`), `app/cleanup.py` (чистка старых записей при старте), `app/demo.py` («Try demo»: демо-аккаунт на посетителя), `app/flight.py` (план и состояние полёта), `app/payments.py` + `app/mono.py` (оплата plata by mono: счета, подписанные вебхуки, сверка, возврат), `app/realtime.py` (WebSocket `/ws`: пропуск, рассылка тиков), `start-prod.sh` (старт на проде: миграции, каталог, uvicorn), `migrations/` — Alembic, `tests/` — pytest.
-- Фронтенд: `src/proxy.ts` (Next 16, бывший middleware) — CSP с nonce и заголовки страниц; сама CSP — `src/lib/csp.ts`. Модель угроз — `docs/security/threat-model.md`.
-- Проверки (локально, GitHub Actions не используем): `docker compose up -d db mail && cd backend && uv run pytest` (`mail` — Mailpit, нужен и для e2e; агенты вызывают `uv` как `~/.local/bin/uv`); `npm run lint`, `npm run build`, `npm run test:e2e` (Playwright, 375 px, на настоящем бэкенде; скриншоты — `test-results/screens/`).
-- Решения о стеке — в `docs/adr/` (`0001-stack-next16-css-modules.md`, `0002-backend-fastapi-same-origin.md`). Запуск — `README.md`, выкладка — `docs/deploy.md`, состояние вехи — `docs/handover/m4.md` (предыдущая — `m3b.md`).
+- Next.js **16** (App Router only: `src/app/<route>/page.tsx` → screen from `src/components/<Name>Page/`), React 19, TypeScript 5.9.
+- Styles — **CSS Modules**: `<Name>.module.css` next to `<Name>.tsx`. No CSS-in-JS and no Tailwind. Font — `next/font/local` in `src/app/layout.tsx`.
+- Mobile version only (375 px; on a wide screen — a column up to 430 px centered).
+- Backend — `backend/`: FastAPI, SQLAlchemy 2 async + asyncpg, Alembic, Pydantic 2, Python 3.13, `uv`; PostgreSQL 17 in `docker compose`.
+  The browser uses the same address `/api/*`; `src/proxy.ts` forwards it to FastAPI with the proxy secret and the visitor's IP (`API_URL`, `http://localhost:8000` by default, and `PROXY_SECRET` are read at runtime); the session is an HttpOnly cookie. All screens run on the API, no mocks.
+- `backend/` structure: `app/routers/` (endpoints), `app/models.py`, `app/seed.py` (demo data), `app/clock.py` (time), `app/envfile.py` (finding `backend/.env` in a worktree), `app/errors.py` (errors and API boundaries: 413, Origin, headers), `app/limits.py` (attempt limits, `client_ip`), `app/cleanup.py` (cleanup of old records on startup), `app/demo.py` ("Try demo": a demo account per visitor), `app/flight.py` (flight plan and state), `app/payments.py` + `app/mono.py` (plata by mono payment: invoices, signed webhooks, reconciliation, refund), `app/realtime.py` (WebSocket `/ws`: pass, tick broadcast), `start-prod.sh` (production start: migrations, catalog, uvicorn), `migrations/` — Alembic, `tests/` — pytest.
+- Frontend: `src/proxy.ts` (Next 16, formerly middleware) — CSP with a nonce and page headers; the CSP itself is in `src/lib/csp.ts`. Threat model — `docs/security/threat-model.md`.
+- Checks (local, we do not use GitHub Actions): `docker compose up -d db mail && cd backend && uv run pytest` (`mail` is Mailpit, also needed for e2e; agents call `uv` as `~/.local/bin/uv`); `npm run lint`, `npm run build`, `npm run test:e2e` (Playwright, 375 px, against a real backend; screenshots — `test-results/screens/`).
+- Stack decisions — in `docs/adr/` (`0001-stack-next16-css-modules.md`, `0002-backend-fastapi-same-origin.md`). Running — `README.md`, deployment — `docs/deploy.md`, milestone state — `docs/handover/m4.md` (previous — `m3b.md`).
 
-## Рабочий процесс
+## Workflow
 
-1. **Brainstorm → Spec**: уточнить требования (скилл `brainstorming`), записать спецификацию в `docs/spec/`.
-2. **Plan**: план вехи в `docs/plans/` (скилл `writing-plans`), с задачами `### Task …`.
-3. **Трекинг**: задачи ведутся в GitHub Projects — процесс и роли в `docs/process/task-workflow.md`,
-   агенты `.claude/agents/pm/` (task-planner, design-agent, dev-agent, review-agent, qa-agent), статусы — `node .claude/helpers/board.mjs`.
-4. **Координатор** — основная сессия: общается с владельцем, запускает агентов, публикует макеты design-agent, вливает PR сам после ревью и QA, не спрашивая владельца (решение владельца 2026-12-15).
-5. **Модели агентов**: dev/review/qa/design — Sonnet, task-planner — Haiku (`model:` во frontmatter).
-   Задачи 🔒 (авторизация, платежи, данные карт и профиля) и планы вех — координатор запускает с `model: opus`.
+1. **Brainstorm → Spec**: clarify requirements (skill `brainstorming`), write the spec in `docs/spec/`.
+2. **Plan**: a milestone plan in `docs/plans/` (skill `writing-plans`), with tasks `### Task …`.
+3. **Tracking**: tasks are kept in GitHub Projects — process and roles in `docs/process/task-workflow.md`,
+   agents `.claude/agents/pm/` (task-planner, design-agent, dev-agent, review-agent, qa-agent), statuses — `node .claude/helpers/board.mjs`.
+4. **Coordinator** — the main session: talks to the owner, launches agents, publishes design-agent mockups, merges PRs itself after review and QA without asking the owner (owner's decision 2026-12-15).
+5. **Agent models**: dev/review/qa/design — Sonnet, task-planner — Haiku (`model:` in frontmatter).
+   Tasks marked 🔒 (authorization, payments, card and profile data) and milestone plans — the coordinator launches with `model: opus`.
 
-## Правила
+## Rules
 
-- Не хардкодить секреты. Только `.env.local` и `backend/.env`, в репозиторий — `.env.example`. Файлы `.env*` не копировать, не читать и не печатать.
-- Платежи — только в тестовом режиме провайдера, пока владелец явно не скажет иначе. Данные карт не хранить на клиенте и на сервере (только brand, last4, exp, holder).
-- Код — в `src/`, тесты — в `tests/`, документация — в `docs/`. Не складывать рабочие файлы в корень.
-- Цвета и шрифт — только из `docs/design/README.md`; каждый экран — в обеих темах.
+- Do not hardcode secrets. Only `.env.local` and `backend/.env`; `.env.example` goes into the repository. Do not copy, read or print `.env*` files.
+- Payments — only in the provider's test mode, until the owner explicitly says otherwise. Do not store card data on the client or the server (only brand, last4, exp, holder).
+- Code — in `src/`, tests — in `tests/`, documentation — in `docs/`. Do not put working files in the root.
+- Colors and font — only from `docs/design/README.md`; every screen — in both themes.
+- Repository text — docs, code comments, commit messages, PR descriptions and issue texts — is in English. Talk to the owner in Russian.
