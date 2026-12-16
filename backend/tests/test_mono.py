@@ -41,6 +41,7 @@ class FakeMono:
         self.fail: set[str] = set()  # paths that answer with an error
         self.cancel_status = "processing"
         self.cancel_delay = 0.0
+        self.cancel_answer = None  # set: cancel answers this instead
 
     def __call__(self, method, path, body=None):
         self.calls.append(path)
@@ -58,6 +59,8 @@ class FakeMono:
             import time
             time.sleep(self.cancel_delay)  # runs in a worker thread, like the real HTTP call
             self.cancels.append(body)
+            if self.cancel_answer is not None:
+                return self.cancel_answer
             return {"status": self.cancel_status, "createdDate": "2026-12-15T12:00:00Z", "modifiedDate": "2026-12-15T12:00:00Z"}
         raise AssertionError(path)
 
@@ -256,6 +259,7 @@ async def test_reversed_while_pending_cancels(client, clock, fake):
     """The success webhook was lost and mono reversed the payment (e.g. from mono's merchant page): cancelled, a
     refund on record, and reconcile() stops asking."""
     order_id, inv = await pending(client, clock, fake)
+    clock.set(NOW + timedelta(seconds=5))  # the refund is newer than the payment: a fixed order in /api/payments
     assert (await webhook(client, fake, invoice(inv, "reversed", 5))).status_code == 200
     assert await status(client, order_id) == "cancelled"
     assert [(p["kind"], p["status"]) for p in await mine(client, "mono")] == [("refund", "success"), ("payment", "reversed")]
@@ -269,6 +273,17 @@ async def test_odd_bodies_do_not_break(client, clock, fake):
     for data in (invoice(inv, None, 1), invoice(inv, "success", 1) | {"modifiedDate": "2026-12-15T12:00:02"}):
         assert (await webhook(client, fake, data)).status_code == 200
     assert (await row(order_id)).payment_status == "paid"
+
+
+async def test_no_date_after_a_dated_event_is_ignored(client, clock, fake):
+    """Once mono's time is known, an event without one cannot be placed in order: it changes nothing."""
+    order_id, inv = await paid(client, clock, fake)
+    for date in (None, "not a date"):
+        assert (await webhook(client, fake, invoice(inv, "processing", 0) | {"modifiedDate": date})).status_code == 200
+    [p] = await mine(client, "mono")
+    assert p["status"] == "success" and (await row(order_id)).payment_status == "paid"
+    clock.set(DEP - timedelta(seconds=1))
+    assert (await cancel(client, order_id)).status_code == 200  # the payment is still found as "success"
 
 
 async def test_unknown_invoice_is_ignored(client, clock, fake):
@@ -329,6 +344,9 @@ async def test_cancel_mono_error_keeps_order(client, clock, fake):
     assert r.status_code == 502 and r.json()["message"] == "Could not cancel, try again"
     fake.fail.clear()
     fake.cancel_status = "failure"  # mono says no at once
+    r = await cancel(client, order_id)
+    assert r.status_code == 502 and r.json()["message"] == "Could not cancel, try again"
+    fake.cancel_answer = ["not", "an", "object"]  # an odd answer: 502 too, never 500
     r = await cancel(client, order_id)
     assert r.status_code == 502 and r.json()["message"] == "Could not cancel, try again"
     assert (await row(order_id)).payment_status == "paid" and [p["kind"] for p in await mine(client, "mono")] == ["payment"]

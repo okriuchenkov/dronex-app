@@ -50,6 +50,8 @@ async def apply_mono(db: AsyncSession, data: dict) -> None:
     modified, status = _when(data.get("modifiedDate")), data.get("status")
     if not isinstance(status, str) or (modified and p.provider_modified_at and modified < p.provider_modified_at):
         return
+    if p.provider_modified_at and not modified:  # cannot be placed after what we know: older news, as far as we can tell
+        return
     current = p.status not in CLOSED  # a pending order has one open invoice; its older, closed ones change nothing
     p.status, p.provider_modified_at = status, modified or p.provider_modified_at
     pan = str((data.get("paymentInfo") or {}).get("maskedPan") or "")

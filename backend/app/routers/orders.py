@@ -344,7 +344,7 @@ async def cancel(order_id: str, user: CurrentUser, db: SessionDep) -> OrderOut:
         except mono.MonoError as e:
             log.warning("mono cancel failed: %s", type(e).__name__)
             answer = {}
-        if answer.get("status") not in ("processing", "success"):
+        if not isinstance(answer, dict) or answer.get("status") not in ("processing", "success"):
             raise ApiError(502, "Could not cancel, try again")
         refund.status, order.payment_status = "processing", "cancelling"
     else:  # demo_card / demo_seed: no provider, the refund is instant
