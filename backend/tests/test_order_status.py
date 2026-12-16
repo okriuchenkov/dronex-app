@@ -1,10 +1,11 @@
+import uuid
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 
 from sqlalchemy import select
 
 from app import clock as c
-from app import orders
+from app import flight, orders
 from app.db import session_factory
 from app.models import Order
 from test_auth import post
@@ -13,26 +14,22 @@ from test_orders import WORTH, a_shop, signed_in
 T0 = datetime(2026, 1, 1, tzinfo=UTC)
 
 
-def order(paid):
-    return SimpleNamespace(paid_at=paid, duration_s=1000)
+def order(payment_status="paid"):
+    o = SimpleNamespace(id=uuid.uuid4(), route=[[0, 0], [1, 1]], duration_s=1000)
+    flight.start(o, T0)
+    o.payment_status, o.events, o.delay_s = payment_status, [], 0
+    return o
 
 
-def test_status_from_clock():
-    assert orders.status(order(None), T0) == "awaiting_payment"
-    assert orders.status(order(T0), T0 + timedelta(seconds=1)) == "in_progress"
-    assert orders.status(order(T0), T0 + timedelta(seconds=999)) == "in_progress"
-    assert orders.status(order(T0), T0 + timedelta(seconds=1000)) == "delivered"
-
-
-def test_stages_appear_by_fraction():
-    o = order(T0)
-    names = lambda s: [x["stage"] for x in orders.stages(o, T0 + timedelta(seconds=s))]  # noqa: E731
-    assert orders.stages(order(None), T0) == []
-    assert names(0) == ["accepted"]
-    assert names(49) == ["accepted"] and names(50) == ["accepted", "sent"]
-    assert names(700) == ["accepted", "sent", "arriving"]
-    assert names(1000)[-1] == "delivered" and len(names(1000)) == 4
-    assert orders.stages(o, T0 + timedelta(seconds=50))[1]["at"] == T0 + timedelta(seconds=50)
+def test_status_from_payment_and_clock():
+    dep = T0 + timedelta(seconds=flight.HOLD_S)
+    assert orders.status(order(), T0 + timedelta(seconds=1)) == "in_progress"  # accepted, waiting to leave
+    assert orders.status(order(), dep + timedelta(seconds=999)) == "in_progress"
+    assert orders.status(order(), dep + timedelta(seconds=1000)) == "delivered"
+    for paid, shown in [("unpaid", "awaiting_payment"), ("pending", "payment_pending"), ("cancelling", "cancelling"),
+                        ("cancelled", "cancelled")]:
+        assert orders.status(order(paid), dep + timedelta(days=1)) == shown
+        assert orders.eta(order(paid), T0) is None
 
 
 async def test_api_status_follows_clock(client, clock):
@@ -41,12 +38,15 @@ async def test_api_status_follows_clock(client, clock):
     oid = r.json()["id"]
     assert r.json()["status"] == "awaiting_payment"
     now = c.now()
-    async with session_factory() as s:  # payment itself comes with Task 7: mark it paid directly
+    async with session_factory() as s:  # mark it paid directly, without its drawn events
         o = (await s.scalars(select(Order).where(Order.id == oid))).one()
-        o.paid_at, dur = now, o.duration_s
+        flight.start(o, now)
+        o.events, o.delay_s, dur = [], 0, o.duration_s
         await s.commit()
     clock.set(now + timedelta(seconds=1))
     o = (await client.get(f"/api/orders/{oid}")).json()
     assert o["status"] == "in_progress" and o["eta"] is not None
-    clock.set(now + timedelta(seconds=dur))
+    clock.set(now + timedelta(seconds=flight.HOLD_S + dur - 1))
+    assert (await client.get(f"/api/orders/{oid}")).json()["status"] == "in_progress"
+    clock.set(now + timedelta(seconds=flight.HOLD_S + dur))
     assert (await client.get(f"/api/orders/{oid}")).json()["status"] == "delivered"

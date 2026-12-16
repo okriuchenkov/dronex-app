@@ -10,7 +10,7 @@ export interface NewCardInput { holder: string; number: string; exp: string; cvv
 export interface Promo { id: string; shop: string; title: string; discountPercent: number; validFrom: string; validTo: string; logo: string; used?: boolean }
 export interface Notice { id: string; title: string; body: string; createdAt: string; read: boolean; orderId?: string }
 export interface TrackingUpdate { orderId: string; route: [number, number][]; position: [number, number]; progress: number; stage: Stage;
-  eta: string; stages: { stage: Stage; at?: string }[] }
+  eta: string; stages: { stage: Stage; at?: string }[]; events: { at: string; kind: 'wind' | 'hold'; delayS: number }[] }
 // Backend types (generated from OpenAPI by `npm run gen:api`) under the M1 names; the rest move here with their modules.
 export type Session = components['schemas']['Session'];
 export type User = components['schemas']['UserOut'];

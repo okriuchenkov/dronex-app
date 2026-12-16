@@ -6,6 +6,7 @@ from decimal import Decimal
 
 from sqlalchemy import func, select
 
+from app import flight
 from app.db import session_factory
 from app.models import Order, Promo, PromoRedemption, Shop, User
 from app.seed import DEMO_EMAIL
@@ -65,16 +66,20 @@ async def test_requires_login(client):
 async def test_pay_starts_flight_and_ignores_client_fields(client, clock):
     order_id, card = await setup(client, clock)
     r = await pay(client, order_id, {"cardId": card, "amount": 0.01, "discount": 21, "status": "delivered",
-                                     "paidAt": "2020-01-01T00:00:00Z", "durationS": 1})
+                                     "paidAt": "2020-01-01T00:00:00Z", "durationS": 1, "departsAt": "2020-01-01T00:00:00Z",
+                                     "delayS": 0, "events": [], "paymentStatus": "paid"})
     o = r.json()
     assert r.status_code == 200, r.text
     assert o["status"] == "in_progress" and o["amount"] == 22 and o["discount"] == 0 and o["taxes"] == 2.84
     assert datetime.fromisoformat(o["paidAt"]) == NOW
     db = await row(order_id)
     assert db.paid_at == NOW and db.duration_s == 3 * 3600 and db.promo_id is None
-    assert datetime.fromisoformat(o["eta"]) == NOW + timedelta(seconds=db.duration_s)
+    assert db.departs_at == NOW + timedelta(seconds=flight.HOLD_S) and (db.delay_s, db.events) == flight.plan(db.id, db.duration_s)
+    assert datetime.fromisoformat(o["eta"]) == db.departs_at + timedelta(seconds=db.duration_s)  # no event yet
 
-    clock.advance(db.duration_s)
+    clock.advance(flight.HOLD_S + db.duration_s + db.delay_s - 1)
+    assert (await client.get(f"/api/orders/{order_id}")).json()["status"] == "in_progress"
+    clock.advance(1)
     assert (await client.get(f"/api/orders/{order_id}")).json()["status"] == "delivered"
 
 

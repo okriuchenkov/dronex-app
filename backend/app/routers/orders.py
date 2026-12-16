@@ -3,16 +3,17 @@ import random
 import re
 import string
 import uuid
+from dataclasses import asdict
 from datetime import datetime
 from decimal import ROUND_HALF_UP, Decimal
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Query
 from pydantic import AfterValidator, Field, model_validator
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
-from app import clock, orders
+from app import clock, flight, orders
 from app.auth import CurrentUser
 from app.db import SessionDep
 from app.errors import ApiError
@@ -65,10 +66,11 @@ class OrderOut(Api):
 
 
 def out(o: Order, shop: Shop) -> OrderOut:
+    now = clock.now()
     return OrderOut(
         id=str(o.id), tracking_number=o.tracking_number, shop=shop.name, shop_id=str(shop.id),
-        category=shop.category, status=orders.status(o, clock.now()), created_at=o.created_at, paid_at=o.paid_at,
-        eta=orders.eta(o), address=o.address, amount=o.amount, taxes=o.taxes, discount=o.discount)
+        category=shop.category, status=orders.status(o, now), created_at=o.created_at, paid_at=o.paid_at,
+        eta=orders.eta(o, now), address=o.address, amount=o.amount, taxes=o.taxes, discount=o.discount)
 
 
 def parse_id(value: str) -> uuid.UUID | None:
@@ -133,14 +135,28 @@ async def get_order(order_id: str, user: CurrentUser, db: SessionDep) -> OrderOu
     return out(*row)
 
 
+class StageOut(Api):
+    stage: flight.Stage
+    at: datetime
+
+
+class EventOut(Api):
+    at: datetime
+    kind: Literal["wind", "hold"]
+    delay_s: int
+
+
 class TrackingOut(Api):
     order_id: str
     route: list[list[float]]
-    paid_at: datetime
-    duration_s: int
-    stage: str
-    stages: list[dict]
+    position: tuple[float, float]
+    progress: float
+    stage: flight.Stage
+    stages: list[StageOut]  # reached so far
+    events: list[EventOut]  # happened so far: the ones still ahead stay secret
     eta: datetime
+    departs_at: datetime
+    status: orders.Status
 
 
 @router.get("/{order_id}/tracking")
@@ -149,11 +165,11 @@ async def tracking(order_id: str, user: CurrentUser, db: SessionDep) -> Tracking
     o = oid and (await db.scalars(select(Order).where(Order.id == oid, Order.user_id == user.id))).first()
     if not o:
         raise ApiError(404, "Order not found")
-    if o.paid_at is None:
+    if o.payment_status != "paid":
         raise ApiError(409, "Order is not paid yet")
-    done = orders.stages(o, clock.now())
-    return TrackingOut(order_id=str(o.id), route=o.route, paid_at=o.paid_at, duration_s=o.duration_s,
-                       stage=done[-1]["stage"], stages=done, eta=orders.eta(o))
+    now = clock.now()
+    return TrackingOut(order_id=str(o.id), route=o.route, departs_at=o.departs_at, status=orders.status(o, now),
+                       **asdict(flight.state(o, now)))
 
 
 CARD_DATA = {"cvv", "cvc", "number", "cardnumber", "pan", "securitycode"}
@@ -176,12 +192,12 @@ class PayIn(Api):  # amount, discount, status, paidAt and the like are ignored: 
 async def pay(order_id: str, body: PayIn, user: CurrentUser, db: SessionDep) -> OrderOut:
     """Demo payment: no payment provider, the order is just marked paid; card data never reaches the server."""
     oid = parse_id(order_id)
-    # Row lock: a second payment of the same order waits here and then sees paid_at.
+    # Row lock: a second payment of the same order waits here and then sees it paid.
     order = oid and await db.scalar(
         select(Order).where(Order.id == oid, Order.user_id == user.id).with_for_update())
     if not order:
         raise ApiError(404, "Order not found")
-    if order.paid_at:
+    if order.payment_status != "unpaid":
         raise ApiError(409, "This order has already been paid")
     card_id = parse_id(body.card_id)
     if not card_id or not await db.scalar(select(Card.id).where(Card.id == card_id, Card.user_id == user.id)):
@@ -198,7 +214,7 @@ async def pay(order_id: str, body: PayIn, user: CurrentUser, db: SessionDep) -> 
         order.discount = (order.amount * promo.discount_percent / 100).quantize(Decimal("0.01"), ROUND_HALF_UP)
         order.promo_id = promo.id
         db.add(PromoRedemption(promo_id=promo.id, user_id=user.id, order_id=order.id))
-    order.paid_at = clock.now()
+    flight.start(order, clock.now())
     try:
         await db.commit()
     except IntegrityError:  # the same promo redeemed by a parallel payment of another order: the PK says no

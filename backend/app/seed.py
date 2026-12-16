@@ -5,12 +5,13 @@ import re
 import secrets
 import string
 import sys
+import uuid
 from datetime import timedelta
 
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app import clock
+from app import clock, flight
 from app.auth import hasher
 from app.db import session_factory, engine
 from app.models import Card, Order, Promo, Shop, User
@@ -82,14 +83,19 @@ async def fill_demo(s: AsyncSession, user: User, shops: dict[str, Shop], *, uniq
         paid = now - timedelta(days=7 + i * 4 + (i % 3), hours=2 + i % 8)
         specs.append((f"HS{100200300 + i * 7919}US", PAST_SHOPS[i % len(PAST_SHOPS)], 10 + i, 1.2,
                       paid - timedelta(minutes=5), paid, 3000))
+    ends = []
     for track, shop, amount, taxes, created, paid, dur in specs:
         sh = shops[shop]
-        s.add(Order(user_id=user.id, shop_id=sh.id, tracking_number=track_no(track), address=label, lng=lng, lat=lat,
-                    amount=amount, taxes=taxes, discount=0, route=build_route((sh.lng, sh.lat), (lng, lat)),
-                    duration_s=dur, created_at=created, paid_at=paid))
+        o = Order(id=uuid.uuid4(), user_id=user.id, shop_id=sh.id, tracking_number=track_no(track), address=label,
+                  lng=lng, lat=lat, amount=amount, taxes=taxes, discount=0,
+                  route=build_route((sh.lng, sh.lat), (lng, lat)), duration_s=dur, created_at=created)
+        if paid:  # paid back then: the flight plan as a real payment writes it (the id seeds its events)
+            flight.start(o, paid)
+            ends.append(o.departs_at + timedelta(seconds=o.duration_s + o.delay_s))
+        s.add(o)
 
     # exactly the newest delivery is unread: read-mark sits between the two latest deliveries
-    done = sorted(p + timedelta(seconds=d) for *_, p, d in specs if p and p + timedelta(seconds=d) <= now)
+    done = sorted(e for e in ends if e <= now)
     # the notices screen shows the 3 newest (cleared-mark between the 3rd and 4th)
     user.notices_cleared_at = done[-4] + (done[-3] - done[-4]) / 2
     user.notices_read_at = done[-2] + (done[-1] - done[-2]) / 2

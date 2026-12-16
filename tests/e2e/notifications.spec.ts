@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-import { loginAs, newCard, newOrder, shot, signUp } from '../helpers';
+import { DELIVERY_TIMEOUT, loginAs, newCard, newOrder, shot, signUp } from '../helpers';
 
 test('bell leads to notifications; opening reads them (Julia: the request is stubbed, her data is only read)', async ({ page }) => {
   await loginAs(page);
@@ -23,9 +23,10 @@ test('bell leads to notifications; opening reads them (Julia: the request is stu
 });
 
 test('a delivered order notifies; opening the screen zeroes the badge; Clear all empties the list', async ({ page }) => {
+  test.slow(); // 30 s before departure
   await signUp(page);
   const order = await newOrder(page, { cardId: (await newCard(page)).id });
-  await expect.poll(async () => (await (await page.request.get(`/api/orders/${order.id}`)).json()).status, { timeout: 15_000 }).toBe('delivered');
+  await expect.poll(async () => (await (await page.request.get(`/api/orders/${order.id}`)).json()).status, { timeout: DELIVERY_TIMEOUT }).toBe('delivered');
   await page.goto('/home');
   await expect(page.getByRole('link', { name: 'Notifications, 1 unread' })).toBeVisible();
   await page.getByRole('link', { name: /Notifications/ }).click();
@@ -58,9 +59,10 @@ test('the session gone: Clear all leads to /sign', async ({ page }) => {
 });
 
 test('Clear all failing (500) says so and keeps the list; a retry works', async ({ page }) => {
+  test.slow(); // 30 s before departure
   await signUp(page);
   const order = await newOrder(page, { cardId: (await newCard(page)).id });
-  await expect.poll(async () => (await (await page.request.get(`/api/orders/${order.id}`)).json()).status, { timeout: 15_000 }).toBe('delivered');
+  await expect.poll(async () => (await (await page.request.get(`/api/orders/${order.id}`)).json()).status, { timeout: DELIVERY_TIMEOUT }).toBe('delivered');
   let fail = true;
   await page.route('**/api/notices/clear', (route) => (fail ? route.fulfill({ status: 500, contentType: 'application/json', body: '{"message":"Down"}' }) : route.continue()));
   await page.goto('/notifications');

@@ -14,7 +14,8 @@ async def add_orders(n, *, start, step=timedelta(minutes=1), duration_s=60, shop
         shop = (await s.scalars(select(Shop).where(Shop.name == shop))).one()
         os = [Order(user_id=user.id, shop_id=shop.id, tracking_number=f"{tag}{i:04d}", address="a", lng=0, lat=0,
                     amount=1, taxes=0, discount=0, route=[[0, 0], [1, 1]], duration_s=duration_s,
-                    created_at=start + i * step, paid_at=start + i * step) for i in range(n)]
+                    created_at=start + i * step, paid_at=start + i * step, payment_status="paid",
+                    departs_at=start + i * step) for i in range(n)]  # as paid before M4: no hold, no events
         s.add_all(os)
         await s.commit()
         return [str(o.id) for o in os]

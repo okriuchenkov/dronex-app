@@ -57,6 +57,9 @@ export async function newOrder(page: Page, pay?: { cardId: string; promoId?: str
   return order;
 }
 
+// A paid order waits 30 s before the drone leaves (backend flight.HOLD_S), then flies seconds (FLIGHT_SCALE).
+export const DELIVERY_TIMEOUT = 45_000;
+
 // The id of one of the demo's orders by its tracking number.
 export async function demoOrderId(page: Page, trackingNumber: string): Promise<string> {
   const orders: { id: string; trackingNumber: string }[] = await (await page.request.get('/api/orders')).json();

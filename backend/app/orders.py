@@ -1,32 +1,26 @@
-"""Order status is never stored: it is derived from paid_at + duration_s and the current time."""
-from datetime import datetime, timedelta
+"""Order status is never stored: it is derived from payment_status, the flight plan (app/flight.py) and the time."""
+from datetime import datetime
 from typing import Literal
 
-from sqlalchemy import literal_column
+from sqlalchemy import case, literal_column
 
+from app import flight
 from app.models import Order
 
-Status = Literal["awaiting_payment", "in_progress", "delivered"]
-STAGES = (("accepted", 0.0), ("sent", 0.05), ("arriving", 0.7), ("delivered", 1.0))
-
-
-def eta(order: Order) -> datetime | None:
-    return order.paid_at and order.paid_at + timedelta(seconds=order.duration_s)
+Status = Literal["awaiting_payment", "payment_pending", "in_progress", "delivered", "cancelling", "cancelled"]
+_UNPAID = {"unpaid": "awaiting_payment", "pending": "payment_pending", "cancelling": "cancelling", "cancelled": "cancelled"}
 
 
 def status(order: Order, now: datetime) -> Status:
-    if order.paid_at is None:
-        return "awaiting_payment"
-    return "in_progress" if now < eta(order) else "delivered"
+    if order.payment_status != "paid":
+        return _UNPAID[order.payment_status]
+    return "delivered" if flight.state(order, now).stage == "delivered" else "in_progress"
 
 
-def stages(order: Order, now: datetime) -> list[dict]:
-    """Stages reached so far, each with the moment it happened."""
-    if order.paid_at is None:
-        return []
-    at = [(s, order.paid_at + timedelta(seconds=order.duration_s * f)) for s, f in STAGES]
-    return [{"stage": s, "at": t} for s, t in at if t <= now]
+def eta(order: Order, now: datetime) -> datetime | None:
+    return flight.state(order, now).eta if order.payment_status == "paid" else None
 
 
-# SQL twin of status() == "delivered": delivered iff delivered_at <= now (NULL paid_at gives NULL, i.e. not delivered)
-delivered_at = Order.paid_at + Order.duration_s * literal_column("interval '1 second'")
+# SQL twin of status() == "delivered": delivered iff delivered_at <= now (NULL unless paid, i.e. never delivered)
+delivered_at = case((Order.payment_status == "paid",
+                     Order.departs_at + (Order.duration_s + Order.delay_s) * literal_column("interval '1 second'")))

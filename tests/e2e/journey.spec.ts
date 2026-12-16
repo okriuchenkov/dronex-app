@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-import { shot } from '../helpers';
+import { DELIVERY_TIMEOUT, shot } from '../helpers';
 
 // The whole M2 path in one session, by clicks only, for a user who has just registered through the form (Julia is not changed):
 // register → profile → add a card → Order delivery → pay with a promo → track to Delivered → history → notification → log out.
@@ -73,7 +73,7 @@ test('journey: register → card → order delivery → pay with promo → track
   await expect(page).toHaveURL(/\/track\/.+/);
   await expect(page.locator('[aria-current="step"]')).toBeVisible();
   await shot(page, 'journey-08-tracking');
-  await expect(page.locator('[aria-current="step"]')).toContainText('Delivered', { timeout: 15_000 });
+  await expect(page.locator('[aria-current="step"]')).toContainText('Delivered', { timeout: DELIVERY_TIMEOUT });
   await page.getByRole('button', { name: 'Delivery steps' }).click();
   await shot(page, 'journey-09-delivered');
 

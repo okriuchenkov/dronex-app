@@ -3,7 +3,7 @@ from datetime import date, datetime
 from decimal import Decimal
 
 from sqlalchemy import (BigInteger, CheckConstraint, Date, DateTime, ForeignKey, Index, Integer, Numeric, String,
-                        UniqueConstraint, false)
+                        UniqueConstraint, false, text)
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -81,6 +81,7 @@ class Promo(Base):
 
 class Order(Base):
     __tablename__ = "orders"
+    __table_args__ = (CheckConstraint("payment_status in ('unpaid','pending','paid','cancelling','cancelled')"),)
     id: Mapped[uuid.UUID] = _id()
     user_id: Mapped[uuid.UUID] = _fk("users.id", index=True)
     shop_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("shops.id", ondelete="RESTRICT"))
@@ -97,6 +98,11 @@ class Order(Base):
     duration_s: Mapped[int] = mapped_column(Integer)
     created_at: Mapped[datetime] = _ts(default=lambda: clock.now())
     paid_at: Mapped[datetime | None] = _ts(nullable=True)
+    # Flight plan (app/flight.py), written when the payment is confirmed
+    payment_status: Mapped[str] = mapped_column(String, default="unpaid", server_default="unpaid")
+    departs_at: Mapped[datetime | None] = _ts(nullable=True)
+    delay_s: Mapped[int] = mapped_column(Integer, default=0, server_default="0")  # sum of the plan's event delays
+    events: Mapped[list] = mapped_column(JSONB, default=list, server_default=text("'[]'::jsonb"))
 
 
 class Card(Base):
