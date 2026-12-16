@@ -1,6 +1,6 @@
 # Модель угроз Dronex
 
-Состояние на 2026-12-16: вехи M3 «Безопасность» ([спецификация](../spec/2026-12-15-m3-security-design.md),
+Состояние на 2026-12-16 (дополнено вехой M4 «Real-time и платежи», [handover](../handover/m4.md)): вехи M3 «Безопасность» ([спецификация](../spec/2026-12-15-m3-security-design.md),
 [план](../plans/2026-12-15-m3-security.md), [handover](../handover/m3.md)) и M3b «Деплой»
 ([спецификация](../spec/2026-12-15-m3b-deploy-design.md), [план](../plans/2026-12-15-m3b-deploy.md),
 [handover](../handover/m3b.md)). Код M3b в `main`; схема на проде: браузер → Vercel (Next, `src/proxy.ts`) → Render (API)
@@ -78,6 +78,8 @@ API https://dronex-api-naxe.onrender.com. То, что видно только �
 | CSRF: изменяющий запрос с чужого сайта | Cookie `SameSite=Lax`; `POST/PATCH/PUT/DELETE` с `Origin` не из `ALLOWED_ORIGINS` (по умолчанию origin `APP_URL`) получает `403 Forbidden origin`; тело только `application/json` (`415`) | `backend/app/errors.py` (`_Boundaries`, `_allowed_origins`), `settings.py` (`allowed_origins`) | `test_boundaries.py::test_foreign_origin_rejected`, `test_allowed_origins_list`, `test_origins_case_insensitive`; `test_auth.py::test_mutation_requires_json`; e2e `api-boundaries.spec.ts` (через прокси Next); на проде (2026-12-16) чужой `Origin` на `POST /api/auth/demo` → `403` |
 | Подмена цены, статуса или суммы заказа клиентом | Сервер сам считает цену и сумму к оплате, поля клиента игнорируются | `backend/app/routers/orders.py` | `test_orders.py::test_quote_equals_create_and_ignores_client_price`; `test_pay.py::test_pay_starts_flight_and_ignores_client_fields` |
 | Двойная оплата и повтор промокода в гонке | Заказ блокируется на время оплаты (`FOR UPDATE`), повтор — `409` | `backend/app/routers/orders.py` (`/pay`) | `test_pay.py::test_two_concurrent_payments_one_wins`, `test_one_promo_on_two_orders_concurrently` |
+| Поддельный вебхук mono: «оплачено» без оплаты | `POST /api/payments/mono/webhook` идёт без сессии и `Origin`, поэтому доверие — только подпись: ECDSA (`X-Sign`) по сырым байтам тела, публичный ключ mono берётся у mono. Подпись не сошлась → `400`, ничего не меняется. Ключ перезапрашивается при неверной подписи не чаще раза в минуту (`KEY_REFRESH_S`), иначе поддельные вебхуки заливали бы запросами mono. Ключ недоступен → `503`: mono повторит, а сверка `reconcile()` раз в минуту спрашивает статус счетов сама. Тело не логируется | `backend/app/mono.py` (`verify`, `_pubkey`), `routers/payments.py::mono_webhook`, `payments.py` (`reconcile`) | `test_mono.py`, `test_payments.py`; на проде (2026-12-16) вебхук с поддельной подписью через сайт → `400`, настоящий подписанный вебхук через сайт сошёлся (проверил владелец) |
+| Деньги: заказ «оплачен» не по данным mono, ошибки округления, повтор и порядок вебхуков | Заказ оплачен только по данным mono: подписанный вебхук или ответ mono о статусе счёта (страница возврата и сверка), всё через одну функцию `apply_mono`; сумма в гривне считается сервером (`Decimal`, копейки, курс `MONO_UAH_PER_USD`), клиент её не присылает. Идемпотентность и порядок: новее `modifiedDate` побеждает, старое отбрасывается; изменения заказа и транзакций — под блокировкой строки заказа. Промокод держится на время оплаты и освобождается при `failure`/`expired`. Возврат — запись `refund` с `extRef`, неудачный возврат виден как «Refund failed» | `backend/app/payments.py` (`total_usd`, `uah_kop`, `apply_mono`), `routers/orders.py` | `test_payments.py`, `test_mono.py`, `test_pay.py::test_one_promo_on_two_orders_concurrently` |
 | XSS: внедрённый скрипт | Строгая CSP: `script-src 'self' 'nonce-…' 'strict-dynamic'`, в production без `'unsafe-inline'` и `'unsafe-eval'`; nonce новый на каждый запрос; React экранирует вывод; единственный inline-скрипт (тема) получает nonce | `src/proxy.ts`, `src/lib/csp.ts`, `src/app/layout.tsx` | `tests/unit/csp.spec.ts`; e2e `security-headers.spec.ts` (nonce разный и стоит на скрипте темы); e2e `screens.spec.ts` (в консоли нет нарушений CSP ни на одном экране) |
 | Clickjacking | `frame-ancestors 'none'` | `src/lib/csp.ts` | `tests/unit/csp.spec.ts` («mapbox and framing») |
 | Подмена `<base>`, отправка форм наружу, плагины | `base-uri 'none'`, `form-action 'self'`, `object-src 'none'` | `src/lib/csp.ts` | `tests/unit/csp.spec.ts` |
@@ -88,7 +90,7 @@ API https://dronex-api-naxe.onrender.com. То, что видно только �
 |---|---|---|---|
 | Нет следа, кто что сделал | Журнал аудита не ведётся. Есть журнал запросов uvicorn и Next, `paid_at` у заказов, уведомления по статусам | — | — |
 
-Это осознанно: денег пока нет. Журнал аудита нужен с M4 (Stripe), см. раздел 8.
+Это осознанно: оплата — только тестовый режим mono. Журнал аудита платежей не ведётся: след — таблица транзакций (оплата, возврат, статус, время) и журнал запросов Render; полноценный аудит — вне M4, см. раздел 8.
 
 ### I: раскрытие информации (Information disclosure)
 
@@ -186,7 +188,8 @@ JWT, URL с логином и паролем, присваивания `password
 | Чистка только при старте API | Cron на Render Free нет. Если API долго не засыпает, истёкшие сессии, ссылки сброса и попытки копятся (медленно). Демо старше суток удаляются ещё и перед каждым новым демо | Расписание — когда появится хостинг с cron (M7) |
 | Порты compose открыты на всех интерфейсах | `5432`, `8000`, `1025`, `8025` доступны из локальной сети. Mailpit (`8025`) показывает письма сброса всем в сети | Локальная разработка. При необходимости привязать к `127.0.0.1:` в `docker-compose.yml` |
 | Origin из `ALLOWED_ORIGINS` и `APP_URL` сравнивается строго по схеме, хосту и порту | Регистр не важен (`_allowed_origins()` приводит к нижнему, `test_boundaries.py::test_origins_case_insensitive`), а явный порт по умолчанию (`https://x:443`) или не та схема (`http` вместо `https`) не совпадут с `Origin` браузера: будет 403, утечки нет | `docs/deploy.md`: точный адрес из Vercel → Domains, без `/` и порта |
-| Нет журнала аудита | См. «R» | M4 |
+| Лимит 20 соединений `/ws` на IP и `X-Forwarded-For` | `realtime.ws_ip` берёт `CF-Connecting-IP`, затем `X-Forwarded-For`, затем сокет. Проверка на проде (2026-12-16): клиентский `CF-Connecting-IP` Cloudflare перед Render отклоняет (`403`); клиентский `X-Forwarded-For` доходит до API. Код берёт первый (левый) адрес `X-Forwarded-For`, а его клиент задаёт сам. **Не проверено**, добавляет ли Render настоящий адрес справа и не заменяет ли заголовок, то есть обходит ли клиент лимит 20 соединений на IP. Влияние ограничено: пропуск одноразовый и привязан к пользователю, лимит 5 соединений на пользователя остаётся | Проверить на проде (открытый хвост #140); при обходе брать только последний адрес `X-Forwarded-For` |
+| Нет журнала аудита | См. «R» | Вне M4 (есть таблица транзакций) |
 | Dev-зависимости с уязвимостями | См. раздел 6 | Обновить с согласия владельца |
 
 ### Закрыто в M3b
@@ -200,13 +203,11 @@ JWT, URL с логином и паролем, присваивания `password
 
 ## 8. Будущие поверхности
 
-- **M4, Stripe и вебхуки.** Подпись вебхука (`Stripe-Signature`, секрет `whsec_…` только на сервере) проверять до любой
-  работы, по сырому телу. Эндпоинт вебхука исключить из проверки `Origin`, а лимит 16 КБ сверить с размером событий.
-  Нужна идемпотентность по id события, иначе повтор события даст двойную оплату. Только тестовый режим, пока владелец
-  не скажет иначе. Данные карт по-прежнему не хранить: Stripe Elements (тогда `connect-src`, `frame-src` и `script-src`
-  для `js.stripe.com` в CSP). Журнал аудита платежей.
-- **M4, WebSocket (живая карта).** Вход `/ws` сделан (строка «Вход `/ws` в обход прокси» в разделе S); осталось — CSP
-  `connect-src` с `wss:` адреса API (Task 7) и проверка на проде, что `CF-Connecting-IP` доходит до контейнера (Task 8).
+- **M4, оплата и вебхуки: сделано** (plata by mono вместо Stripe; строки «Поддельный вебхук mono» и «Деньги» в разделе T).
+  Остаётся: журнал аудита платежей; боевой режим mono — только по решению владельца и с повторной проверкой этого раздела.
+- **M4, WebSocket (живая карта): сделано.** Вход `/ws` — строка «Вход `/ws` в обход прокси» в разделе S; CSP `connect-src`
+  включает `wss:` адреса API (хост — из `API_URL`, `PUBLIC_WS_URL` должен совпадать). На проде (2026-12-16): `/ws` без пропуска,
+  с чужого `Origin` и с повторным пропуском → `403`; с пропуском — 7 `tick` за 6 с. Открыто: `X-Forwarded-For` (раздел 7).
 - **M5–M6, LLM и инструменты агента.** Prompt injection через данные пользователя (адреса, имена, заметки) и через
   результаты инструментов. Инструменты агента — только от имени текущего пользователя и с той же проверкой `user_id`,
   что в API (нет IDOR через агента). Изменяющие действия (оплата, отмена) — только с подтверждением пользователя.
