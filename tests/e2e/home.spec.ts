@@ -94,6 +94,7 @@ test.describe('fresh user', () => {
     await page.route('**/api/orders/*/pay', async (route) => (await held, route.continue()));
     await page.getByRole('button', { name: `Pay ${order.trackingNumber}` }).click();
     const sheet = page.getByRole('dialog', { name: 'Payment' });
+    await sheet.getByRole('radio', { name: /Saved card/ }).check();
     await sheet.getByPlaceholder('Enter CVV').fill('123');
     await sheet.locator('button[type=submit]').click();
     await expect(sheet.locator('button[type=submit]')).toBeDisabled();
@@ -110,6 +111,7 @@ test.describe('fresh user', () => {
     await page.route('**/api/orders', async (route) => (hold && (await held), route.continue()));
     await page.getByRole('button', { name: `Pay ${order.trackingNumber}` }).click();
     const sheet = page.getByRole('dialog', { name: 'Payment' });
+    await sheet.getByRole('radio', { name: /Saved card/ }).check();
     await sheet.getByPlaceholder('Enter CVV').fill('123');
     hold = true;
     const reload = page.waitForRequest((r) => r.method() === 'GET' && r.url().endsWith('/api/orders'));
