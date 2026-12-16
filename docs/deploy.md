@@ -29,8 +29,11 @@ API принимает запросы только с общим `PROXY_SECRET`;
 2. Connection Details → **Direct connection** (хост без `-pooler`: режим транзакций пулера ломает подготовленные запросы asyncpg).
 3. Из строки `postgresql://USER:PASSWORD@HOST/DB?sslmode=require&channel_binding=require` собрать `DATABASE_URL`:
    схема `postgresql+asyncpg://`, параметры — только `?ssl=require` (без `sslmode` и `channel_binding`):
-   `postgresql+asyncpg://USER:PASSWORD@HOST/DB?ssl=require`. Спецсимволы пароля кодируются (`@` → `%40`).
-   Разбор такой строки проверяет `backend/tests/test_db_url.py`.
+   `postgresql+asyncpg://USER:PASSWORD@HOST/DB?ssl=require`. Знак `@` между паролем и хостом **остаётся как есть**.
+   `%40` пишут только вместо `@` *внутри самого пароля*; в паролях Neon его нет, поэтому проще всего скопировать строку
+   из Connect целиком и заменить в ней только схему и параметры.
+   Разбор такой строки проверяет `backend/tests/test_db_url.py`. Если строка не разбирается, API падает при старте
+   с `DATABASE_URL is not a valid database URL` (без текста строки, чтобы пароль не попал в лог Render).
 
 ## 3. Resend (почта)
 
@@ -43,7 +46,7 @@ API принимает запросы только с общим `PROXY_SECRET`;
 
 New → Web Service из репозитория, Language **Docker**, Root Directory `backend` (тогда Dockerfile Path `./Dockerfile`, Docker Build Context Directory `.`), ветка `main`, автодеплой.
 
-- **Docker Command**: `./start-prod.sh` (миграции, сид магазинов и промо без демо-пользователя, uvicorn на `$PORT`).
+- **Docker Command**: `./start-prod.sh` (миграции, сид магазинов и промо без демо-пользователя, uvicorn на `$PORT`). Проверено на проде 2026-12-16.
 - **Health Check Path**: `/api/health`. Render ходит на него методом `GET` (документация Render, «Health checks»), поэтому
   `HEAD` (он вернёт 403 без секрета) не нужен.
 - Переменные окружения:
@@ -79,6 +82,8 @@ Origin отклонит вход, а с общими переменными он
 - Vercel: Deployments → предыдущий успешный деплой → Promote to Production (Instant Rollback).
 - Render: Events/Deploys → предыдущий деплой → Rollback. Миграции назад не откатываются: несовместимую миграцию
   не выкладывать без плана отката.
+- Пароль базы попал в лог или чат: Neon → Roles → роль базы → Reset password, собрать новый `DATABASE_URL` (шаг 2)
+  и вписать его в Render (сохранить с деплоем: «Save and deploy»). Старый пароль после сброса не действует.
 
 ## 8. Проверка на проде
 
