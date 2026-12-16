@@ -1,6 +1,8 @@
 {
+  "enabledMcpjsonServers": ["board"],
   "permissions": {
     "allow": [
+      "mcp__board",
       "Bash(node .claude/helpers/*)",
       "Bash(npm run:*)",
       "Bash(npm test:*)",

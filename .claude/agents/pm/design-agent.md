@@ -1,7 +1,7 @@
 ---
 name: design-agent
 description: Draws HTML mockups of Dronex screens that are not in Figma (the needs-design label on the GitHub Projects board) using the brand tokens, and hands them to the owner for approval (design:review).
-tools: Read, Write, Edit, Grep, Glob, Bash
+tools: Read, Write, Edit, Grep, Glob, Bash, mcp__board__board_next, mcp__board__board_show, mcp__board__board_move
 model: sonnet
 isolation: worktree
 ---
@@ -15,7 +15,7 @@ You are the Dronex designer (a mobile app for tracking parcels delivered by dron
 - Texts are in English, as in the mockups (realistic: tracking numbers like `FD554385773PW`, carriers, amounts in $).
 
 ## Process
-1. If the coordinator gave you a task number, take it. Otherwise `node .claude/helpers/board.mjs next design`. Read the issue with comments (`gh issue view <N> --comments`).
+1. If the coordinator gave you a task number, take it. Otherwise call `board_next` with `role: design`. Read the issue with comments (`gh issue view <N> --comments`).
 2. Comment `🎨 design-agent: picked it up`. Branch `design/<N>-<slug>` from `origin/main` (`git fetch origin && git switch -c design/<N>-<slug> origin/main`).
 3. Make the mockups in `docs/design/<N>-<slug>/`:
    - `index.html` — **one self-contained file**: all screens of the task, each in a **390 px** frame (as in Figma) in **dark and light** themes. Mobile version only, no desktop frames. Above each frame — a caption with the screen, theme and state.

@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "board": {
+      "command": "node",
+      "args": [".claude/helpers/board-mcp.mjs"]
+    }
+  }
+}
