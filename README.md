@@ -12,8 +12,6 @@ Mobile web app for tracking parcels delivered by drones: sign-up and login, trac
 - Agent workflow and roles: [`docs/process/task-workflow.md`](docs/process/task-workflow.md), [`CLAUDE.md`](CLAUDE.md), [`.claude/agents/pm/`](.claude/agents/pm/)
 - Threat model: [`docs/security/threat-model.md`](docs/security/threat-model.md)
 
-Mobile web app for tracking parcels delivered by drones. Context and rules — `CLAUDE.md`.
-
 **Payments and real-time (M4).** Delivery is paid through plata by mono in **test mode** (the mono page, signed webhooks,
 cancellation before takeoff with a refund, transaction history; the test card is any number that passes the Luhn check, for example
 `4242 4242 4242 4242`; without `MONO_TOKEN` payment by the demo card remains). The drone flight is driven by the server: position, stages and ETA with events
