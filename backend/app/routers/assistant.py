@@ -43,9 +43,15 @@ TEXTS = {
 }
 
 # ponytail: one API process (M4); several instances need a pg advisory lock.
-# user id → when its turn started; a turn whose stream never started (client gone) frees itself after BUSY_S.
-_busy: dict[uuid.UUID, float] = {}
+# user id → its turn's slot [start time]: the start is reset when the run begins, so the slow pre-run checks do not
+# eat into it; a turn whose stream never started (client gone) frees itself after BUSY_S.
+_busy: dict[uuid.UUID, list[float]] = {}
 BUSY_S = assistant.TURN_S + 10
+
+
+def _release(user_id: uuid.UUID, slot: list[float]) -> None:
+    if _busy.get(user_id) is slot:  # a turn that outlived BUSY_S must not free a newer turn's slot
+        del _busy[user_id]
 
 
 def _question(v: str) -> str:
@@ -100,8 +106,9 @@ def _code(e: Exception) -> str:
     return "assistant_failed"
 
 
-async def _turn(user_id: uuid.UUID, question: str, history: list, attempts: list[int]):
+async def _turn(user_id: uuid.UUID, slot: list[float], question: str, history: list, attempts: list[int]):
     sent = ""
+    slot[0] = time.monotonic()  # the run starts now
     try:
         async with session_factory() as db:
             asked_at = clock.now()
@@ -137,15 +144,15 @@ async def _turn(user_id: uuid.UUID, question: str, history: list, attempts: list
             await db.commit()
             yield _sse("done", {})
     finally:
-        _busy.pop(user_id, None)
+        _release(user_id, slot)
 
 
 @router.post("/chat")
 async def chat(body: ChatIn, user: AssistantUser, db: SessionDep, request: Request) -> StreamingResponse:
     """Checks that need no model answer as plain JSON errors; then the turn streams as server-sent events."""
-    if time.monotonic() - _busy.get(user.id, -BUSY_S) < BUSY_S:
+    if time.monotonic() - _busy.get(user.id, [-BUSY_S])[0] < BUSY_S:
         raise ApiError(409, "Wait for the answer to your previous message", code="assistant_busy")
-    _busy[user.id] = time.monotonic()
+    _busy[user.id] = slot = [time.monotonic()]
     try:
         try:
             attempts = await limits.hit(db, [(USER_LIMIT, str(user.id)), (IP_LIMIT, client_ip(request)),
@@ -157,9 +164,9 @@ async def chat(body: ChatIn, user: AssistantUser, db: SessionDep, request: Reque
                                  .order_by(AssistantMessage.created_at.desc(), AssistantMessage.role)
                                  .limit(assistant.HISTORY))).all()
     except BaseException:
-        _busy.pop(user.id, None)
+        _release(user.id, slot)
         raise
-    return StreamingResponse(_turn(user.id, body.message, assistant.history_messages(rows[::-1]), attempts),
+    return StreamingResponse(_turn(user.id, slot, body.message, assistant.history_messages(rows[::-1]), attempts),
                              media_type="text/event-stream", headers={"X-Accel-Buffering": "no"})
 
 

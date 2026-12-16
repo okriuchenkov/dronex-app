@@ -2,7 +2,9 @@ import asyncio
 import json
 import logging
 import uuid
+from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
+from types import SimpleNamespace
 
 import pytest
 from pydantic_ai.exceptions import ModelHTTPError
@@ -10,7 +12,8 @@ from pydantic_ai.messages import ModelRequest, ModelResponse, TextPart, UserProm
 from pydantic_ai.models.function import FunctionModel
 from sqlalchemy import delete, func, select
 
-from app import assistant, assistant_fake
+from app import assistant, assistant_fake, limits
+from app.routers import assistant as assistant_router
 from app.db import session_factory
 from app.models import AssistantMessage, Attempt, User
 from app.settings import settings
@@ -122,6 +125,74 @@ async def test_busy_409(client):
         assert (await first).status_code == 200
     assert [(m.role, m.text) for m in await rows()] == [("user", "first"), ("assistant", HELLO)]
     assert (await chat(client, "third")).status_code == 200  # free again
+
+
+@asynccontextmanager
+async def gated():
+    """A model that waits per question: `ready(q)` returns once the run for q reaches the model, `go(q)` lets it
+    answer. On the way out every gate opens and every request started with `send` is awaited, so a failing assertion
+    leaves no request holding a DB transaction (the table cleanup would wait on it forever)."""
+    started, gates, tasks = {}, {}, []
+    ev = lambda d, q: d.setdefault(q, asyncio.Event())  # noqa: E731
+
+    async def stream(messages, info):
+        q = messages[-1].parts[-1].content
+        ev(started, q).set()
+        await asyncio.wait_for(ev(gates, q).wait(), 5)
+        async for chunk in assistant_fake.reply_chunks(info, {"answer": HELLO, "intent": "other"}):
+            yield chunk
+
+    def send(client, q):
+        tasks.append(asyncio.create_task(chat(client, q)))
+        return tasks[-1]
+
+    g = SimpleNamespace(send=send, ready=lambda q: asyncio.wait_for(ev(started, q).wait(), 5),
+                        go=lambda q: ev(gates, q).set())
+    try:
+        with model(stream):
+            yield g
+    finally:
+        for q in {*started, *gates}:
+            ev(gates, q).set()
+        await asyncio.gather(*tasks, return_exceptions=True)
+
+
+async def test_stale_turn_keeps_newer_slot(client):
+    await demo(client)
+    async with gated() as g:
+        a = g.send(client, "A")
+        await g.ready("A")
+        (slot,) = assistant_router._busy.values()
+        slot[0] -= assistant_router.BUSY_S + 1  # A has run past BUSY_S: its slot counts as free
+        b = g.send(client, "B")
+        await g.ready("B")
+        g.go("A")
+        assert (await a).status_code == 200  # A's finally must not free B's slot
+        r = await chat(client, "C")
+        assert r.status_code == 409 and r.json()["code"] == "assistant_busy"
+        g.go("B")
+        assert (await b).status_code == 200
+    assert assistant_router._busy == {}
+
+
+async def test_slow_checks_do_not_shorten_the_turn(client, monkeypatch):
+    await demo(client)
+    monkeypatch.setattr(assistant_router, "BUSY_S", 1.0)
+    real_hit = limits.hit
+
+    async def slow_hit(*args):  # the limits lock and the history query before the run
+        await asyncio.sleep(0.7)
+        return await real_hit(*args)
+
+    monkeypatch.setattr(assistant_router.limits, "hit", slow_hit)
+    async with gated() as g:
+        first = g.send(client, "A")
+        await g.ready("A")
+        await asyncio.sleep(0.5)  # 1.2 s after A arrived, 0.5 s after its run started
+        r = await chat(client, "B")
+        assert r.status_code == 409 and r.json()["code"] == "assistant_busy"
+        g.go("A")
+        assert (await first).status_code == 200
 
 
 async def test_user_limit(client, clock):
