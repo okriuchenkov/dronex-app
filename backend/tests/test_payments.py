@@ -75,6 +75,8 @@ async def test_cancel_before_departure_refunds(client, clock):
     refund, payment = await mine(client, "demo_card")  # newest first
     assert (refund["kind"], refund["status"], refund["amountUsd"], refund["orderId"]) == \
         ("refund", "success", payment["amountUsd"], order_id)
+    assert payment["status"] == "reversed"  # shown as "Refunded", like a refunded mono payment (#152)
+    assert (await cancel(client, order_id)).status_code == 409
     assert (await client.get(f"/api/orders/{order_id}/tracking")).status_code == 409
     for later in (60, 3600, 10 * 86400):  # never delivered, promo not given back
         clock.set(DEP + timedelta(seconds=later))
@@ -187,3 +189,30 @@ async def test_downgrade_keeps_cancelled_orders_undelivered(client, clock):
     assert (o.payment_status, o.paid_at, o.departs_at) == ("unpaid", None, None)
     clock.set(DEP + timedelta(days=1))
     assert (await client.get(f"/api/orders/{order_id}")).json()["status"] == "awaiting_payment"
+
+
+async def test_migration_0010_reverses_refunded_demo_payments(client, clock):
+    """Rows written before #152: a cancelled demo payment stayed "success" → reversed; mono and unrefunded untouched."""
+    refunded = await paid(client, clock)
+    card = (await client.get("/api/cards")).json()[0]["id"]
+    kept, mono = await new_order(), await new_order()
+    for oid in (kept, mono):
+        assert (await pay(client, oid, {"method": "card", "cardId": card})).status_code == 200
+    clock.set(DEP - timedelta(seconds=1))
+    for oid in (refunded, mono):
+        assert (await cancel(client, oid)).status_code == 200
+    async with session_factory() as s:
+        for p in await s.scalars(select(Payment).where(Payment.provider == "demo_card")):
+            p.status = "success"
+            if str(p.order_id) == mono:  # a mono payment waiting for its refund: 0009/payments.py decide, not 0010
+                p.provider = "mono"
+        await s.commit()
+    await engine.dispose()
+    for _ in range(2):  # a second run changes nothing
+        for step, to in (("downgrade", "0009"), ("upgrade", "head")):
+            subprocess.run([sys.executable, "-m", "alembic", step, to], cwd=BACKEND, check=True)
+        await engine.dispose()
+        async with session_factory() as s:
+            got = {(str(p.order_id), p.kind): p.status for p in await s.scalars(select(Payment))}
+        assert (got[(refunded, "payment")], got[(refunded, "refund")]) == ("reversed", "success")
+        assert got[(kept, "payment")] == got[(mono, "payment")] == "success"
