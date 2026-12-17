@@ -35,12 +35,16 @@ def _time(deps: Deps, t: datetime | None) -> dict | None:
             "relative": "now" if not minutes else f"in {_span(minutes)}" if seconds > 0 else f"{_span(minutes)} ago"}
 
 
-async def _find(ctx: RunContext[Deps], order: str) -> tuple[Order, Shop] | None:
-    """The user's order by tracking number (any case) or id; seen in this turn when found."""
+async def own_order(deps: Deps, order: str) -> tuple[Order, Shop] | None:
+    """The user's order by tracking number (any case) or id."""
     oid = as_uuid(order.strip())
     where = Order.id == oid if oid else Order.tracking_number == order.strip().upper()
-    row = (await ctx.deps.db.execute(select(Order, Shop).join(Shop)
-                                     .where(where, Order.user_id == ctx.deps.user_id))).first()
+    return (await deps.db.execute(select(Order, Shop).join(Shop).where(where, Order.user_id == deps.user_id))).first()
+
+
+async def _find(ctx: RunContext[Deps], order: str) -> tuple[Order, Shop] | None:
+    """The user's order by tracking number (any case) or id; seen in this turn when found."""
+    row = await own_order(ctx.deps, order)
     if row:
         ctx.deps.seen_orders.add(row[0].id)
     return row

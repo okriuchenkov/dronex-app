@@ -7,6 +7,7 @@ from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 
 import pytest
+from pydantic_ai._model_errors import google_status_error
 from pydantic_ai.exceptions import ModelHTTPError
 from pydantic_ai.messages import ModelRequest, ModelResponse, TextPart, UserPromptPart
 from pydantic_ai.models.function import FunctionModel
@@ -30,7 +31,7 @@ def fast(monkeypatch):
 
 
 async def hello(messages, info):
-    async for chunk in assistant_fake.reply_chunks(info, {"answer": HELLO, "intent": "other"}):
+    async for chunk in assistant_fake.reply_chunks({"answer": HELLO, "intent": "other"}):
         yield chunk
 
 
@@ -68,7 +69,19 @@ def model(stream):
 async def test_chat_streams_and_stores(client, monkeypatch):
     monkeypatch.setattr(assistant_fake, "PAUSE_S", 0.01)
     me = await demo(client)
-    r = await chat(client)
+    seen = []
+
+    async def text_reply(messages, info):
+        seen.append(info)
+        async for chunk in assistant_fake.reply_chunks({"answer": HELLO, "intent": "other"}):
+            yield chunk
+
+    with model(text_reply):
+        r = await chat(client)
+    # The reply is the model's streamed text (Gemini sends an output tool call's args in one piece), tools stay on
+    (info,) = seen
+    assert info.model_request_parameters.output_mode == "native" and not info.output_tools
+    assert info.allow_text_output and info.function_tools
     assert r.status_code == 200, r.text
     assert r.headers["content-type"].startswith("text/event-stream")
     assert r.headers["x-accel-buffering"] == "no"
@@ -125,7 +138,7 @@ async def test_busy_409(client):
     async def slow(messages, info):
         started.set()
         await gate.wait()
-        async for chunk in assistant_fake.reply_chunks(info, {"answer": HELLO, "intent": "other"}):
+        async for chunk in assistant_fake.reply_chunks({"answer": HELLO, "intent": "other"}):
             yield chunk
 
     with model(slow):
@@ -151,7 +164,7 @@ async def gated():
         q = messages[-1].parts[-1].content
         ev(started, q).set()
         await asyncio.wait_for(ev(gates, q).wait(), 5)
-        async for chunk in assistant_fake.reply_chunks(info, {"answer": HELLO, "intent": "other"}):
+        async for chunk in assistant_fake.reply_chunks({"answer": HELLO, "intent": "other"}):
             yield chunk
 
     def send(client, q):
@@ -253,18 +266,35 @@ async def test_service_limit(monkeypatch):
             await c.aclose()
 
 
-async def test_google_429_before_text_forgiven(client):
+def gemini_429(quota_id: str):
+    """A Gemini API 429 as GoogleModel raises it, the body shaped as Google sends it."""
+    body = {"error": {"code": 429, "status": "RESOURCE_EXHAUSTED", "message": "You exceeded your current quota.",
+                      "details": [{"@type": "type.googleapis.com/google.rpc.QuotaFailure",
+                                   "violations": [{"quotaId": quota_id}]},
+                                  {"@type": "type.googleapis.com/google.rpc.RetryInfo", "retryDelay": "41s"}]}}
+    return google_status_error("gemini", status_code=429, status="RESOURCE_EXHAUSTED", message=body["error"]["message"],
+                               body=body, headers=None)
+
+
+@pytest.mark.parametrize("error, code, message", [
+    (gemini_429("GenerateRequestsPerMinutePerProjectPerModel-FreeTier"), "assistant_rate_limited",
+     "Too many questions right now — try again in a minute"),
+    (ModelHTTPError(429, "gemini", body={"error": "RESOURCE_EXHAUSTED"}), "assistant_rate_limited",
+     "Too many questions right now — try again in a minute"),
+    (gemini_429("GenerateRequestsPerDayPerProjectPerModel-FreeTier"), "assistant_resting",
+     "The assistant is resting — try again tomorrow"),
+])
+async def test_google_429_before_text_forgiven(client, error, code, message):
     await demo(client)
 
     async def rate_limited(messages, info):
-        raise ModelHTTPError(429, "gemini", body={"error": "RESOURCE_EXHAUSTED"})
+        raise error
         yield  # noqa: unreachable (makes it an async generator)
 
     with model(rate_limited):
         r = await chat(client)
     assert r.status_code == 200
-    assert events(r.text) == [("error", {"code": "assistant_resting",
-                                         "message": "The assistant is resting — try again tomorrow"})]
+    assert events(r.text) == [("error", {"code": code, "message": message})]
     assert await rows() == []
     async with session_factory() as s:
         assert await s.scalar(select(func.count()).select_from(Attempt).where(Attempt.kind.like("assistant_%"))) == 0
@@ -289,11 +319,9 @@ async def test_failure_after_text_is_stored(client):
     await demo(client)
 
     async def breaks(messages, info):
-        name = info.output_tools[0].name
-        from pydantic_ai.models.function import DeltaToolCall
-        yield {0: DeltaToolCall(name=name, json_args='{"answer": "Your parcel ')}
+        yield '{"answer": "Your parcel '
         await asyncio.sleep(0.01)
-        yield {0: DeltaToolCall(json_args="is in the ")}
+        yield "is in the "
         raise RuntimeError("connection reset")
 
     with model(breaks):
@@ -319,7 +347,7 @@ async def test_history_sent_to_model(client):
 
     async def capture(messages, info):
         seen.extend(messages)
-        async for chunk in assistant_fake.reply_chunks(info, {"answer": HELLO, "intent": "other"}):
+        async for chunk in assistant_fake.reply_chunks({"answer": HELLO, "intent": "other"}):
             yield chunk
 
     with model(capture):

@@ -118,3 +118,17 @@ test('an answer cut off mid-stream keeps the partial text and Try again leaves o
   await expect(page.getByText('Where is my parcel?')).toHaveCount(1);
   await expect(page.getByText('Your parcel is', { exact: true })).toHaveCount(0);
 });
+
+test('a per-minute model limit shows a notice and keeps the input', async ({ page }) => {
+  await tryDemo(page);
+  await page.route('**/api/assistant/chat', (r) =>
+    r.fulfill({ status: 200, contentType: 'text/event-stream', body: 'event: error\ndata: {"code":"assistant_rate_limited","message":"Too many questions right now — try again in a minute"}\n\n' }), { times: 1 });
+  await page.goto('/assistant');
+  await send(page, 'Where is my parcel?');
+  await expect(page.getByRole('status').getByText('Too many questions right now — try again in a minute')).toBeVisible();
+  await expect(page.getByText('Your daily limit resets tomorrow.')).toHaveCount(0);
+  await expect(page.getByLabel('Message')).toBeEnabled();
+  await shot(page, 'assistant-rate-limited');
+  await send(page, 'Where is my parcel?');
+  await expect(page.getByRole('link', { name: 'Open live map' })).toBeVisible({ timeout: 30_000 });
+});
