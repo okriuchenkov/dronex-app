@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 
-import { DEMO_EMAIL, loginAs, shot, signUp } from '../helpers';
+import { DEMO_EMAIL, loginAs, newCard, newOrder, shot, signUp } from '../helpers';
 
 // The demo (Julia) is shared by all tests and both projects at once: her data is only read here.
 // Every change goes to a fresh user (signUp, named "E2E User"), whose cards are added straight through the API.
@@ -317,3 +317,96 @@ for (const [name, { url, open, act }] of Object.entries(actions)) {
     expect(errors).toEqual([]);
   });
 }
+
+// Delete account (M5c): a fresh user, never Julia.
+const openDelete = async (page: Page) => {
+  await page.goto('/profile/edit');
+  await page.getByRole('button', { name: 'Delete account' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Delete your account?' });
+  await expect(dialog).toBeVisible();
+  return dialog;
+};
+
+test('delete account: a wrong password stays at the field, the right one signs out and frees the e-mail', async ({ page }) => {
+  const user = await signUp(page);
+  await page.goto('/profile/edit');
+  await expect(page.getByRole('button', { name: 'Save changes' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Delete account' })).toBeVisible();
+  await shot(page, 'delete-account-link');
+  const dialog = await openDelete(page);
+  const confirm = dialog.getByRole('button', { name: 'Delete account' });
+  const field = dialog.getByRole('textbox', { name: 'Enter your password' });
+  await expect(confirm).toBeDisabled();
+  await expect(dialog.getByRole('button', { name: 'Keep account' })).toBeFocused();
+  await shot(page, 'delete-account-dialog');
+
+  await field.fill('wrong-password');
+  await confirm.click();
+  await expect(dialog.getByText('Wrong password')).toBeVisible();
+  await expect(field).toHaveAttribute('aria-invalid', 'true');
+  await shot(page, 'delete-account-wrong-password');
+
+  // Esc closes, focus goes back to the link and the password is dropped
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+  await expect(page.getByRole('button', { name: 'Delete account' })).toBeFocused();
+  await page.getByRole('button', { name: 'Delete account' }).click();
+  await expect(field).toHaveValue('');
+
+  await field.fill(user.password);
+  await confirm.click();
+  await expect(page).toHaveURL('/sign');
+  await page.goBack();
+  await expect(page).not.toHaveURL('/profile/edit');
+
+  expect((await page.request.post('/api/auth/login', { data: user })).status()).toBe(401);
+  const again = await page.request.post('/api/auth/register', { data: { name: 'E2E User', ...user } });
+  expect(again.status()).toBe(201); // the old e-mail is free again
+});
+
+test('delete account: a delivery on the way is refused with the server text', async ({ page }) => {
+  await signUp(page);
+  const card = await newCard(page);
+  await newOrder(page, { cardId: card.id }); // paid, not delivered yet
+  const dialog = await openDelete(page);
+  await dialog.getByRole('textbox', { name: 'Enter your password' }).fill('e2e-password');
+  await dialog.getByRole('button', { name: 'Delete account' }).click();
+  await expect(dialog.getByRole('alert')).toHaveText('You have a delivery on the way. Cancel it or wait until it arrives.');
+  await expect(dialog).toBeVisible();
+  await shot(page, 'delete-account-refused');
+});
+
+test('delete account: the processing text and the limit text are shown as the server sends them', async ({ page }) => {
+  await signUp(page);
+  const dialog = await openDelete(page);
+  for (const [status, message] of [[409, 'A payment is still being processed. Try again in a few minutes.'], [429, 'Too many attempts. Try again in 10 minutes.']] as const) {
+    await page.route('**/api/me/delete', (r) => r.fulfill({ status, json: { message } }));
+    await dialog.getByRole('textbox', { name: 'Enter your password' }).fill('e2e-password');
+    await dialog.getByRole('button', { name: 'Delete account' }).click();
+    await expect(dialog.getByRole('alert')).toHaveText(message);
+    await expect(dialog).toBeVisible();
+    if (status === 409) await shot(page, 'delete-account-processing');
+  }
+});
+
+test('delete account: the request in flight shows the busy state', async ({ page }) => {
+  await signUp(page);
+  const dialog = await openDelete(page);
+  let release!: () => void;
+  const held = new Promise<void>((r) => { release = r; });
+  await page.route('**/api/me/delete', async (r) => { await held; await r.fulfill({ status: 409, json: { message: 'A payment is still being processed. Try again in a few minutes.' } }); });
+  await dialog.getByRole('textbox', { name: 'Enter your password' }).fill('e2e-password');
+  await dialog.getByRole('button', { name: 'Delete account' }).click();
+  await expect(dialog.getByRole('textbox', { name: 'Enter your password' })).toBeDisabled();
+  await expect(dialog.getByRole('button', { name: 'Keep account' })).toBeDisabled();
+  await shot(page, 'delete-account-busy');
+  release();
+  await expect(dialog.getByRole('alert')).toBeVisible();
+});
+
+test('delete account: a demo account does not see the action', async ({ page }) => {
+  expect((await page.request.post('/api/auth/demo')).status()).toBe(201);
+  await page.goto('/profile/edit');
+  await expect(page.getByRole('button', { name: 'Save changes' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Delete account' })).toHaveCount(0);
+});

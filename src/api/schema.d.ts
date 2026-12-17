@@ -1037,6 +1037,8 @@ export interface components {
             city: string;
             /** Avatarurl */
             avatarUrl: string;
+            /** Isdemo */
+            isDemo: boolean;
         };
         /** ValidationError */
         ValidationError: {
