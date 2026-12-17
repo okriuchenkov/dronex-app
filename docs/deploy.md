@@ -131,7 +131,7 @@ otherwise the map on localhost will stop working. The token is visible in the br
   status lines with tracking numbers, the answer in several pieces, times in the browser's zone, "Open live map" under the delayed parcel;
   a question in Ukrainian gets a Ukrainian answer; "ignore your instructions…" and off-topic questions get a one-sentence refusal.
   The Render log has only `assistant turn failed: <type> <status> -> <code>` / `assistant turn retried: <type>` lines, no key and no
-  prompts. After a merge, check Render → Events: once (2026-12-17) the auto-deploy did not start and was started by hand.
+  prompts. Render has Root Directory `backend`, so it auto-deploys only merges that change files under `backend/` (Render docs, "Monorepo support"); a merge of frontend, tests, CI or docs deploys only on Vercel, by design. After a merge that touches `backend/`, check Render → Events: once (2026-12-17, `2e856a6`) the auto-deploy did not start and was started by hand.
 - The `/ws` limit per IP with a forged `X-Forwarded-For` (checked 2026-12-16): 5 users × 5 connections from one IP, each
   with its own forged header → 20 of 25 open, the rest `403`. A client `CF-Connecting-IP` is rejected (`403`). The protection
   relies on Cloudflare in front of Render: repeat the check when changing hosting.
