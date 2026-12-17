@@ -87,5 +87,6 @@ account; WebSocket: no ticket `403`, a foreign `Origin` `403`, 6 `tick` in 6 s, 
 | An address outside the area | `422` "We don't deliver there yet" on `address` |
 | Card payment with the stale `version` 1 | `409` `order_changed`; the order stays `awaiting_payment` at the new price, nothing is charged |
 
-**Account deletion:** deleting a demo account gives `403` `demo_account`. Deleting a real account is pending the owner's
-manual check with a throwaway account (the result will be added here).
+**Account deletion:** deleting a demo account gives `403` `demo_account`. The owner checked a real account by hand on
+2026-12-17: they registered a throwaway account and deleted it through Edit Profile, "Delete account", with the password.
+They landed on the sign-in screen, and the old login no longer works, so the account is gone.
