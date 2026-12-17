@@ -156,7 +156,7 @@ with a ticket, drops when Render sleeps and carries only server pushes).
 | `status` | `{"text": "Checking order HS123…"}` | a tool starts (the text is built by the server from the tool and its argument) |
 | `delta` | `{"text": "..."}` | a new piece of `answer` |
 | `button` | `{"kind": "live_map" \| "order", "orderId": "..."}` | after the reply, if it passed the check |
-| `done` | `{}` | the turn is stored |
+| `done` | `{"text": "..."}` | the turn is stored; `text` is the stored answer, the client replaces the streamed bubble with it (after a validation retry the deltas can differ) |
 | `error` | `{"code": "...", "message": "..."}` | a limit, quota, timeout or model failure; the message is for the user |
 
 Everything that can be decided before the model is called is a plain JSON error **before** the stream opens, with its
