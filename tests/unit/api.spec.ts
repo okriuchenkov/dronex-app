@@ -31,7 +31,7 @@ test('payOrder checks the CVV here and sends only method card, cardId (+ promoId
   }
   expect(sent).toEqual([
     { url: '/api/orders/o1/pay', method: 'POST', body: '{"method":"card","cardId":"c1","version":1}' },
-    { url: '/api/orders/o2/pay', method: 'POST', body: '{"method":"card","cardId":"c1","promoId":"p1","version":2}' },
+    { url: '/api/orders/o2/pay', method: 'POST', body: '{"method":"card","cardId":"c1","version":2,"promoId":"p1"}' },
   ]);
 });
 

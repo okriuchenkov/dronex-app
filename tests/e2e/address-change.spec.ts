@@ -133,8 +133,11 @@ test('a second tab with the WebSocket sees the new price without a reload', asyn
   await signUp(page);
   const order = await newOrder(page);
   const other = await context.newPage();
+  const socket = other.waitForEvent('websocket');
   const sheet = await openSheet(other, order.trackingNumber);
   await expect(sheet.getByText('34 Worth St, New York')).toBeVisible();
+  await socket;
+  await other.waitForTimeout(1500); // the server notes the order's version when the socket subscribes; a change before that is not news
   const r = await page.request.patch(`/api/orders/${order.id}/address`, {
     data: { address: { label: '1 Battery Park Plaza, New York', lng: -74.014, lat: 40.704 }, version: 1 },
   });
