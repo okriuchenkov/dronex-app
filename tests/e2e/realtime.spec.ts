@@ -77,3 +77,44 @@ test('the toast View link opens the tracking', async ({ page }) => {
   await page.getByRole('status').filter({ hasText: 'Delivered' }).getByRole('link', { name: 'View' }).click({ timeout: DELIVERY_TIMEOUT });
   await expect(page).toHaveURL(`/track/${order.id}`);
 });
+
+// The socket stays open but the server's ticks stop after the first one (a broken broadcast).
+const silentAfterFirstTick = (page: Page) =>
+  page.routeWebSocket(/\/ws\?ticket=/, (ws) => {
+    const server = ws.connectToServer();
+    let ticks = 0;
+    server.onMessage((m) => {
+      if (!/"type":\s*"tick"/.test(String(m)) || ++ticks <= 1) ws.send(m);
+    });
+    ws.onMessage((m) => server.send(m));
+  });
+
+test('an open but silent WebSocket: tracking falls back to polling, no notice while the API answers', async ({ page }) => {
+  const order = await paidOrder(page);
+  await silentAfterFirstTick(page);
+  const polled = trackingRequests(page);
+  await page.goto(`/track/${order.id}`);
+  await expect(page.getByText('Estimated time')).toBeVisible();
+  const first = polled.length;
+  await expect.poll(() => polled.length, { timeout: 15_000 }).toBeGreaterThan(first + 1);
+  await expect(page.getByText('No live updates. Trying again…')).toBeHidden();
+});
+
+test('a silent WebSocket and a failing API: the notice shows in both themes, the last ETA stays, it clears on an answer', async ({ page }) => {
+  const order = await paidOrder(page);
+  await silentAfterFirstTick(page);
+  await page.goto(`/track/${order.id}`);
+  const eta = page.getByRole('region', { name: 'Delivery status' }).locator('span').filter({ hasText: /\d:\d\d [AP]M/ }).first();
+  await expect(eta).toBeVisible();
+  const before = await eta.textContent();
+  const tracking = /\/api\/orders\/[^/]+\/tracking$/;
+  await page.route(tracking, (r) => r.fulfill({ status: 500, json: { detail: 'down' } }));
+  const notice = page.getByRole('status').filter({ hasText: 'No live updates. Trying again…' });
+  await expect(notice).toBeVisible({ timeout: 15_000 });
+  expect(await eta.textContent()).toBe(before);
+  await shot(page, 'tracking-stale-dark');
+  await page.evaluate(() => { document.documentElement.dataset.theme = 'light'; });
+  await shot(page, 'tracking-stale-light');
+  await page.unroute(tracking);
+  await expect(notice).toBeHidden({ timeout: 10_000 });
+});

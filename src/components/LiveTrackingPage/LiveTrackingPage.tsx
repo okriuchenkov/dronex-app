@@ -28,6 +28,7 @@ const time = (iso: string) => new Date(iso).toLocaleTimeString('en-US', { hour: 
 export const LiveTrackingPage = ({ orderId }: { orderId: string }) => {
   const { data: found, error } = useApi(() => getOrder(orderId), [orderId]);
   const [update, setUpdate] = useState<TrackingUpdate>();
+  const [stale, setStale] = useState(false); // no tick and no answer for a while
   const [open, setOpen] = useState(false);
   const [asking, setAsking] = useState(false); // «Cancel this order?» is open
   const [cancelling, setCancelling] = useState(false);
@@ -35,7 +36,7 @@ export const LiveTrackingPage = ({ orderId }: { orderId: string }) => {
   const [cancelled, setCancelled] = useState<OrderStatus>(); // the answer of our own cancel
   const theme = useSyncExternalStore(subscribeTheme, getTheme, () => 'dark' as const);
 
-  useEffect(() => subscribeTracking(orderId, setUpdate), [orderId]);
+  useEffect(() => subscribeTracking(orderId, setUpdate, setStale), [orderId]);
 
   if (error) {
     return (
@@ -105,6 +106,7 @@ export const LiveTrackingPage = ({ orderId }: { orderId: string }) => {
           <span className={s.etaLabel}>Estimated time</span>
           <span className={s.etaTime}>{time(update.eta)}</span>
         </div>
+        {stale && <p role="status" className={s.stale}>No live updates. Trying again…</p>}
         {update.events.length > 0 && (
           <ul className={s.events} aria-label="Flight events">
             {/* Estimated time before event i = now minus the delays of event i and the later ones; newest on top */}
