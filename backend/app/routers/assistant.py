@@ -140,6 +140,7 @@ async def _turn(user_id: uuid.UUID, slot: list[float], question: str, tz: str | 
                         if sent or i == len(RETRY_S) or left <= RETRY_S[i] + 1:
                             raise
                         log.warning("assistant turn retried: %s", type(e).__name__)
+                        await db.rollback()  # a failed tool query must not leave the session aborted
                         await asyncio.sleep(RETRY_S[i])
             except Exception as e:
                 code = _code(e)

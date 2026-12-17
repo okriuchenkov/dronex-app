@@ -119,6 +119,19 @@ test('an answer cut off mid-stream keeps the partial text and Try again leaves o
   await expect(page.getByText('Your parcel is', { exact: true })).toHaveCount(0);
 });
 
+test('a busy or rate-limited error after text still says the answer was cut off', async ({ page }) => {
+  await tryDemo(page);
+  await page.route('**/api/assistant/chat', (r) => r.fulfill({
+    status: 200,
+    contentType: 'text/event-stream',
+    body: 'event: delta\r\ndata: {"text":"Your parcel is"}\r\n\r\nevent: error\r\ndata: {"code":"assistant_overloaded","message":"The assistant is busy right now — try again in a minute"}\r\n\r\n',
+  }), { times: 1 });
+  await page.goto('/assistant');
+  await send(page, 'Where is my parcel?');
+  await expect(page.getByText('The answer was cut off.')).toBeVisible();
+  await expect(page.getByText('The assistant is busy right now')).toHaveCount(0);
+});
+
 test('a per-minute model limit shows a notice and keeps the input', async ({ page }) => {
   await tryDemo(page);
   await page.route('**/api/assistant/chat', (r) =>
