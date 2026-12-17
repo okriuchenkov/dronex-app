@@ -1,8 +1,10 @@
+import asyncio
 import logging
 import time
 from contextlib import ExitStack
 from datetime import datetime, timedelta
 
+import httpx
 import pytest
 from sqlalchemy import delete, select, update
 from starlette.testclient import TestClient
@@ -13,11 +15,11 @@ from app import realtime
 from app.db import session_factory
 from app.main import HideTicket, app
 from app.models import Order, RealtimeTicket, User
-from app.seed import DEMO_EMAIL
+from app.seed import DEMO_EMAIL, seed
 from app.settings import settings
 from helpers import add_orders
 from test_auth import post
-from test_orders import signed_in
+from test_orders import DEMO_PASS, signed_in
 from test_password_reset import ask, confirm, token_of
 
 APP = "https://app.test"
@@ -275,3 +277,16 @@ async def test_broken_connection_does_not_stop_others(client, clock, ws):
 def test_message_schemas_in_openapi():
     schemas = app.openapi()["components"]["schemas"]
     assert {"WsMessage", "WsTick", "WsEvent", "WsStage", "WsOrder", "WsDelivered", "WsSubscribe"} <= set(schemas)
+
+
+async def test_ticket_racing_logout_is_200_or_401_never_500():
+    """A logout that deletes the session between auth and the insert must give 401, not an FK violation (500)."""
+    await seed(DEMO_PASS)
+    codes = set()
+    for _ in range(25):
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app, raise_app_exceptions=False),
+                                     base_url="http://test") as c:
+            assert (await post(c, "/api/auth/login", {"email": DEMO_EMAIL, "password": DEMO_PASS})).status_code == 200
+            rs = await asyncio.gather(*(c.post("/api/realtime/ticket") for _ in range(4)), post(c, "/api/auth/logout", {}))
+            codes |= {r.status_code for r in rs[:-1]}
+    assert codes <= {200, 401}, codes
