@@ -254,7 +254,10 @@ export interface paths {
         /** List Orders */
         get: operations["list_orders_api_orders_get"];
         put?: never;
-        /** Create */
+        /**
+         * Create
+         * @description Idempotency-Key (optional): the same key from the same user gives back the order it made, never a second one.
+         */
         post: operations["create_api_orders_post"];
         delete?: never;
         options?: never;
@@ -523,6 +526,63 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/assistant/chat": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Chat
+         * @description Checks that need no model answer as plain JSON errors; then the turn streams as server-sent events.
+         */
+        post: operations["chat_api_assistant_chat_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/assistant/messages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Messages
+         * @description The conversation for the screen: the last 50 messages, oldest first.
+         */
+        get: operations["messages_api_assistant_messages_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/assistant/clear": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Clear */
+        post: operations["clear_api_assistant_clear_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/health": {
         parameters: {
             query?: never;
@@ -552,6 +612,13 @@ export interface components {
             lng: number;
             /** Lat */
             lat: number;
+        };
+        /** ButtonOut */
+        ButtonOut: {
+            /** Kind */
+            kind: string;
+            /** Orderid */
+            orderId: string;
         };
         /** CardIn */
         CardIn: {
@@ -584,6 +651,13 @@ export interface components {
             exp: string;
             /** Isdefault */
             isDefault: boolean;
+        };
+        /** ChatIn */
+        ChatIn: {
+            /** Message */
+            message: string;
+            /** Timezone */
+            timeZone?: string | null;
         };
         /** EventOut */
         EventOut: {
@@ -627,6 +701,21 @@ export interface components {
             email?: string | null;
             /** Currentpassword */
             currentPassword?: string | null;
+        };
+        /** MessageOut */
+        MessageOut: {
+            /** Id */
+            id: string;
+            /** Role */
+            role: string;
+            /** Text */
+            text: string;
+            button: components["schemas"]["ButtonOut"] | null;
+            /**
+             * Createdat
+             * Format: date-time
+             */
+            createdAt: string;
         };
         /** NoticeOut */
         NoticeOut: {
@@ -1505,7 +1594,9 @@ export interface operations {
     create_api_orders_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "idempotency-key"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -1895,6 +1986,77 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["TicketOut"];
                 };
+            };
+        };
+    };
+    chat_api_assistant_chat_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChatIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    messages_api_assistant_messages_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MessageOut"][];
+                };
+            };
+        };
+    };
+    clear_api_assistant_clear_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

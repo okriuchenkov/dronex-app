@@ -81,9 +81,11 @@ class Promo(Base):
 
 class Order(Base):
     __tablename__ = "orders"
-    __table_args__ = (CheckConstraint("payment_status in ('unpaid','pending','paid','cancelling','cancelled')"),)
+    __table_args__ = (CheckConstraint("payment_status in ('unpaid','pending','paid','cancelling','cancelled')"),
+                      UniqueConstraint("user_id", "idempotency_key", name="uq_orders_user_id_idempotency_key"))
     id: Mapped[uuid.UUID] = _id()
     user_id: Mapped[uuid.UUID] = _fk("users.id", index=True)
+    idempotency_key: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)  # one checkout
     shop_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("shops.id", ondelete="RESTRICT"))
     tracking_number: Mapped[str] = mapped_column(String, unique=True)
     address: Mapped[str] = mapped_column(String)

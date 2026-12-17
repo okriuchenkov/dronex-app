@@ -67,6 +67,31 @@ test('the new order waits for payment on the home screen', async ({ page }) => {
   await expect(page.getByRole('button', { name: `Pay ${created.trackingNumber}` })).toBeVisible();
 });
 
+test('a lost answer: Confirm again gives the same order, not a second one', async ({ page }) => {
+  await signUp(page);
+  await pickStore(page, 'American Eagle');
+  await page.getByPlaceholder('Enter delivery address').fill('worth');
+  await page.getByRole('button', { name: /34 Worth St/ }).click();
+  const keys: (string | undefined)[] = [];
+  let drop = true;
+  await page.route('**/api/orders', async (route) => {
+    if (route.request().method() !== 'POST') return route.fallback();
+    keys.push(route.request().headers()['idempotency-key']);
+    if (!drop) return route.continue();
+    drop = false;
+    await route.fetch(); // the server creates the order, the browser never gets the answer
+    await route.fulfill({ status: 502, json: { message: 'Bad gateway' } });
+  });
+  await page.getByRole('button', { name: 'Confirm' }).click();
+  await expect(page.getByText('Bad gateway')).toBeVisible();
+  await page.getByRole('button', { name: 'Confirm' }).click();
+  await expect(page).toHaveURL('/home');
+  expect(keys).toHaveLength(2);
+  expect(keys[0]).toMatch(/^[0-9a-f-]{36}$/);
+  expect(keys[1]).toBe(keys[0]);
+  expect(await (await page.request.get('/api/orders')).json()).toHaveLength(1);
+});
+
 test('summary: change the address and go back', async ({ page }) => {
   await pickStore(page, 'DXL');
   await page.getByPlaceholder('Enter delivery address').fill('broadway');

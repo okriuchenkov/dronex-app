@@ -43,6 +43,14 @@ export const OrderDeliveryPage = () => {
   const [creating, setCreating] = useState(false);
   const [createError, setCreateError] = useState<ApiError>();
 
+  // One key per checkout: renewed only when the shop or the address changes, kept after a failed Confirm.
+  // State (not useMemo, which React may recompute); set during render, React's pattern for state derived from props.
+  const [checkout, setCheckout] = useState({ shopId: shop?.id, address, key: crypto.randomUUID() });
+  if (checkout.shopId !== shop?.id || checkout.address !== address) {
+    setCheckout({ shopId: shop?.id, address, key: crypto.randomUUID() });
+  }
+  const idempotencyKey = checkout.key;
+
   const shops = useApi(listShops, []);
   const quote = useApi(
     () => (shop && address ? quoteDelivery({ shopId: shop.id, address }) : Promise.resolve(undefined)),
@@ -57,7 +65,7 @@ export const OrderDeliveryPage = () => {
     setCreating(true);
     setCreateError(undefined);
     try {
-      await createOrder({ shopId: shop.id, address });
+      await createOrder({ shopId: shop.id, address }, idempotencyKey);
       router.push('/home');
     } catch (e) {
       setCreateError(e instanceof ApiError ? e : new ApiError(500, 'Something went wrong, try again'));
