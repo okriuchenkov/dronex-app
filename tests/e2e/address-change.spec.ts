@@ -273,6 +273,7 @@ for (const [name, card, promo] of [['card', true, false], ['card + promo', true,
     const b = (await banner.boundingBox())!;
     const c = (await change.boundingBox())!;
     expect(c.y).toBeGreaterThanOrEqual(b.y + b.height);
-    await shot(other, `address-order-changed-short-${info.project.name}`);
+    await other.screenshot({ path: `test-results/screens/address-order-changed-short-viewport-${info.project.name}.png`, animations: 'disabled' }); // as the user sees it (667 px)
+    await shot(other, 'address-order-changed-short');
   });
 }

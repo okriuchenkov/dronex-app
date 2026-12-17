@@ -169,7 +169,7 @@
   line-height: 1.3;
 }
 
-/* the sticky banner (up to 2 lines, ~56px) + 16px must not cover a focused field scrolled into view */
+/* 72px = two banner lines (~56px) + 16px: a focused field scrolled into view must not sit under the sticky banner */
 .form:has(.banner) :is(button, a, input) { scroll-margin-top: 72px; }
 
 .banner b { color: var(--color-link); margin-right: 4px; }
