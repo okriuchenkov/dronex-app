@@ -143,14 +143,14 @@ def _answer(response: ModelResponse) -> str:
     return answer if isinstance(answer, str) else ""
 
 
-async def run_turn(deps: Deps, question: str, history: list[ModelMessage]
-                   ) -> AsyncIterator[StatusEvent | DeltaEvent | DoneEvent]:
+async def run_turn(deps: Deps, question: str, history: list[ModelMessage],
+                   timeout: float | None = None) -> AsyncIterator[StatusEvent | DeltaEvent | DoneEvent]:
     """One question: status events while tools run, the growth of `answer` as deltas, then the whole reply.
     Model, usage-limit and timeout errors are raised to the caller."""
     sent, tools = "", []
     async with agent().iter(question, deps=deps, message_history=history,
                             model=_model(settings.assistant_model, settings.gemini_api_key),
-                            usage_limits=UsageLimits(request_limit=MAX_REQUESTS), timeout=TURN_S) as run:
+                            usage_limits=UsageLimits(request_limit=MAX_REQUESTS), timeout=timeout or TURN_S) as run:
         async for node in run:
             if Agent.is_model_request_node(node):
                 async with node.stream(run.ctx) as stream:

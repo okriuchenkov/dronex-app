@@ -1,3 +1,4 @@
+import asyncio
 import json
 import logging
 import time
@@ -8,8 +9,8 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import StreamingResponse
 from pydantic import AfterValidator, Field
-from pydantic_ai.exceptions import (ModelHTTPError, ModelQuotaExceededError, ModelRateLimitError, RunTimedOut,
-                                    UsageLimitExceeded)
+from pydantic_ai.exceptions import (ModelHTTPError, ModelQuotaExceededError, ModelRateLimitError, ModelUnavailableError,
+                                    RunTimedOut, UsageLimitExceeded)
 from sqlalchemy import delete, select
 
 from app import assistant, clock, limits
@@ -38,6 +39,7 @@ TEXTS = {
     "assistant_service_limit": RESTING,
     "assistant_resting": RESTING,
     "assistant_rate_limited": "Too many questions right now — try again in a minute",
+    "assistant_overloaded": "The assistant is busy right now — try again in a minute",
     "assistant_timeout": "The assistant took too long, try again",
     "assistant_failed": "Something went wrong, try again",
 }
@@ -47,6 +49,7 @@ TEXTS = {
 # eat into it; a turn whose stream never started (client gone) frees itself after BUSY_S.
 _busy: dict[uuid.UUID, list[float]] = {}
 BUSY_S = assistant.TURN_S + 10
+RETRY_S = (1.0, 3.0)  # pauses before the retries when Google answers 503 before any text; all inside TURN_S
 
 
 def _release(user_id: uuid.UUID, slot: list[float]) -> None:
@@ -104,6 +107,8 @@ def _code(e: Exception) -> str:
         return "assistant_resting"
     if isinstance(e, ModelRateLimitError) or (isinstance(e, ModelHTTPError) and e.status_code == 429):
         return "assistant_rate_limited"
+    if isinstance(e, ModelUnavailableError):
+        return "assistant_overloaded"
     if isinstance(e, UsageLimitExceeded | RunTimedOut | TimeoutError):
         return "assistant_timeout"
     return "assistant_failed"
@@ -119,14 +124,23 @@ async def _turn(user_id: uuid.UUID, slot: list[float], question: str, tz: str | 
             deps = Deps(db=db, user_id=user_id, now=asked_at, tz=assistant.zone(tz))
             asked = AssistantMessage(user_id=user_id, role="user", text=question, created_at=asked_at)
             try:
-                async for e in assistant.run_turn(deps, question, history):
-                    if isinstance(e, StatusEvent):
-                        yield _sse("status", {"text": e.text})
-                    elif isinstance(e, DeltaEvent):
-                        sent += e.text
-                        yield _sse("delta", {"text": e.text})
-                    elif isinstance(e, DoneEvent):
-                        done = e
+                for i in range(len(RETRY_S) + 1):
+                    left = assistant.TURN_S - (time.monotonic() - slot[0])  # retries share the one run timeout
+                    try:
+                        async for e in assistant.run_turn(deps, question, history, timeout=left):
+                            if isinstance(e, StatusEvent):
+                                yield _sse("status", {"text": e.text})
+                            elif isinstance(e, DeltaEvent):
+                                sent += e.text
+                                yield _sse("delta", {"text": e.text})
+                            elif isinstance(e, DoneEvent):
+                                done = e
+                        break
+                    except ModelUnavailableError as e:
+                        if sent or i == len(RETRY_S) or left <= RETRY_S[i] + 1:
+                            raise
+                        log.warning("assistant turn retried: %s", type(e).__name__)
+                        await asyncio.sleep(RETRY_S[i])
             except Exception as e:
                 code = _code(e)
                 # The type and status only: the message can carry the provider's response, never logged with the key
