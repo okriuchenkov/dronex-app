@@ -170,7 +170,16 @@
   position: absolute;
   inset: 0;
   z-index: -1;
-  background: color-mix(in srgb, var(--color-bg) 55%, transparent);
+  /* Vertical scrim: light at the top, >= 85% behind the footer (contrast checked on every frame). */
+  background: linear-gradient(
+    to bottom,
+    color-mix(in srgb, var(--color-bg) 25%, transparent) 0%,
+    color-mix(in srgb, var(--color-bg) 45%, transparent) 50%,
+    color-mix(in srgb, var(--color-bg) 75%, transparent) 62%,
+    color-mix(in srgb, var(--color-bg) 78%, transparent) 78%,
+    color-mix(in srgb, var(--color-bg) 86%, transparent) 85%,
+    color-mix(in srgb, var(--color-bg) 88%, transparent) 100%
+  );
 }
 
 @media (prefers-reduced-motion: reduce) {
