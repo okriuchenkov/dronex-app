@@ -1,0 +1,72 @@
+# Handover: milestone M5c (account deletion and address change)
+
+State as of 2026-12-17: all the M5c code is in `main` (`c83f45a`). Open ends are in section 5. Plan:
+[`docs/plans/2026-12-17-m5c-account-address.md`](../plans/2026-12-17-m5c-account-address.md), threat model:
+[`docs/security/threat-model.md`](../security/threat-model.md) ("Account deletion and address change (M5c)"), previous
+milestone: [`m5.md`](m5.md).
+
+Why: a registered user can leave and take all their data with them, and can fix a wrong delivery address of an order that
+is not paid yet. The plain buttons come first; the M6 agent will call the same server functions (`app/order_actions.py`).
+
+## 1. What was done
+
+| Task | PR | Result |
+|---|---|---|
+| #199 M5c.1 | #205 | Mockups (design-agent) for both features: `docs/design/m5c/` |
+| #200 M5c.2 🔒 | #206 | `POST /api/me/delete`: password check, limit, demo `403`, `409` while money or a drone moves, the cascade |
+| #202 M5c.4 🔒 | #207 | `PATCH /api/orders/{id}/address`, `orders.version` (migration `0013`), `PayIn.version`, `order` WebSocket message, `app/order_actions.py` |
+| #201 M5c.3 | #209 | "Delete account" link on the profile edit screen, the dialog, the server texts shown as sent |
+| #203 M5c.5 | #210 | "Deliver to" row in the payment sheet, the Now/New comparison, the "order changed" banner, the line under Cancel order |
+| #204 M5c.6 | this PR | Threat model, `CLAUDE.md`, README, roadmap, this handover, production check |
+
+## 2. API
+
+- `POST /api/me/delete` with `{currentPassword}` → `204` and the cookie cleared. `400` wrong password (field `currentPassword`),
+  `429` after 5 wrong tries in 15 minutes (the `CURRENT_PASSWORD` rule, shared with the e-mail change), `403` `demo_account`,
+  `409` while a payment or refund is at work or a delivery is on the way.
+- `PATCH /api/orders/{id}/address` with `{label, lng, lat, version}` → the order. `404` for a foreign or unknown order,
+  `422` outside the service area or a blank label, `409` for a paid, pending or cancelled order, `409` `order_changed` for a
+  stale `version`. The server prices the new address like a new order (no discount before payment); a real change adds 1
+  to `version`.
+- `PayIn.version` (card and mono): the order's `version` the sheet shows. A stale one gives `409` `order_changed` before anything
+  is charged or any invoice is created. It is optional on the server, so the payment sheet always sends it.
+- `OrderOut.version` and `OrderOut.etaMinutes` (flight time of the current address, rounded like the quote's); `UserOut.isDemo`
+  (the profile hides the delete action for a demo account).
+- WebSocket: an address change sends one `order` message to every tab of the user.
+
+## 3. Migration
+
+`0013_order_version`: `orders.version integer not null default 1`. Down drops the column
+(`test_orders.py::test_migration_0013_up_and_down_with_orders`). Applied in production with the deploy of `54f421a`.
+
+## 4. Decisions and deviations
+
+- **Lock order of the deletion.** The user row `FOR UPDATE`, then all the user's orders `FOR UPDATE NOWAIT`; SQLSTATE `55P03`
+  becomes `409`. The plan said "orders first, then the user row". That deadlocked in the race test (`DeadlockDetectedError`):
+  a card payment holds its order lock and then needs `FOR KEY SHARE` on the user row for its new `payments` row. With `NOWAIT`
+  the deletion never waits while it holds the user row. Found by review of #206.
+- **Same address before the version check.** An address equal to the current one answers `200` with the current order and
+  version before `same_version` runs, so a double-submitted Save is harmless instead of a `409` (coordinator's rework of #207).
+  A pending order returns early in `pay_mono`, which is safe: its address cannot change.
+- **The Houston hint stays.** "Choose an address south of Houston St" remains under the out-of-area error on the order and address
+  screens, as the mockup says. The first version of #210 removed it ("owner decision" in the PR text, not recorded anywhere);
+  QA sent it back and it was restored.
+- **The address field wraps.** The chosen address no longer cuts off on one line (mockup 11); the suggestion list hides after a pick.
+- **Sticky banner, scroll to Pay.** After `order_changed` the banner sticks to the top of the payment sheet and the sheet scrolls
+  the Pay button into view, so the new price on the button is visible (QA bug 1 of #210; screenshots `address-order-changed-*`).
+- The "Now" flight time of the comparison comes from `OrderOut.etaMinutes`, not from a lookup by label.
+
+## 5. Open ends
+
+- [#208](https://github.com/okriuchenkov/dronex-app/issues/208): an insert that references `users.id` and races a deletion
+  (`POST /api/orders`, `POST /api/cards`, assistant messages) answers `500` instead of `401`; a realtime ticket request can
+  deadlock with a deletion. A tiny window, no leak and no charge. Fix idea: treat an FK violation on `user_id` as `401`, lock
+  the user's session rows before the user row.
+- [#211](https://github.com/okriuchenkov/dronex-app/issues/211): at 375x667 the sticky banner can cover the focus ring of
+  "Change address" (WCAG 2.4.11). Fix: `scroll-margin-top` on the form's focusable children while the banner shows.
+- No e2e for a deletion that races a payment: the backend test `test_delete_races_card_payment` covers it.
+- What stays after a deletion: hashed `attempts` rows for a day, and mono's own records of the test-mode invoices.
+
+## 6. Production check
+
+TODO(coordinator): results

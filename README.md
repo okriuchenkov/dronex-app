@@ -26,6 +26,10 @@ returned. Gemini Flash-Lite on the free tier, demo accounts only in production, 
 model without the network. Decision — [ADR 0003](docs/adr/0003-assistant-pydantic-ai-gemini.md), the real-model check —
 [`docs/handover/m5.md`](docs/handover/m5.md).
 
+**Account and address (M5c).** A registered user can delete the account for good (password check, refused while a payment or a drone is
+on the move; the demo account cannot). The address of an unpaid order can be changed: the server prices it again, and a tab that still shows
+the old price cannot pay it (the order `version`). Summary — [`docs/handover/m5c.md`](docs/handover/m5c.md).
+
 ```
 Browser ──/api/*──▶ Next.js (proxy.ts) ──▶ FastAPI ──▶ PostgreSQL
  (same address,        :3000                 :8000        :5432
