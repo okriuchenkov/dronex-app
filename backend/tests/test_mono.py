@@ -692,3 +692,25 @@ async def test_order_rate_gives_the_invoice_amount(client, clock, fake):
         assert r.status_code == 200, r.text
         assert fake.created[-1]["amount"] == kop
         await webhook(client, fake, invoice(r.json()["pageUrl"].rsplit("/", 1)[1], "failure", 1))  # frees the promo for the next
+
+
+# M5c.2, account deletion. One block at the end of the file, so parallel additions above merge cleanly.
+
+async def test_webhook_for_deleted_account_creates_nothing(client, clock, fake):
+    """Review Focus 2: a late signed webhook for an invoice of a deleted account gets the usual 200, nothing is created."""
+    from test_me import add_order, delete_me, user_id
+    clock.set(NOW)
+    await register(client)  # a fresh account, not the seeded one
+    uid = await user_id()
+    order = await add_order(uid)
+    r = await pay_mono(client, str(order.id))
+    assert r.status_code == 200, r.text
+    inv = r.json()["pageUrl"].rsplit("/", 1)[1]
+    assert (await webhook(client, fake, invoice(inv, "expired", 1))).status_code == 200
+    assert (await delete_me(client)).status_code == 204
+    for status, t in (("success", 2), ("reversed", 3)):
+        r = await webhook(client, fake, invoice(inv, status, t))
+        assert r.status_code == 200 and r.json() == {"ok": True}
+    async with session_factory() as s:
+        assert await s.scalar(select(func.count()).select_from(Order).where(Order.user_id == uid)) == 0
+        assert await s.scalar(select(func.count()).select_from(Payment).where(Payment.user_id == uid)) == 0
