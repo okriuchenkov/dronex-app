@@ -15,4 +15,6 @@ export const suggestAddresses = (query: string) => api<AddressSuggestion[]>('GET
 // Price and ETA come only from the server: the order is created from the same input, the client sends no amounts.
 export const quoteDelivery = (input: DeliveryInput) => api<DeliveryQuote>('POST', '/orders/quote', input, true);
 
-export const createOrder = (input: DeliveryInput) => api<Order>('POST', '/orders', input);
+// One key per checkout: if the answer is lost and the user confirms again, the server gives back the same order.
+export const createOrder = (input: DeliveryInput, idempotencyKey: string) =>
+  api<Order>('POST', '/orders', input, false, { 'Idempotency-Key': idempotencyKey });

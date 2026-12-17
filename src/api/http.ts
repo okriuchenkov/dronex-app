@@ -54,7 +54,7 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 // Same-origin JSON call to the backend (Next rewrites /api/* to it); the session is the HttpOnly cookie.
 // Non-2xx → ApiError(status, message, field); 401 → 'dronex:signed-out' (RequireSession leads to /sign).
 // Only GET is repeated (502/503/504, up to GIVE_UP in total): a repeated POST could create a second account or payment.
-export async function api<T>(method: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE', path: string, body?: unknown, readOnly = false): Promise<T> {
+export async function api<T>(method: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE', path: string, body?: unknown, readOnly = false, headers?: Record<string, string>): Promise<T> {
   const end = trackSlow();
   const deadline = Date.now() + GIVE_UP;
   // A GET that hangs (retries included) is aborted at GIVE_UP: the screen gets an error instead of an endless spinner.
@@ -68,7 +68,7 @@ export async function api<T>(method: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE'
         method,
         signal: ctrl.signal,
         credentials: 'same-origin',
-        ...(body !== undefined && { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }),
+        ...(body !== undefined && { headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(body) }),
       });
       if (method !== 'GET' || !RETRY_STATUS.includes(res.status) || Date.now() >= deadline) break;
       await sleep(Math.min(500 * attempt, 5000));

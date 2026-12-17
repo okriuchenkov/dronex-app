@@ -1,7 +1,7 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 
 import { ApiError, createOrder, listShops, quoteDelivery, useApi, type AddressSuggestion, type Shop } from '@/api';
 
@@ -43,6 +43,10 @@ export const OrderDeliveryPage = () => {
   const [creating, setCreating] = useState(false);
   const [createError, setCreateError] = useState<ApiError>();
 
+  // A new key whenever the shop or the address changes: the same details keep the key, even after a failed Confirm.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const idempotencyKey = useMemo(() => crypto.randomUUID(), [shop?.id, address]);
+
   const shops = useApi(listShops, []);
   const quote = useApi(
     () => (shop && address ? quoteDelivery({ shopId: shop.id, address }) : Promise.resolve(undefined)),
@@ -57,7 +61,7 @@ export const OrderDeliveryPage = () => {
     setCreating(true);
     setCreateError(undefined);
     try {
-      await createOrder({ shopId: shop.id, address });
+      await createOrder({ shopId: shop.id, address }, idempotencyKey);
       router.push('/home');
     } catch (e) {
       setCreateError(e instanceof ApiError ? e : new ApiError(500, 'Something went wrong, try again'));

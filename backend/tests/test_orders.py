@@ -1,10 +1,17 @@
-from sqlalchemy import select
+import asyncio
+import json
+import subprocess
+import sys
+import uuid
 
-from app.db import session_factory
+from sqlalchemy import func, select
+
+from app.db import engine, session_factory
 from app.models import Order, Shop, User
 from app.seed import DEMO_EMAIL, seed
 
-from test_auth import post
+from conftest import BACKEND
+from test_auth import post, register
 
 DEMO_PASS = "demo-pass-1"
 WORTH = {"label": "34 Worth St, New York", "lng": -74.0066, "lat": 40.7178}
@@ -101,3 +108,71 @@ async def test_foreign_or_missing_order_is_404(client):
     for oid in (str(mine.id), "00000000-0000-0000-0000-000000000000", "garbage"):
         r = await client.get(f"/api/orders/{oid}")
         assert r.status_code == 404 and r.json() == {"message": "Order not found", "field": None, "code": None}
+
+
+# --- Idempotency-Key: one order per checkout ---
+
+async def create_with(client, key, shop, address=WORTH):
+    return await client.post("/api/orders", content=json.dumps({"shopId": shop, "address": address}),
+                             headers={"content-type": "application/json", **({"idempotency-key": key} if key else {})})
+
+
+async def count_orders():
+    async with session_factory() as s:
+        return await s.scalar(select(func.count()).select_from(Order))
+
+
+async def test_same_key_gives_the_same_order(client):
+    await signed_in(client)
+    shop, key, before = await a_shop(), str(uuid.uuid4()), await count_orders()
+    first, second = await create_with(client, key, shop), await create_with(client, key, shop)
+    assert (first.status_code, second.status_code) == (201, 201)
+    assert first.json() == second.json() and await count_orders() == before + 1
+
+
+async def test_parallel_same_key_gives_one_order(client):
+    await signed_in(client)
+    shop, key, before = await a_shop(), str(uuid.uuid4()), await count_orders()
+    rs = await asyncio.gather(*[create_with(client, key, shop) for _ in range(4)])
+    assert {r.status_code for r in rs} == {201} and len({r.json()["id"] for r in rs}) == 1
+    assert await count_orders() == before + 1
+
+
+async def test_same_key_other_details_is_409(client):
+    await signed_in(client)
+    shop, key, before = await a_shop(), str(uuid.uuid4()), await count_orders()
+    assert (await create_with(client, key, shop)).status_code == 201
+    r = await create_with(client, key, shop, {**WORTH, "lng": -74.0, "lat": 40.71, "label": "Elsewhere"})
+    assert (r.status_code, r.json()["message"]) == (409, "This order was already created with other details")
+    assert await count_orders() == before + 1
+
+
+async def test_same_key_of_another_user_is_their_own_order(client):
+    await signed_in(client)
+    shop, key, before = await a_shop(), str(uuid.uuid4()), await count_orders()
+    mine = await create_with(client, key, shop)
+    assert (await post(client, "/api/auth/logout", {})).status_code in (200, 204)
+    assert (await register(client, email="other@gmail.com")).status_code in (200, 201)
+    theirs = await create_with(client, key, shop)
+    assert theirs.status_code == 201 and theirs.json()["id"] != mine.json()["id"]
+    assert await count_orders() == before + 2
+
+
+async def test_without_key_orders_are_separate_and_a_bad_key_is_422(client):
+    await signed_in(client)
+    shop, before = await a_shop(), await count_orders()
+    assert [(await create_with(client, None, shop)).status_code for _ in range(2)] == [201, 201]
+    assert await count_orders() == before + 2
+    assert (await create_with(client, "not-a-uuid", shop)).status_code == 422
+
+
+async def test_migration_0012_up_and_down_with_orders(client):
+    await signed_in(client)
+    shop, before = await a_shop(), await count_orders()
+    await create_with(client, str(uuid.uuid4()), shop)
+    await engine.dispose()
+    for step, to in (("downgrade", "0011"), ("upgrade", "head")):
+        subprocess.run([sys.executable, "-m", "alembic", step, to], cwd=BACKEND, check=True)
+    await engine.dispose()
+    assert await count_orders() == before + 1
+    assert (await create_with(client, str(uuid.uuid4()), shop)).status_code == 201
