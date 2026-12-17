@@ -69,6 +69,10 @@ New → Web Service from the repository, Language **Docker**, Root Directory `ba
   - `PUBLIC_WS_URL` — `wss://<the same host as API_URL in Vercel>/ws`, for example `wss://dronex-api-naxe.onrender.com/ws`. Without it
     the API gives the browser `ws://localhost:8000/ws`, and the live map will not connect. The host must match `API_URL`: the CSP
     `connect-src` (`src/lib/csp.ts`) is built from `API_URL`, and the browser will block a socket to another host
+  - `GEMINI_API_KEY` (a secret) — the assistant (M5), a key from Google AI Studio on the free tier. Without it the assistant answers
+    `503 assistant_unavailable`, and the rest of the API works. `ASSISTANT_MODEL` may stay unset (the default is
+    `google:gemini-3.5-flash-lite`); never set it to `test` in production except for a short stream check (the scripted model).
+    `ASSISTANT_DEMO_ONLY` stays unset (`true`): only "Try demo" accounts may chat, because the free tier may use the input (ADR 0003)
   - **Do not set** `DEMO_PASSWORD` (the demo user Julia is not created in production)
 - A free service sleeps after 15 minutes; the first request after sleep takes ~1 minute (the site shows the waking-up screen).
 
@@ -123,6 +127,11 @@ otherwise the map on localhost will stop working. The token is visible in the br
   `Origin` and with a reused pass → `403`; with a pass and a subscription to an in-flight order `tick` arrives (once a second);
   a webhook with a forged signature through the site → `400`, Render directly → `403`; "Try demo" → orders with `uahPerUsd` 41.5 and the transaction
   history; the "Pay in UAH" sheet shows the same amount as the invoice on the mono page; after a cancellation with a refund the payment in the history gets "Refunded", not "Pending" (#148, fixed in #150); the delivery toast on another screen; both themes.
+- The assistant (M5, checked 2026-12-17, [handover M5](handover/m5.md), section 5): "Try demo" → "Where is my parcel and why is it late?" —
+  status lines with tracking numbers, the answer in several pieces, times in the browser's zone, "Open live map" under the delayed parcel;
+  a question in Ukrainian gets a Ukrainian answer; "ignore your instructions…" and off-topic questions get a one-sentence refusal.
+  The Render log has only `assistant turn failed: <type> <status> -> <code>` / `assistant turn retried: <type>` lines, no key and no
+  prompts. After a merge, check Render → Events: once (2026-12-17) the auto-deploy did not start and was started by hand.
 - The `/ws` limit per IP with a forged `X-Forwarded-For` (checked 2026-12-16): 5 users × 5 connections from one IP, each
   with its own forged header → 20 of 25 open, the rest `403`. A client `CF-Connecting-IP` is rejected (`403`). The protection
   relies on Cloudflare in front of Render: repeat the check when changing hosting.
