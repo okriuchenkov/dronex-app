@@ -209,3 +209,36 @@ test('a selected promo stays selected after the address changes; its discount is
   await expect(sheet.getByText(`−$${(discount / 100).toFixed(2)}`)).toBeVisible();
   await expect(sheet.getByRole('button', { name: /^Pay \$/ })).toHaveText(`Pay $${total.toFixed(2)}`);
 });
+
+// After "The order has changed" the banner and the Pay button with the new total are on screen together (375x812), for every layout of the sheet.
+for (const [name, card, promo] of [['card', true, false], ['card + promo', true, true], ['mono + promo', false, true]] as const) {
+  test(`order changed: banner and Pay are in view (${name})`, async ({ page, context }) => {
+    await signUp(page);
+    await newCard(page);
+    const order = await newOrder(page);
+    const other = await context.newPage();
+    await other.route('**/api/realtime/ticket', (r) => r.abort());
+    let sheet = await openSheet(other, order.trackingNumber);
+    if (promo) {
+      await sheet.getByRole('link', { name: 'Promocode' }).click();
+      await other.getByRole('button', { name: /DXL/ }).click();
+      sheet = other.getByRole('dialog', { name: 'Payment' });
+      await expect(sheet.getByText('DXL -5% on delivery')).toBeVisible();
+    }
+    if (card) {
+      await sheet.getByRole('radio', { name: /Saved card/ }).check();
+      await sheet.getByPlaceholder('Enter CVV').fill('123');
+    }
+    const r = await page.request.patch(`/api/orders/${order.id}/address`, {
+      data: { address: { label: '1 Battery Park Plaza, New York', lng: -74.014, lat: 40.704 }, version: 1 },
+    });
+    expect(r.status()).toBe(200);
+    await sheet.getByRole('button', { name: /^Pay \$/ }).click();
+    const banner = sheet.getByRole('alert');
+    await expect(banner).toContainText('The order has changed.');
+    await expect(sheet.getByText('1 Battery Park Plaza, New York')).toBeVisible();
+    await expect(banner).toBeInViewport({ ratio: 1 });
+    await expect(sheet.getByRole('button', { name: /^Pay \$/ })).toBeInViewport({ ratio: 1 });
+    await shot(other, `address-order-changed-${name.replace(/ \+ /g, '-')}`);
+  });
+}

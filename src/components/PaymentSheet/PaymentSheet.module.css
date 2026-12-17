@@ -157,6 +157,9 @@
 }
 
 .banner {
+  position: sticky; /* the sheet scrolls: the banner stays in view next to the Pay button */
+  top: 0;
+  z-index: 1;
   margin: 0;
   padding: 8px 12px;
   border: 1px solid var(--color-link);
@@ -220,3 +223,5 @@
 .cmp .head span:nth-child(n + 2) { text-align: right; }
 
 .actions { display: flex; flex-direction: column; gap: 6px; }
+
+.pay { scroll-margin-bottom: 16px; }

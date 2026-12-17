@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 
 import { ApiError, listCards, getOrder, payOrder, payWithMono, quote, uahTotal, useApi, type Order, type Promo } from '@/api';
 
@@ -43,6 +43,7 @@ const PaymentForm = ({ order: first, promo, onPaid, busy, setBusy, editing, setE
   // our own save moves `order` forward first, so the answer to the refetch is not newer than it.
   const [order, setOrder] = useState(first);
   const [changed, setChanged] = useState(false);
+  const payRef = useRef<HTMLDivElement>(null);
   const fresh = useApi(() => getOrder(first.id), [first.id]);
   if (fresh.data && fresh.data.version > order.version) {
     setOrder(fresh.data);
@@ -62,6 +63,11 @@ const PaymentForm = ({ order: first, promo, onPaid, busy, setBusy, editing, setE
     window.addEventListener('pageshow', back);
     return () => window.removeEventListener('pageshow', back);
   }, [setBusy]);
+
+  // After "The order has changed" the new total must be on screen: the banner stays pinned on top, Pay is scrolled into view
+  useEffect(() => {
+    if (changed && !editing) payRef.current?.scrollIntoView({ block: 'nearest' });
+  }, [changed, editing]);
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -162,7 +168,7 @@ const PaymentForm = ({ order: first, promo, onPaid, busy, setBusy, editing, setE
         <div><dt>Taxes:</dt><dd>{usd(q.taxes)}</dd></div>
       </dl>
 
-      <div>
+      <div ref={payRef} className={s.pay}>
         <Button type="submit" loading={busy} busyLabel="Paying…" disabled={method === 'card' && !card}>Pay {usd(q.total)}</Button>
         {method === 'mono' && <p className={s.fine}><Icon src="/icons/lock.svg" size={14} />You&apos;ll continue on the plata by mono page</p>}
       </div>
