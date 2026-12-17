@@ -1,5 +1,6 @@
 import { ApiError } from './errors';
 import { api } from './http';
+import type { AddressSuggestion } from './delivery';
 import type { Order, OrderStatus, Promo, Quote } from './types';
 
 export const listOrders = (status?: OrderStatus) => api<Order[]>('GET', `/orders${status ? `?status=${status}` : ''}`);
@@ -8,15 +9,19 @@ export const getOrder = (id: string) => api<Order>('GET', `/orders/${encodeURICo
 
 // Demo payment with a saved card (method "card"): the CVV is checked here and goes nowhere; the server gets only the card id and the promo id
 // (it answers 422 to a body with `cvv`). Status, paid time and discount come back from the server.
-export async function payOrder(id: string, { cardId, cvv, promoId }: { cardId: string; cvv: string; promoId?: string }): Promise<Order> {
+export async function payOrder(id: string, { cardId, cvv, promoId, version }: { cardId: string; cvv: string; promoId?: string; version: number }): Promise<Order> {
   if (!/^\d{3,4}$/.test(cvv)) throw new ApiError(400, 'CVV must be 3 or 4 digits', 'cvv');
-  const body = { method: 'card', cardId };
+  const body = { method: 'card', cardId, version };
   return api<Order>('POST', `/orders/${encodeURIComponent(id)}/pay`, promoId ? { ...body, promoId } : body);
 }
 
 // plata by mono: the answer is mono's payment page, the browser goes there; the order is paid when mono says so.
-export const payWithMono = (id: string, promoId?: string) =>
-  api<{ pageUrl: string }>('POST', `/orders/${encodeURIComponent(id)}/pay`, promoId ? { method: 'mono', promoId } : { method: 'mono' });
+export const payWithMono = (id: string, version: number, promoId?: string) =>
+  api<{ pageUrl: string }>('POST', `/orders/${encodeURIComponent(id)}/pay`, promoId ? { method: 'mono', promoId, version } : { method: 'mono', version });
+
+// The unpaid order moves to another address; `version` is the one the user saw (409 order_changed if it moved on).
+export const changeAddress = (id: string, address: AddressSuggestion, version: number) =>
+  api<Order>('PATCH', `/orders/${encodeURIComponent(id)}/address`, { address, version });
 
 export const cancelOrder = (id: string) => api<Order>('POST', `/orders/${encodeURIComponent(id)}/cancel`);
 

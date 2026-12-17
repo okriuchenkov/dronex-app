@@ -34,7 +34,7 @@ test('mono: sheet → mono page → "Confirming payment…" → tracking with ta
   await sheet.getByRole('button', { name: /^Pay \$/ }).click();
   await expect(page).toHaveURL(/\/pay\//); // the stand-in's page
   await expect(page.getByRole('heading', { name: `Pay ${shown} UAH` })).toBeVisible(); // the invoice is for exactly that
-  expect(bodies).toEqual([{ method: 'mono' }]);
+  expect(bodies).toEqual([{ method: 'mono', version: 1 }]);
 
   // The invoice is open: coming back shows the wait screen
   const paid = `/order/${order.id}/paid`;

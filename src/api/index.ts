@@ -1,7 +1,7 @@
 export * from './types';
 export { ApiError } from './errors';
 export { login, register, startDemo, DEMO_TIMEOUT, requestPasswordReset, confirmPasswordReset, getSession, logout } from './auth';
-export { listOrders, listHistory, getOrder, payOrder, payWithMono, cancelOrder, checkPayment, uahTotal, quote, matchesQuery } from './orders';
+export { listOrders, listHistory, getOrder, payOrder, payWithMono, changeAddress, cancelOrder, checkPayment, uahTotal, quote, matchesQuery } from './orders';
 export { listShops, suggestAddresses, quoteDelivery, createOrder } from './delivery';
 export type { Shop, AddressSuggestion, DeliveryQuote } from './delivery';
 export { listPayments } from './payments';

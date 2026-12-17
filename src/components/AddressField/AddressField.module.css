@@ -1,0 +1,94 @@
+/* The address field with its suggestions: the order screen and the payment sheet. --card is set by the order screen. */
+.field {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 54px;
+  padding: 0 8px 0 16px;
+  background: var(--card, var(--color-surface));
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-s);
+  color: var(--color-text);
+}
+
+.field:focus-within { outline: 2px solid var(--color-text); outline-offset: 0; }
+.invalid, .field.invalid:focus-within { border-color: var(--color-link); outline-color: var(--color-link); }
+
+.input {
+  flex: 1;
+  min-width: 0;
+  padding: 15px 0;
+  border: 0;
+  outline: none;
+  box-sizing: border-box;
+  resize: none;
+  overflow: hidden;
+  line-height: 24px;
+  background: transparent;
+  color: inherit;
+  font: 400 18px var(--font-body), sans-serif;
+}
+
+.input::placeholder { color: var(--color-text-secondary); }
+
+.clear {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--color-text-secondary);
+  cursor: pointer;
+}
+
+.clear:focus-visible, .suggestion:focus-visible { outline: 2px solid var(--color-link); outline-offset: 2px; }
+
+.hint, .muted, .sub { margin: 0; color: var(--color-text-secondary); font-size: 14px; }
+.hint { padding: 0 4px; margin-top: 12px; }
+.name { font-size: 16px; font-weight: 700; overflow-wrap: anywhere; }
+
+.fieldError { display: flex; flex-direction: column; gap: 2px; padding: 6px 4px 0; }
+.errorText { margin: 0; color: var(--color-link); font-size: 14px; }
+
+.suggestions {
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+  overflow: hidden;
+  border-radius: var(--radius-m);
+  background: var(--card, var(--color-surface));
+}
+
+.suggestions li + li { border-top: 1px solid var(--color-border); }
+
+.suggestion {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 56px;
+  padding: 8px 12px;
+  border: 0;
+  background: transparent;
+  color: var(--color-text);
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+}
+
+.suggestion:active { background: var(--color-border); }
+.suggestion > span { display: flex; flex-direction: column; min-width: 0; }
+
+.empty {
+  box-sizing: border-box;
+  margin-top: 12px;
+  padding: 14px 16px;
+  border-radius: var(--radius-m);
+  background: var(--card, var(--color-surface));
+}
+
+.problemTitle { margin: 0 0 4px; font-size: 16px; font-weight: 700; }

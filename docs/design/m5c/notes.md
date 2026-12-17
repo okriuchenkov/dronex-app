@@ -53,3 +53,7 @@ Add: a "Deliver to" row and the old/new comparison table (inside `PaymentSheet`)
 2. Should "Delete account" be hidden for demo accounts (the plan says yes), or shown disabled with an explanation?
 3. The comparison shows delivery, taxes, flight time and total. Is that the right amount of detail?
 4. Focus states (screens 3 and 9) use the existing 2 px `link` ring.
+
+## Update after build (#203)
+
+The address field wraps a long value to two lines (a growing textarea), replacing the m2 "long value (ellipsis)" state.

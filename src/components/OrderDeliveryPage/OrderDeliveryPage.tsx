@@ -5,11 +5,11 @@ import { useState } from 'react';
 
 import { ApiError, createOrder, listShops, quoteDelivery, useApi, type AddressSuggestion, type Shop } from '@/api';
 
+import { AddressField } from '../AddressField/AddressField';
 import { AppHeader } from '../AppHeader/AppHeader';
 import { Button } from '../Button/Button';
 import { Icon } from '../Icon/Icon';
 import { Spinner } from '../Spinner/Spinner';
-import { AddressField } from './AddressField';
 import s from './OrderDeliveryPage.module.css';
 import { Problem } from './Problem';
 

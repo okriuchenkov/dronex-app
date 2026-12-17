@@ -23,15 +23,15 @@ function stubFetch(...replies: unknown[]) {
 test('payOrder checks the CVV here and sends only method card, cardId (+ promoId when chosen)', async () => {
   const { sent, restore } = stubFetch({ id: 'o1', status: 'in_progress' }, { id: 'o2', status: 'in_progress' });
   try {
-    await expect(payOrder('o1', { cardId: 'c1', cvv: '12' })).rejects.toMatchObject({ field: 'cvv' });
-    await payOrder('o1', { cardId: 'c1', cvv: '123' });
-    await payOrder('o2', { cardId: 'c1', cvv: '1234', promoId: 'p1' });
+    await expect(payOrder('o1', { cardId: 'c1', cvv: '12', version: 1 })).rejects.toMatchObject({ field: 'cvv' });
+    await payOrder('o1', { cardId: 'c1', cvv: '123', version: 1 });
+    await payOrder('o2', { cardId: 'c1', cvv: '1234', promoId: 'p1', version: 2 });
   } finally {
     restore();
   }
   expect(sent).toEqual([
-    { url: '/api/orders/o1/pay', method: 'POST', body: '{"method":"card","cardId":"c1"}' },
-    { url: '/api/orders/o2/pay', method: 'POST', body: '{"method":"card","cardId":"c1","promoId":"p1"}' },
+    { url: '/api/orders/o1/pay', method: 'POST', body: '{"method":"card","cardId":"c1","version":1}' },
+    { url: '/api/orders/o2/pay', method: 'POST', body: '{"method":"card","cardId":"c1","version":2,"promoId":"p1"}' },
   ]);
 });
 

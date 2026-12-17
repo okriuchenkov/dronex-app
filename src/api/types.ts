@@ -4,7 +4,7 @@ export type OrderStatus = 'awaiting_payment' | 'payment_pending' | 'in_progress'
 export type Category = 'clothes' | 'food' | 'animals' | 'medicine' | 'electronics';
 export type Stage = 'accepted' | 'sent' | 'arriving' | 'delivered';
 export interface Order { id: string; trackingNumber: string; shop: string; category: Category; status: OrderStatus;
-  createdAt: string; paidAt?: string | null; eta?: string | null; address: string; amount: number; taxes: number; discount?: number; uahPerUsd?: string }
+  createdAt: string; paidAt?: string | null; eta?: string | null; address: string; amount: number; taxes: number; discount?: number; uahPerUsd?: string; shopId: string; version: number; etaMinutes: number }
 export interface Quote { amount: number; discount: number; taxes: number; total: number }
 export interface NewCardInput { holder: string; number: string; exp: string; cvv: string }
 export interface Promo { id: string; shop: string; title: string; discountPercent: number; validFrom: string; validTo: string; logo: string; used?: boolean }
