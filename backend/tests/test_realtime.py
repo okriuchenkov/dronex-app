@@ -290,3 +290,40 @@ async def test_ticket_racing_logout_is_200_or_401_never_500():
             rs = await asyncio.gather(*(c.post("/api/realtime/ticket") for _ in range(4)), post(c, "/api/auth/logout", {}))
             codes |= {r.status_code for r in rs[:-1]}
     assert codes <= {200, 401}, codes
+
+
+async def test_address_change_tells_every_tab_of_the_user_once(client, clock, ws):
+    from test_orders import BATTERY, a_shop, create_with, patch_address
+    clock.set(c.now())
+    await signed_in(client)
+    shop = await a_shop()
+    order = (await create_with(client, None, shop)).json()
+    (beat,) = await add_orders(1, start=c.now(), duration_s=1000, tag="H")  # in flight: ticks mark time
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as eve:
+        await post(eve, "/api/auth/register", {"name": "Eve", "email": "eve@gmail.com", "password": "password-1"})
+        (eve_beat,) = await add_orders(1, start=c.now(), duration_s=1000, email="eve@gmail.com", tag="E")
+        with (connect(ws, await ticket(client)) as tab1, connect(ws, await ticket(client)) as tab2,
+              connect(ws, await ticket(eve)) as other):
+            for conn, oid in ((tab1, beat), (tab2, beat), (other, eve_beat)):
+                conn.send_json({"type": "subscribe", "orderId": oid})
+                until(conn, lambda m: m["type"] == "tick")  # the first look is done: the order is in the snapshot
+            assert (await patch_address(client, order["id"], BATTERY, 1)).status_code == 200
+            got = {}
+            for name, conn in (("tab1", tab1), ("tab2", tab2), ("other", other)):
+                msgs = [conn.receive_json() for _ in range(40)]  # ~40 ticks after the change
+                got[name] = [m for m in msgs if m["type"] == "order"]
+    assert got["tab1"] == got["tab2"] == [{"type": "order", "orderId": order["id"], "status": "awaiting_payment"}]
+    assert got["other"] == []
+
+
+async def test_order_created_after_connecting_sends_no_order_message(client, clock, ws):
+    from test_orders import a_shop, create_with
+    clock.set(c.now())
+    await signed_in(client)
+    (beat,) = await add_orders(1, start=c.now(), duration_s=1000, tag="H")
+    with connect(ws, await ticket(client)) as conn:
+        conn.send_json({"type": "subscribe", "orderId": beat})
+        until(conn, lambda m: m["type"] == "tick")
+        await create_with(client, None, await a_shop())
+        msgs = [conn.receive_json() for _ in range(40)]
+    assert [m for m in msgs if m["type"] == "order"] == []

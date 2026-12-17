@@ -176,3 +176,110 @@ async def test_migration_0012_up_and_down_with_orders(client):
     await engine.dispose()
     assert await count_orders() == before + 1
     assert (await create_with(client, str(uuid.uuid4()), shop)).status_code == 201
+
+
+# --- Change the address of an unpaid order ---
+
+BATTERY = {"label": "1 Battery Park Plaza, New York", "lng": -74.0140, "lat": 40.7040}
+
+
+def patch_address(client, order_id, address, version):
+    return client.patch(f"/api/orders/{order_id}/address", content=json.dumps({"address": address, "version": version}),
+                        headers={"content-type": "application/json"})
+
+
+async def unpaid(client):
+    await signed_in(client)
+    shop = await a_shop()
+    o = (await create_with(client, None, shop)).json()
+    assert o["version"] == 1
+    return o, shop
+
+
+async def order_row(order_id):
+    async with session_factory() as s:
+        return await s.get(Order, uuid.UUID(order_id))
+
+
+async def test_change_address_prices_like_a_fresh_order(client):
+    o, shop = await unpaid(client)
+    r = await patch_address(client, o["id"], BATTERY, 1)
+    assert r.status_code == 200, r.text
+    changed = r.json()
+    fresh = (await create_with(client, None, shop, BATTERY)).json()
+    assert changed["version"] == 2 and changed["address"] == BATTERY["label"] and changed["id"] == o["id"]
+    assert (changed["amount"], changed["taxes"]) == (fresh["amount"], fresh["taxes"])
+    a, b = await order_row(o["id"]), await order_row(fresh["id"])
+    assert (a.lng, a.lat, a.route, a.duration_s) == (b.lng, b.lat, b.route, b.duration_s)
+    assert (await client.get(f"/api/orders/{o['id']}")).json()["version"] == 2
+
+
+async def test_same_address_changes_nothing(client):
+    o, _ = await unpaid(client)
+    r = await patch_address(client, o["id"], WORTH, 1)
+    assert r.status_code == 200 and r.json() == o
+
+
+async def test_change_address_outside_area_is_422_and_unchanged(client):
+    o, _ = await unpaid(client)
+    before = await order_row(o["id"])
+    r = await patch_address(client, o["id"], OUTSIDE, 1)
+    assert r.status_code == 422 and r.json() == {"message": "We don't deliver there yet", "field": "address", "code": None}
+    after = await order_row(o["id"])
+    assert (after.address, after.lng, after.amount, after.route, after.version) == (
+        before.address, before.lng, before.amount, before.route, 1)
+    assert (await patch_address(client, o["id"], {**BATTERY, "label": " "}, 1)).status_code == 422
+
+
+async def test_change_address_stale_version_is_order_changed(client):
+    o, _ = await unpaid(client)
+    assert (await patch_address(client, o["id"], BATTERY, 1)).status_code == 200
+    r = await patch_address(client, o["id"], WORTH, 1)
+    assert r.status_code == 409 and r.json()["code"] == "order_changed"
+    assert (await order_row(o["id"])).address == BATTERY["label"]
+
+
+async def test_change_address_only_while_unpaid(client):
+    o, _ = await unpaid(client)
+    expected = {"pending": "This order is being paid"} | dict.fromkeys(
+        ("paid", "cancelling", "cancelled"), "Only an unpaid order can change its address")
+    for status, message in expected.items():
+        async with session_factory() as s:
+            (await s.get(Order, uuid.UUID(o["id"]))).payment_status = status
+            await s.commit()
+        r = await patch_address(client, o["id"], BATTERY, 1)
+        assert r.status_code == 409 and r.json()["message"] == message, status
+        row = await order_row(o["id"])
+        assert (row.address, row.version) == (WORTH["label"], 1), status
+
+
+async def test_parallel_changes_with_one_version_one_wins(client):
+    o, _ = await unpaid(client)
+    others = [{**BATTERY, "label": f"{BATTERY['label']} #{i}"} for i in range(4)]
+    rs = await asyncio.gather(*[patch_address(client, o["id"], a, 1) for a in others])
+    assert sorted(r.status_code for r in rs) == [200, 409, 409, 409]
+    assert {r.json()["code"] for r in rs if r.status_code == 409} == {"order_changed"}
+    won = next(r.json() for r in rs if r.status_code == 200)
+    row = await order_row(o["id"])
+    assert (row.address, row.version) == (won["address"], 2)
+
+
+async def test_change_address_of_foreign_or_missing_order_is_404(client):
+    o, _ = await unpaid(client)
+    client.cookies.clear()
+    await post(client, "/api/auth/register", {"name": "Bob", "email": "bob@x.io", "password": "bob-pass-123"})
+    for oid in (o["id"], "00000000-0000-0000-0000-000000000000", "garbage"):
+        r = await patch_address(client, oid, BATTERY, 1)
+        assert r.status_code == 404 and r.json() == {"message": "Order not found", "field": None, "code": None}, oid
+    assert (await order_row(o["id"])).address == WORTH["label"]
+
+
+async def test_migration_0013_up_and_down_with_orders(client):
+    o, shop = await unpaid(client)
+    assert (await patch_address(client, o["id"], BATTERY, 1)).status_code == 200
+    await engine.dispose()
+    for step, to in (("downgrade", "0012"), ("upgrade", "head")):
+        subprocess.run([sys.executable, "-m", "alembic", step, to], cwd=BACKEND, check=True)
+    await engine.dispose()
+    assert (await order_row(o["id"])).version == 1  # the column came back with its default
+    assert (await create_with(client, None, shop)).json()["version"] == 1

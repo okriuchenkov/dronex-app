@@ -692,3 +692,52 @@ async def test_order_rate_gives_the_invoice_amount(client, clock, fake):
         assert r.status_code == 200, r.text
         assert fake.created[-1]["amount"] == kop
         await webhook(client, fake, invoice(r.json()["pageUrl"].rsplit("/", 1)[1], "failure", 1))  # frees the promo for the next
+
+
+# --- M5c.4: the address of an unpaid order changes; mono never takes a price the user did not see ---
+
+async def test_mono_pay_with_old_version_creates_no_invoice(client, clock, fake):
+    from test_orders import BATTERY, patch_address
+    order_id, _ = await setup(client, clock)
+    assert (await patch_address(client, order_id, BATTERY, 1)).status_code == 200
+    r = await pay_mono(client, order_id, version=1, promoId=await promo_id())
+    assert r.status_code == 409 and r.json() == {
+        "message": "The order has changed. Check the new price.", "field": None, "code": "order_changed"}
+    assert fake.created == [] and "/api/merchant/invoice/create" not in fake.calls
+    assert (await row(order_id)).payment_status == "unpaid" and await redemptions() == 0
+    assert (await pay_mono(client, order_id, version=2)).status_code == 200 and len(fake.created) == 1
+
+
+async def test_address_change_while_mono_takes_the_money_is_refused(client, clock, fake):
+    from test_orders import BATTERY, patch_address
+    order_id, _ = await pending(client, clock, fake)
+    r = await patch_address(client, order_id, BATTERY, 1)
+    assert r.status_code == 409 and r.json()["message"] == "This order is being paid"
+    assert (await row(order_id)).address != BATTERY["label"]
+
+
+async def test_address_change_while_mono_creates_the_invoice_waits_and_is_refused(client, clock, fake, monkeypatch):
+    """Review Focus 4: pay holds the row lock while mono creates the invoice; a change from another tab waits for it,
+    then sees the payment under way. The invoice is for the price the user saw."""
+    from test_orders import BATTERY, patch_address
+    import time
+    order_id, _ = await setup(client, clock)
+    seen = await row(order_id)
+    real = fake.__call__
+
+    def slow(method, path, body=None):
+        if path == "/api/merchant/invoice/create":
+            time.sleep(0.3)  # runs in a worker thread, like the real HTTP call
+        return real(method, path, body)
+
+    async def change_meanwhile():
+        await asyncio.sleep(0.1)
+        return await patch_address(client, order_id, BATTERY, 1)
+
+    monkeypatch.setattr(mono, "_call", slow)
+    paid_r, changed = await asyncio.gather(pay_mono(client, order_id, version=1), change_meanwhile())
+    assert paid_r.status_code == 200, paid_r.text
+    assert (changed.status_code, changed.json()["message"]) == (409, "This order is being paid")
+    o = await row(order_id)
+    assert (o.payment_status, o.address, o.amount, o.version) == ("pending", seen.address, seen.amount, 1)
+    assert len(fake.created) == 1 and fake.created[0]["amount"] == payments.uah_kop(payments.total_usd(seen))
