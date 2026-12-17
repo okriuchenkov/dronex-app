@@ -149,8 +149,43 @@
   flex-direction: column;
   align-items: center;
   padding: 80px 12px 48px;
+  position: relative;
+  isolation: isolate;
   background: var(--color-bg) url('/signIn_background.png') center / cover no-repeat;
   color: var(--color-text);
+}
+
+/* Looping footage under a dark overlay (the still above is the poster / reduced-motion fallback). */
+.video {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.onboarding::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  /* Vertical scrim: light at the top, >= 85% behind the footer (contrast checked on every frame). */
+  background: linear-gradient(
+    to bottom,
+    color-mix(in srgb, var(--color-bg) 25%, transparent) 0%,
+    color-mix(in srgb, var(--color-bg) 45%, transparent) 50%,
+    color-mix(in srgb, var(--color-bg) 75%, transparent) 62%,
+    color-mix(in srgb, var(--color-bg) 78%, transparent) 78%,
+    color-mix(in srgb, var(--color-bg) 86%, transparent) 85%,
+    color-mix(in srgb, var(--color-bg) 88%, transparent) 100%
+  );
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .video {
+    display: none;
+  }
 }
 
 .logo {
