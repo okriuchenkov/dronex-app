@@ -24,6 +24,7 @@ class UserOut(Api):
     email: str
     city: str
     avatar_url: str
+    is_demo: bool
 
 
 class MeIn(Api):  # other fields (city, avatar, id) are server-owned and ignored

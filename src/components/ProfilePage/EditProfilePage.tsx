@@ -27,8 +27,6 @@ const Form = ({ me }: { me: User }) => {
   const [delPassword, setDelPassword] = useState('');
   const [delError, setDelError] = useState<{ field?: string; message: string }>();
   const [deleting, setDeleting] = useState(false);
-  // "Try demo" accounts have no password and go by themselves after a day: no delete action (the server refuses too)
-  const isDemo = me.email.endsWith('@demo.dronex.invalid');
   const fieldError = (k: string) => (error?.field === k ? error.message : undefined);
 
   const submit = async (e: FormEvent) => {
@@ -80,7 +78,7 @@ const Form = ({ me }: { me: User }) => {
       {error && !['name', 'email', 'currentPassword'].includes(error.field ?? '') && <p role="alert" className={s.alert}>{error.message}</p>}
       <div className={s.submit}>
         <Button type="submit" loading={busy} disabled={emailChanged && !currentPassword}>Save changes</Button>
-        {!isDemo && <button type="button" className={s.quiet} onClick={() => setAsking(true)}>Delete account</button>}
+        {!me.isDemo && <button type="button" className={s.quiet} onClick={() => setAsking(true)}>Delete account</button>}
       </div>
     </form>
     <ConfirmDialog

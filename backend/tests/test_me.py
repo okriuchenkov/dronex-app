@@ -29,7 +29,7 @@ async def test_profile_read_and_update(client):
     await register(client)
     r = await client.get("/api/me")
     me = r.json()
-    assert r.status_code == 200 and set(me) == {"id", "name", "email", "city", "avatarUrl"}
+    assert r.status_code == 200 and set(me) == {"id", "name", "email", "city", "avatarUrl", "isDemo"}
     assert me["name"] == "Julia" and me["email"] == "julia@gmail.com"
 
     r = await send(client, "PATCH", "/api/me", {"name": "  Julia Mayer "})
@@ -42,6 +42,16 @@ async def test_profile_read_and_update(client):
     # server-owned fields are ignored
     r = await send(client, "PATCH", "/api/me", {"id": "x", "city": "Paris", "avatarUrl": "http://evil"})
     assert r.status_code == 200 and r.json()["city"] == me["city"] and r.json()["avatarUrl"] == me["avatarUrl"]
+
+
+async def test_is_demo_flag(client):
+    await register(client)
+    assert (await client.get("/api/me")).json()["isDemo"] is False
+    async with session_factory() as s, s.begin():
+        await seed_catalog(s)  # "Try demo" copies Julia's orders onto the shops
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app, client=("10.9.9.9", 1)), base_url="http://test") as other:
+        assert (await other.post("/api/auth/demo")).status_code == 201
+        assert (await other.get("/api/me")).json()["isDemo"] is True
 
 
 async def test_profile_validation(client):
