@@ -461,3 +461,26 @@ async def test_key_never_returned_or_logged(client, monkeypatch, caplog):
     assert events(r.text)[-1][1]["code"] == "assistant_failed"
     assert secret not in r.text and secret not in caplog.text
     assert "Where is my parcel" not in caplog.text  # the question is not logged either
+
+
+@pytest.mark.parametrize("breaks", [False, True])
+async def test_account_deleted_mid_turn_ends_with_error_event(client, caplog, breaks):
+    """The deletion commits while the model answers: the turn's rows cannot be stored (foreign key to users). The
+    stream ends with the usual error event, nothing is logged with a traceback. breaks: the model fails after text."""
+    me = await demo(client)
+
+    async def deletes_user(messages, info):
+        async with session_factory() as s, s.begin():
+            await s.execute(delete(User).where(User.email == me["email"]))
+        async for chunk in assistant_fake.reply_chunks({"answer": HELLO, "intent": "other"}):
+            yield chunk
+        if breaks:
+            raise RuntimeError("connection reset")
+
+    caplog.set_level(logging.INFO)
+    with model(deletes_user):
+        r = await chat(client)
+    assert r.status_code == 200
+    assert events(r.text)[-1] == ("error", {"code": "assistant_failed", "message": "Something went wrong, try again"})
+    assert await rows() == []
+    assert not [rec for rec in caplog.records if rec.levelno >= logging.ERROR or rec.exc_info]

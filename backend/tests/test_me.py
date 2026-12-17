@@ -5,14 +5,17 @@ from datetime import timedelta
 
 import httpx
 import pytest
-from sqlalchemy import func, select
+from fastapi import Request
+from sqlalchemy import delete, func, select
 
 from app import clock
+from app.auth import current_user
 from app.db import Base, session_factory
 from app.main import app
 from app.models import AssistantMessage, Order, PasswordReset, Payment, Promo, PromoRedemption, User
 from app.seed import seed_catalog
 from test_auth import PASSWORD, login
+from test_orders import WORTH
 
 
 def send(client, method, url, body):
@@ -298,3 +301,55 @@ async def test_delete_races_card_payment():
                     assert (await s.get(Order, order.id)).payment_status == "paid"
             seen.add((d.status_code, p.status_code))
     print("outcomes:", seen)
+
+
+@pytest.fixture
+def deleted_after_auth():
+    """The account is deleted (committed) right after the request authenticated, before the route inserts."""
+    async def gone(request: Request):
+        async with session_factory() as s, s.begin():
+            user = await current_user(s, request)
+            await s.execute(delete(User).where(User.id == user.id))
+        return user
+
+    app.dependency_overrides[current_user] = gone
+    yield
+    del app.dependency_overrides[current_user]
+
+
+async def test_inserts_for_an_account_deleted_mid_request_are_401(client, deleted_after_auth, caplog):
+    """The insert's foreign key to users fails: "Sign in again" like any dead session, not a 500 with a traceback."""
+    async with session_factory() as s, s.begin():
+        shop = str((await seed_catalog(s))["DXL"].id)
+    for i, (url, body, headers) in enumerate([
+        ("/api/orders", {"shopId": shop, "address": WORTH}, {"Idempotency-Key": str(uuid.uuid4())}),  # the replay path
+        ("/api/orders", {"shopId": shop, "address": WORTH}, {}),
+        ("/api/cards", CARD, {}),
+    ]):
+        await register(client, email=f"gone{i}@x.io")
+        r = await client.post(url, json=body, headers=headers)
+        assert r.status_code == 401 and r.json()["message"] == "Sign in again", (url, r.text)
+        assert (await leftovers(await user_id(f"gone{i}@x.io")))["users"] == 0
+    assert not [rec for rec in caplog.records if rec.levelno >= 40 or rec.exc_info]
+
+
+async def test_ticket_racing_deletion_is_200_or_401_never_500():
+    """Ticket requests hammer the session while the account is deleted: no deadlock between the ticket's session
+    lock and the deletion's user lock, only 200/401 for the tickets and 204/409 for the deletion."""
+    tickets, deletions = set(), set()
+    for i in range(20):
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app, raise_app_exceptions=False,
+                                                                   client=(f"10.0.1.{i}", 123)),
+                                     base_url="http://test") as c:
+            await register(c, email=f"tick{i}@x.io")
+
+            async def hammer():
+                codes = [200]
+                while codes[-1] == 200:  # back to back until the deletion wins: covers its whole window
+                    codes.append((await c.post("/api/realtime/ticket")).status_code)
+                return codes[1:]
+
+            d, *hs = await asyncio.wait_for(asyncio.gather(delete_me(c), hammer(), hammer()), 30)
+            deletions.add(d.status_code)
+            tickets.update(code for h in hs for code in h)
+    assert deletions <= {204, 409} and tickets <= {200, 401}, (deletions, tickets)
