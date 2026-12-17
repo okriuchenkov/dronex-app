@@ -4,7 +4,7 @@ import logging
 from datetime import UTC, datetime, timedelta
 from decimal import ROUND_HALF_UP, Decimal
 
-from sqlalchemy import delete, select, update
+from sqlalchemy import and_, delete, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import clock, flight, mono
@@ -16,6 +16,8 @@ log = logging.getLogger(__name__)
 INVOICE_VALIDITY_S = 15 * 60  # mono's page lives this long; then the invoice expires and reconcile() frees the order
 CHECK_AFTER_S = 15  # the return page asks mono itself if no webhook came in this time; and no more often
 RECONCILE_AFTER_S = 60  # reconcile() asks about invoices that were quiet this long
+PAID_CHECK_AFTER_S = 10 * 60  # ...and about paid ones this rarely: a refund we did not hear of (#184)
+PAID_CHECK_FOR = timedelta(hours=24)  # ...for this long after payment
 CLOSED = ("failure", "expired")  # mono's final "not paid" statuses of an invoice
 
 
@@ -71,8 +73,12 @@ async def apply_mono(db: AsyncSession, data: dict) -> None:
             order.payment_status, order.discount, order.promo_id = "unpaid", 0, None
             await db.execute(delete(PromoRedemption).where(PromoRedemption.order_id == order.id))
     refund = await db.scalar(select(Payment).where(Payment.order_id == order.id, Payment.kind == "refund"))
-    item = next((c for c in data.get("cancelList") or [] if refund and isinstance(c, dict)
-                 and c.get("extRef") == str(refund.id)), {})
+    items = [c for c in data.get("cancelList") or [] if isinstance(c, dict)]
+    if refund:
+        item = next((c for c in items if c.get("extRef") == str(refund.id)), {})
+    else:  # a full refund with no row of ours: from mono's merchant page, or the API died before cancel() committed
+        item = next((c for c in items if c.get("status") == "success" and p.amount_uah_kop
+                     and c.get("amount") == p.amount_uah_kop), {})
     outcome = "success" if status == "reversed" else item.get("status")
     if outcome in ("success", "failure") and order.payment_status != "unpaid":
         if refund is None:  # reversed by mono without our cancel (e.g. from mono's merchant page)
@@ -95,13 +101,16 @@ async def refresh(db: AsyncSession, invoice_id: str) -> None:
 
 
 async def reconcile() -> None:
-    """Invoices stuck in between (paying or refunding) and quiet for a minute: ask mono. One failure stops nothing."""
+    """Ask mono about invoices stuck in between (paying or refunding) and quiet for a minute, and about paid ones
+    (a day long, every 10 minutes) that mono may have refunded without a webhook. One failure stops nothing."""
     now = clock.now()
     async with session_factory() as db:
         stuck = (await db.scalars(select(Payment.invoice_id).join(Order).where(
-            Payment.provider == "mono", Payment.kind == "payment", Payment.status.not_in(CLOSED),
-            Order.payment_status.in_(("pending", "cancelling")),
-            Payment.updated_at <= now - timedelta(seconds=RECONCILE_AFTER_S)))).all()
+            Payment.provider == "mono", Payment.kind == "payment", or_(
+                and_(Payment.status.not_in(CLOSED), Order.payment_status.in_(("pending", "cancelling")),
+                     Payment.updated_at <= now - timedelta(seconds=RECONCILE_AFTER_S)),
+                and_(Payment.status == "success", Order.payment_status == "paid", Order.paid_at >= now - PAID_CHECK_FOR,
+                     Payment.updated_at <= now - timedelta(seconds=PAID_CHECK_AFTER_S)))))).all()
     for inv in stuck:
         try:
             async with session_factory() as db:
