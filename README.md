@@ -1,10 +1,10 @@
 # Dronex
 
-Mobile web app for tracking parcels delivered by drones: sign-up and login, tracking by number, delivery payment, a live drone flight map, a profile with bank cards, notifications and promos, in dark and light themes.
+Mobile web app for tracking parcels delivered by drones: sign-up and login, tracking by number, delivery payment, a live drone flight map, an AI delivery assistant, a profile with bank cards, notifications and promos, in dark and light themes.
 
 **Live demo:** https://dronex-app.vercel.app. Press the "Try demo" button (the first visit after idle can take up to a minute while the free-tier API wakes up).
 
-**Stack:** Next.js 16 (App Router) + React 19 + TypeScript, CSS Modules; FastAPI + SQLAlchemy 2 async + Alembic + PostgreSQL 17; WebSocket for real-time tracking; Playwright e2e and pytest.
+**Stack:** Next.js 16 (App Router) + React 19 + TypeScript, CSS Modules; FastAPI + SQLAlchemy 2 async + Alembic + PostgreSQL 17; WebSocket for real-time tracking; pydantic-ai + Gemini for the assistant (tool calling, structured output, SSE streaming); Playwright e2e and pytest.
 
 **How it is built:** by a team of role-based Claude Code agents (task planner, developer, reviewer, QA, designer) working from specs and plans kept in `docs/`, with tasks tracked on a GitHub Project board.
 
@@ -17,10 +17,18 @@ cancellation before takeoff with a refund, transaction history; the test card is
 `4242 4242 4242 4242`; without `MONO_TOKEN` payment by the demo card remains). The drone flight is driven by the server: position, stages and ETA with events
 (wind, delays) arrive over WebSocket. Summary — [`docs/handover/m4.md`](docs/handover/m4.md).
 
+**AI delivery assistant (M5).** In the demo, open the assistant and ask "Where is my parcel and why is it late?". The answer streams in,
+built from the backend's facts: the model calls read-only tools (orders, tracking, payments, promos, the cancellation window) that see
+only the session's user, and it never computes an ETA itself. A button ("Open live map", "Open order") appears only for an order a tool
+returned. Gemini Flash-Lite on the free tier, demo accounts only in production, limits per user, IP and service; tests run on a scripted
+model without the network. Decision — [ADR 0003](docs/adr/0003-assistant-pydantic-ai-gemini.md), the real-model check —
+[`docs/handover/m5.md`](docs/handover/m5.md).
+
 ```
 Browser ──/api/*──▶ Next.js (proxy.ts) ──▶ FastAPI ──▶ PostgreSQL
  (same address,        :3000                 :8000        :5432
-  HttpOnly cookie)
+  HttpOnly cookie)                             │
+                                               └──tools, SSE──▶ Gemini API (assistant)
 ```
 
 The browser talks only to Next; `src/proxy.ts` forwards `/api/*` to FastAPI (`API_URL`, `http://localhost:8000` by default).
@@ -88,4 +96,4 @@ links to code and tests, secrets, dependency audit, residual risks. In short:
 
 What can only be checked on a live HTTPS address (`client_ip` behind a proxy, HSTS, the `Secure` cookie, CSP with the Mapbox map,
 the cleanup schedule) was handed over to the "Deployment" milestone — see [`docs/handover/m3.md`](docs/handover/m3.md); the M3b summary and the production check —
-[`docs/handover/m3b.md`](docs/handover/m3b.md). mono payment and WebSocket in production (`MONO_TOKEN`, `MONO_UAH_PER_USD`, `PUBLIC_WS_URL`) — `docs/deploy.md`, M4 summary — [`docs/handover/m4.md`](docs/handover/m4.md).
+[`docs/handover/m3b.md`](docs/handover/m3b.md). mono payment and WebSocket in production (`MONO_TOKEN`, `MONO_UAH_PER_USD`, `PUBLIC_WS_URL`) — `docs/deploy.md`, M4 summary — [`docs/handover/m4.md`](docs/handover/m4.md). The assistant (`GEMINI_API_KEY`; prompt injection, data sent to the model, quota as DoS) — the threat model, section 4 "Assistant", and [`docs/handover/m5.md`](docs/handover/m5.md).
