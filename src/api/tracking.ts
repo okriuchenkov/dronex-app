@@ -80,7 +80,7 @@ export function subscribeTracking(orderId: string, onUpdate: (u: TrackingUpdate)
   const timer = setInterval(() => {
     const now = Date.now();
     if (!isOpen()) lastTick = now;
-    setStale(now - lastNews >= SILENT_MS);
+    setStale(last?.stage !== 'delivered' && now - lastNews >= SILENT_MS); // a delivered order has nothing more to say
     if (!isOpen() || now - lastTick >= SILENT_MS) ask();
   }, POLL_MS);
   ask();

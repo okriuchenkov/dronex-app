@@ -118,3 +118,51 @@ test('a silent WebSocket and a failing API: the notice shows in both themes, the
   await page.unroute(tracking);
   await expect(notice).toBeHidden({ timeout: 10_000 });
 });
+
+// Ticks pass, are dropped, or are turned into "delivered" at will; the socket itself stays open.
+const controlledTicks = (page: Page) => {
+  const state = { mode: 'live' as 'live' | 'mute' | 'delivered' };
+  return page.routeWebSocket(/\/ws\?ticket=/, (ws) => {
+    const server = ws.connectToServer();
+    server.onMessage((m) => {
+      if (!/"type":\s*"tick"/.test(String(m)) || state.mode === 'live') return ws.send(m);
+      if (state.mode === 'delivered') ws.send(JSON.stringify({ ...JSON.parse(String(m)), stage: 'delivered', progress: 1 }));
+    });
+    ws.onMessage((m) => server.send(m));
+  }).then(() => state);
+};
+const tracking = /\/api\/orders\/[^/]+\/tracking$/;
+const down = (page: Page) => page.route(tracking, (r) => r.fulfill({ status: 500, json: { detail: 'down' } }));
+const noticeText = 'No live updates. Trying again…';
+
+test('ticks come back: the notice goes away and polling stops', async ({ page }) => {
+  const order = await paidOrder(page);
+  const state = await controlledTicks(page);
+  const polled = trackingRequests(page);
+  await page.goto(`/track/${order.id}`);
+  await expect(page.getByText('Estimated time')).toBeVisible();
+  state.mode = 'mute';
+  await down(page);
+  const notice = page.getByRole('status').filter({ hasText: noticeText });
+  await expect(notice).toBeVisible({ timeout: 15_000 });
+  state.mode = 'live';
+  await expect(notice).toBeHidden({ timeout: 10_000 });
+  await page.waitForTimeout(1_000);
+  const after = polled.length;
+  await page.waitForTimeout(6_000); // ticks flow: the poll is quiet again
+  expect(polled.length).toBe(after);
+  await expect(notice).toBeHidden();
+});
+
+test('a delivered tick and a failing API: the notice never shows', async ({ page }) => {
+  const order = await paidOrder(page);
+  const state = await controlledTicks(page);
+  await page.goto(`/track/${order.id}`);
+  await expect(page.getByText('Estimated time')).toBeVisible();
+  await down(page);
+  state.mode = 'delivered'; // one delivered tick, then it goes quiet
+  await expect(page.locator('li[aria-current="step"]').filter({ hasText: 'Delivered' })).toBeVisible();
+  state.mode = 'mute';
+  await page.waitForTimeout(9_000);
+  await expect(page.getByRole('status').filter({ hasText: noticeText })).toBeHidden();
+});
