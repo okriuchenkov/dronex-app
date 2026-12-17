@@ -1,7 +1,7 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 
 import { ApiError, createOrder, listShops, quoteDelivery, useApi, type AddressSuggestion, type Shop } from '@/api';
 
@@ -43,9 +43,13 @@ export const OrderDeliveryPage = () => {
   const [creating, setCreating] = useState(false);
   const [createError, setCreateError] = useState<ApiError>();
 
-  // A new key whenever the shop or the address changes: the same details keep the key, even after a failed Confirm.
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  const idempotencyKey = useMemo(() => crypto.randomUUID(), [shop?.id, address]);
+  // One key per checkout: renewed only when the shop or the address changes, kept after a failed Confirm.
+  // State (not useMemo, which React may recompute); set during render, React's pattern for state derived from props.
+  const [checkout, setCheckout] = useState({ shopId: shop?.id, address, key: crypto.randomUUID() });
+  if (checkout.shopId !== shop?.id || checkout.address !== address) {
+    setCheckout({ shopId: shop?.id, address, key: crypto.randomUUID() });
+  }
+  const idempotencyKey = checkout.key;
 
   const shops = useApi(listShops, []);
   const quote = useApi(
