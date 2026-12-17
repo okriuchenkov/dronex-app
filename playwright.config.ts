@@ -41,9 +41,12 @@ export default defineConfig({
   webServer: [
     {
       // Own API on the e2e database (its URL is built by e2e_db.py from the backend settings and never printed).
-      command: `DATABASE_URL="$(uv run --quiet --directory backend python ../tests/e2e/e2e_db.py url)" uv run --quiet --directory backend uvicorn app.main:app --port ${apiPort} --no-proxy-headers`,
+      // The database is created and migrated first (e2e_db.py setup), so the API never starts on a missing base, and
+      // nothing drops it under a running API (a forced drop kills pooled connections: a 500 on the next request).
+      command: `uv run --quiet --directory backend python ../tests/e2e/e2e_db.py setup && DATABASE_URL="$(uv run --quiet --directory backend python ../tests/e2e/e2e_db.py url)" uv run --quiet --directory backend uvicorn app.main:app --port ${apiPort} --no-proxy-headers`,
       url: `${apiUrl}/api/health`,
       reuseExistingServer: !process.env.CI,
+      timeout: 120_000,
       // Test-only values, not secrets: flights take seconds, the demo password is known to tests/helpers.ts.
       // Mail goes to Mailpit (nothing is sent in this task's tests), never to a real provider.
       env: {
