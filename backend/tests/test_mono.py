@@ -523,6 +523,71 @@ async def test_reconcile_picks_stuck_pending(client, clock, fake, caplog):
     assert (await row(order3)).payment_status == "pending"
 
 
+def asked(fake) -> int:
+    return sum("status" in c for c in fake.calls)
+
+
+async def refunded_once(client, order_id):
+    """Cancelled, one refund that succeeded, the payment reversed."""
+    assert await status(client, order_id) == "cancelled"
+    assert [(p["kind"], p["status"]) for p in await mine(client, "mono")] == [("refund", "success"), ("payment", "reversed")]
+
+
+@pytest.mark.parametrize("answer", ["reversed", "full_cancel"])
+async def test_reconcile_finds_refund_of_paid_order(client, clock, fake, answer):
+    """#184: mono refunded a paid order and no webhook came (reversed from mono's merchant page, or the API died
+    between mono's cancel and our commit, so there is no refund row of ours): reconcile() asks and cancels it."""
+    order_id, inv = await paid(client, clock, fake)
+    full = {"extRef": "not-ours", "status": "success", "amount": fake.created[0]["amount"],
+            "createdDate": at(20), "modifiedDate": at(25)}
+    fake.status[inv] = (invoice(inv, "reversed", 25) if answer == "reversed"
+                        else invoice(inv, "success", 25, cancelList=[full]))
+    clock.set(NOW + timedelta(seconds=payments.PAID_CHECK_AFTER_S - 1))
+    await payments.reconcile()
+    assert asked(fake) == 0  # paid less than 10 minutes ago: not yet
+    clock.set(NOW + timedelta(seconds=payments.PAID_CHECK_AFTER_S))
+    await payments.reconcile()
+    assert asked(fake) == 1
+    await refunded_once(client, order_id)
+    clock.advance(3600)
+    await payments.reconcile()  # cancelled: not asked again
+    assert asked(fake) == 1
+    assert (await webhook(client, fake, fake.status[inv] | {"modifiedDate": at(30)})).status_code == 200
+    await refunded_once(client, order_id)  # a later webhook adds no second refund
+
+
+@pytest.mark.parametrize("amount", ["less", None])
+async def test_partial_cancel_of_paid_order_changes_nothing(client, clock, fake, amount):
+    order_id, inv = await paid(client, clock, fake)
+    item = {"extRef": "not-ours", "status": "success", "createdDate": at(20), "modifiedDate": at(25)}
+    if amount:
+        item["amount"] = fake.created[0]["amount"] - 1
+    fake.status[inv] = invoice(inv, "success", 25, cancelList=[item])
+    clock.set(NOW + timedelta(seconds=payments.PAID_CHECK_AFTER_S))
+    await payments.reconcile()
+    assert asked(fake) == 1 and (await row(order_id)).payment_status == "paid"
+    assert [p["kind"] for p in await mine(client, "mono")] == ["payment"]
+
+
+async def test_reversed_webhook_for_paid_order(client, clock, fake):
+    """#184: a signed reversed webhook for a paid order we never cancelled: cancelled, one refund; repeats add none."""
+    order_id, inv = await paid(client, clock, fake)
+    clock.set(NOW + timedelta(seconds=5))
+    for t in (5, 6):
+        assert (await webhook(client, fake, invoice(inv, "reversed", t))).status_code == 200
+        await refunded_once(client, order_id)
+
+
+async def test_paid_order_asked_every_10_min_for_a_day(client, clock, fake):
+    order_id, inv = await paid(client, clock, fake)
+    fake.status[inv] = invoice(inv, "success", 1)
+    for minutes, total in ((10, 1), (19, 1), (20, 2), (24 * 60 - 1, 3), (24 * 60 + 1, 3)):
+        clock.set(NOW + timedelta(minutes=minutes))
+        await payments.reconcile()
+        assert asked(fake) == total, minutes
+    assert (await row(order_id)).payment_status == "paid"
+
+
 async def test_mono_disabled_503(client, clock, monkeypatch):
     order_id, _ = await setup(client, clock)
     monkeypatch.setattr(settings, "mono_token", "")
