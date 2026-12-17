@@ -1,4 +1,4 @@
-import { useId, useState } from 'react';
+import { useId, useLayoutEffect, useRef, useState } from 'react';
 
 import { suggestAddresses, useApi, type AddressSuggestion } from '@/api';
 
@@ -19,6 +19,15 @@ export const AddressField = ({ initial, error, disabled, onSelect, onEdit }: Add
   const [typed, setTyped] = useState(false);
   const [picked, setPicked] = useState(false); // a suggestion was chosen: its list is done with
   const id = useId();
+  const box = useRef<HTMLTextAreaElement>(null);
+  // a textarea so a long address wraps to a second line; it grows with its text
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (el) {
+      el.style.height = 'auto';
+      el.style.height = `${el.scrollHeight}px`;
+    }
+  }, [text]);
   const query = text.trim();
   const { data: found, loading, error: failed, reload } = useApi(
     () => (typed && query ? suggestAddresses(query) : Promise.resolve([])),
@@ -36,10 +45,13 @@ export const AddressField = ({ initial, error, disabled, onSelect, onEdit }: Add
     <div>
       <div className={`${s.field} ${error ? s.invalid : ''}`}>
         <Icon src="/search_icon.svg" size={20} />
-        <input
+        <textarea
+          ref={box}
+          rows={1}
           className={s.input}
           value={text}
-          onChange={(e) => change(e.target.value)}
+          onChange={(e) => change(e.target.value.replace(/\n/g, ' '))}
+          onKeyDown={(e) => e.key === 'Enter' && e.preventDefault()}
           placeholder="Enter delivery address"
           aria-label="Enter delivery address"
           autoComplete="off"
@@ -57,6 +69,7 @@ export const AddressField = ({ initial, error, disabled, onSelect, onEdit }: Add
       {error ? (
         <div id={id} className={s.fieldError}>
           <p className={s.errorText}>{error}</p>
+          <p className={s.muted}>Choose an address south of Houston St</p>
         </div>
       ) : picked ? null : !typed || !query ? (
         <p className={s.hint}>Start typing a street and number in Lower Manhattan.</p>

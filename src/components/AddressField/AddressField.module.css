@@ -3,7 +3,7 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  height: 54px;
+  min-height: 54px;
   padding: 0 8px 0 16px;
   background: var(--card, var(--color-surface));
   border: 1px solid var(--color-border);
@@ -17,10 +17,13 @@
 .input {
   flex: 1;
   min-width: 0;
-  height: 100%;
-  padding: 0;
+  padding: 15px 0;
   border: 0;
   outline: none;
+  box-sizing: border-box;
+  resize: none;
+  overflow: hidden;
+  line-height: 24px;
   background: transparent;
   color: inherit;
   font: 400 18px var(--font-body), sans-serif;
@@ -47,7 +50,7 @@
 .hint { padding: 0 4px; margin-top: 12px; }
 .name { font-size: 16px; font-weight: 700; overflow-wrap: anywhere; }
 
-.fieldError { padding: 6px 4px 0; }
+.fieldError { display: flex; flex-direction: column; gap: 2px; padding: 6px 4px 0; }
 .errorText { margin: 0; color: var(--color-link); font-size: 14px; }
 
 .suggestions {

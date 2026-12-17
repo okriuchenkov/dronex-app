@@ -77,7 +77,7 @@ test('out of the area: the server text at the field, Save stays off', async ({ p
   await change.getByRole('button', { name: /1 Main St/ }).click();
   await expect(change.getByText("We don't deliver there yet")).toBeVisible();
   await expect(field).toHaveAttribute('aria-invalid', 'true');
-  await expect(change.getByText('south of Houston')).toBeHidden();
+  await expect(change.getByText('Choose an address south of Houston St')).toBeVisible();
   await expect(change.getByRole('button', { name: 'Save address' })).toBeDisabled();
   await shot(page, 'address-out-of-area');
 });
@@ -183,4 +183,29 @@ test('live map before takeoff: the line under Cancel order', async ({ page }) =>
   await expect(page.getByRole('button', { name: 'Cancel order' })).toBeVisible();
   await expect(page.getByText('Need another address? Cancel for a full refund and order again.')).toBeVisible();
   await shot(page, 'tracking-address-line');
+});
+
+test('a selected promo stays selected after the address changes; its discount is recalculated', async ({ page }) => {
+  await signUp(page);
+  const order = await newOrder(page);
+  let sheet = await openSheet(page, order.trackingNumber);
+  await sheet.getByRole('link', { name: 'Promocode' }).click();
+  await page.getByRole('button', { name: /DXL/ }).click(); // -5 %
+  sheet = page.getByRole('dialog', { name: 'Payment' });
+  await expect(sheet.getByText('DXL -5% on delivery')).toBeVisible();
+
+  await sheet.getByRole('button', { name: 'Change address' }).click();
+  const change = page.getByRole('dialog', { name: 'Delivery address' });
+  await change.getByPlaceholder('Enter delivery address').fill('battery');
+  await change.getByRole('button', { name: /1 Battery Park Plaza/ }).click();
+  await change.getByRole('button', { name: 'Save address' }).click();
+  await expect(sheet.getByText('1 Battery Park Plaza, New York')).toBeVisible();
+
+  const now = await (await page.request.get(`/api/orders/${order.id}`)).json();
+  const cents = Math.round(now.amount * 100);
+  const discount = Math.floor((cents * 5 + 50) / 100); // half up, as the server
+  const total = (cents - discount + Math.round(now.taxes * 100)) / 100;
+  await expect(sheet.getByText('DXL -5% on delivery')).toBeVisible(); // still selected
+  await expect(sheet.getByText(`−$${(discount / 100).toFixed(2)}`)).toBeVisible();
+  await expect(sheet.getByRole('button', { name: /^Pay \$/ })).toHaveText(`Pay $${total.toFixed(2)}`);
 });
