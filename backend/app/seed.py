@@ -84,7 +84,7 @@ async def fill_demo(s: AsyncSession, user: User, shops: dict[str, Shop], *, uniq
         specs.append((f"HS{100200300 + i * 7919}US", PAST_SHOPS[i % len(PAST_SHOPS)], 10 + i, 1.2,
                       paid - timedelta(minutes=5), paid, 3000))
     ends = []
-    for track, shop, amount, taxes, created, paid, dur in specs:
+    for i, (track, shop, amount, taxes, created, paid, dur) in enumerate(specs):
         sh = shops[shop]
         o = Order(id=uuid.uuid4(), user_id=user.id, shop_id=sh.id, tracking_number=track_no(track), address=label,
                   lng=lng, lat=lat, amount=amount, taxes=taxes, discount=0,
@@ -92,6 +92,8 @@ async def fill_demo(s: AsyncSession, user: User, shops: dict[str, Shop], *, uniq
         s.add(o)
         if paid:  # paid back then: the flight plan as a real payment writes it (the id seeds its events)
             flight.start(o, paid)
+            if i == 1 and unique_tracking:  # the assistant's demo: the first parcel in the air already met a headwind
+                o.events, o.delay_s = [{"at": 0.01, "kind": "wind", "delayS": 90}], 90  # 1% of 3 h: 108 s in
             ends.append(o.departs_at + timedelta(seconds=o.duration_s + o.delay_s))
             s.add(Payment(order_id=o.id, user_id=user.id, provider="demo_seed", kind="payment", status="success",
                           amount_usd=payments.total_usd(o), created_at=paid))

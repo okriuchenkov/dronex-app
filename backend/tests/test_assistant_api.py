@@ -29,6 +29,18 @@ def fast(monkeypatch):
     monkeypatch.setattr(assistant_fake, "PAUSE_S", 0)
 
 
+async def hello(messages, info):
+    async for chunk in assistant_fake.reply_chunks(info, {"answer": HELLO, "intent": "other"}):
+        yield chunk
+
+
+@pytest.fixture(autouse=True)
+def hello_model():
+    """These tests are about the endpoint, not the tools: a model that only says hello (overridden again per test)."""
+    with model(hello):
+        yield
+
+
 def events(body: str) -> list[tuple[str, dict]]:
     out = []
     for block in body.strip().split("\n\n"):
@@ -63,7 +75,7 @@ async def test_chat_streams_and_stores(client, monkeypatch):
     ev = events(r.text)
     deltas = [d["text"] for e, d in ev if e == "delta"]
     assert len(deltas) >= 3 and "".join(deltas) == HELLO
-    assert ev[-1] == ("done", {}) and {e for e, _ in ev} == {"delta", "done"}
+    assert ev[-1] == ("done", {"text": HELLO}) and {e for e, _ in ev} == {"delta", "done"}
 
     listed = (await client.get("/api/assistant/messages")).json()
     assert [(m["role"], m["text"], m["button"]) for m in listed] == [
@@ -256,7 +268,7 @@ async def test_google_429_before_text_forgiven(client):
     assert await rows() == []
     async with session_factory() as s:
         assert await s.scalar(select(func.count()).select_from(Attempt).where(Attempt.kind.like("assistant_%"))) == 0
-    assert events((await chat(client)).text)[-1] == ("done", {})  # the next message works
+    assert events((await chat(client)).text)[-1] == ("done", {"text": HELLO})  # the next message works
 
 
 async def test_timeout_before_text_forgiven(client, monkeypatch):

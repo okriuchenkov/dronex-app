@@ -156,3 +156,19 @@ async def test_demo_retries_tracking_collision(client, monkeypatch):
     async with session_factory() as s:
         assert set(await s.scalars(select(User.email).where(User.is_demo))) == {calls[1]}
         assert await s.scalar(select(func.count()).select_from(Order)) == 2 * 24
+
+
+async def test_demo_has_past_wind(client):
+    """The assistant's main scenario is ready at once: the first parcel in the air already met a headwind."""
+    await demo(client)
+    flying = [o for o in (await client.get("/api/orders")).json() if o["status"] == "in_progress"]
+    first = next(o for o in flying if o["trackingNumber"].startswith("FG"))
+    track = (await client.get(f"/api/orders/{first['id']}/tracking")).json()
+    assert [(e["kind"], e["delayS"]) for e in track["events"]] == [("wind", 90)]
+    assert datetime.fromisoformat(track["events"][0]["at"]) < datetime.now(UTC)
+    planned = datetime.fromisoformat(track["departsAt"]) + timedelta(hours=3)
+    assert datetime.fromisoformat(track["eta"]) - planned == timedelta(seconds=90)
+    async with session_factory() as s:  # Julia's seed keeps the drawn plan
+        await seed("demo-pass-1")
+        julia = await s.scalar(select(Order).where(Order.tracking_number == "FG345633445PN"))
+        assert julia.events != [{"at": 0.01, "kind": "wind", "delayS": 90}]
