@@ -3,6 +3,7 @@ from urllib.parse import urlsplit
 
 import httpx
 from fastapi import FastAPI
+from sqlalchemy.exc import IntegrityError
 
 from app.errors import MAX_BODY, install
 from app.settings import settings
@@ -113,9 +114,14 @@ async def test_unhandled_error_is_500_json_without_details():
     async def boom():
         raise RuntimeError("db password in traceback")
 
+    @a.get("/duplicate")
+    async def duplicate():  # an integrity error other than a deleted user's foreign key stays a 500
+        raise IntegrityError("INSERT", {}, Exception("duplicate key value violates unique constraint"))
+
     # ServerErrorMiddleware re-raises after answering (so the server logs it); the transport must not.
     transport = httpx.ASGITransport(app=a, raise_app_exceptions=False)
     async with httpx.AsyncClient(transport=transport, base_url="http://test") as c:
-        r = await c.get("/boom")
-    assert r.status_code == 500 and r.json() == {"message": "Internal server error", "field": None, "code": None}
-    assert_api_headers(r)
+        for url in ("/boom", "/duplicate"):
+            r = await c.get(url)
+            assert r.status_code == 500 and r.json() == {"message": "Internal server error", "field": None, "code": None}
+            assert_api_headers(r)

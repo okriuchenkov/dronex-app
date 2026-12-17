@@ -5,10 +5,12 @@ from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from pydantic.alias_generators import to_camel
+from sqlalchemy.exc import IntegrityError
 from starlette.datastructures import Headers, MutableHeaders
 from starlette.websockets import WebSocketClose
 from starlette.exceptions import HTTPException
 
+from app.models import User
 from app.settings import settings
 
 BODY_METHODS = {"POST", "PATCH", "PUT", "DELETE"}
@@ -19,6 +21,17 @@ class ApiError(Exception):
     def __init__(self, status: int, message: str, field: str | None = None, headers: dict[str, str] | None = None,
                  code: str | None = None):
         self.status, self.message, self.field, self.headers, self.code = status, message, field, headers, code
+
+
+# The foreign keys to users.id. Unnamed in the models, so Postgres named them <table>_<column>_fkey.
+USER_FKS = frozenset(fk.constraint.name or f"{t.name}_{fk.parent.name}_fkey" for t in User.metadata.tables.values()
+                     for fk in t.foreign_keys if fk.column.table is User.__table__)
+
+
+def user_gone(e: IntegrityError) -> bool:
+    """A foreign key to users.id failed: the account was deleted after this request had authenticated. By the
+    constraint's name (asyncpg's error carries it), not the message text, which follows the server's lc_messages."""
+    return getattr(e.orig.__cause__, "constraint_name", None) in USER_FKS
 
 
 def _err(status: int, message: str, field: str | None = None, headers: dict[str, str] | None = None,
@@ -42,6 +55,12 @@ def install(app: FastAPI) -> None:
         loc = [p for p in first["loc"] if isinstance(p, str) and p not in ("body", "query", "path")]  # no JSON offsets
         field = to_camel(str(loc[-1])) if loc else None
         return _err(422, first["msg"].removeprefix("Value error, "), field)
+
+    @app.exception_handler(IntegrityError)
+    async def _integrity(_: Request, e: IntegrityError):
+        if user_gone(e):  # an insert of a request that authenticated before the account deletion committed
+            return _err(401, "Sign in again")
+        raise e  # any other: a 500 from _crash, logged
 
     @app.exception_handler(Exception)
     async def _crash(_: Request, __: Exception):
