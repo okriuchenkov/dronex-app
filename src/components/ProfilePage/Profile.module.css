@@ -320,3 +320,7 @@ button.edit {
 }
 
 .dlgField { align-self: stretch; min-width: 0; margin: 0; padding: 0; border: 0; text-align: left; }
+
+/* the field stands out from the dialog card: bg in dark, surface in light (mockup m5c) */
+.dlgField > div > div { background: var(--color-bg); }
+:global([data-theme='light']) .dlgField > div > div { background: var(--color-surface); }
