@@ -165,9 +165,10 @@ What stays after a deletion:
 - mono keeps its own records of the test-mode invoices. We have no way to delete them and take no card data (only brand, last4, exp, holder), so nothing of that kind is left on our side.
 - A later webhook for a deleted user's invoice creates nothing (`test_mono.py::test_webhook_for_deleted_account_creates_nothing`).
 
+Lock order, one rule for every path since [#208](https://github.com/okriuchenkov/dronex-app/issues/208) (PR #213): the `users` row first, then `sessions`. The realtime ticket takes `FOR KEY SHARE` on `users`, then `FOR SHARE` on its session; `start_session` (login, sign-up, demo, reset confirm) takes `FOR KEY SHARE` on `users` before it touches `sessions`; the deletion and the e-mail change take `users FOR UPDATE`, then sessions. An insert that references `users.id` and finishes after the deletion commit breaks a foreign key; `user_gone` in `errors.py` (constraints matched by name, `USER_FKS` derived from `Base.metadata`) turns that into `401` "Sign in again", and other integrity errors stay a logged `500`. An account deleted in the middle of an assistant turn ends the stream with an `error` event and no traceback. Tests: `test_me.py::test_inserts_for_an_account_deleted_mid_request_are_401`, `test_user_fks_are_the_database_ones`; `test_boundaries.py::test_unhandled_error_is_500_json_without_details`; `test_assistant_api.py::test_account_deleted_mid_turn_ends_with_error_event`; `test_ticket_racing_deletion_is_200_or_401_never_500`, `test_login_racing_deletion_is_200_or_401_never_500`.
+
 Known open gaps (also in section 7):
 
-- [#208](https://github.com/okriuchenkov/dronex-app/issues/208): an insert that references `users.id` and races the deletion commit (`POST /api/orders`, `POST /api/cards`, assistant messages) hits the foreign key and answers `500` instead of `401`/`404`. A realtime ticket request can also deadlock with a deletion (the ticket takes `FOR SHARE` on the session row, the deletion deletes it). The window is one request finishing at the moment of the commit; nothing leaks and nothing is charged.
 - [#211](https://github.com/okriuchenkov/dronex-app/issues/211): on a 375x667 screen the sticky "order changed" banner can cover the focus ring of "Change address" (WCAG 2.4.11). Accessibility only.
 
 ## 5. Secrets
@@ -252,7 +253,7 @@ Audit of 2026-12-15, nothing was updated (updates are made only with the owner's
 | The model may misread a tool result | A wrong ETA or delay cause in the answer, even though the data is right | Pre-formatted times and short tool results; evals in M7 |
 | Gemini free-tier terms | The free tier must not serve visitors from the EEA, Switzerland and the UK under Google's terms | Accepted by the owner for the demo (ADR 0003). The fix is a paid key or another provider |
 | 15 requests a minute for the whole service | Several visitors at once get "Too many questions right now" or, after retries, "busy" | Accepted for the demo; a paid tier raises it |
-| Inserts racing an account deletion answer `500`; a realtime ticket can deadlock with it | The FK to `users.id` fails for a request that finishes at the moment of the deletion commit; the ticket path locks the session row before the user row, the deletion the other way round. One request gets `500`, nothing leaks or is charged | [#208](https://github.com/okriuchenkov/dronex-app/issues/208): treat an FK violation on `user_id` as `401`, lock the sessions first |
+| A password-reset confirm racing a deletion of the same account | The confirm locks its `password_resets` row, then the user; the deletion locks the user, then cascades into `password_resets`. If one person does both at the same instant, one request can get a `500`. Nothing is lost | Not worth an issue |
 | Hashed `attempts` rows of a deleted user stay for a day | The key is a sha256 and the cleanup removes it after a day | None |
 | No audit log | See "R" | Outside M4 (there is a transactions table) |
 | Dev dependencies with vulnerabilities | See section 6 | Update with the owner's consent |

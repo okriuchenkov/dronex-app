@@ -57,12 +57,24 @@ is not paid yet. The plain buttons come first; the M6 agent will call the same s
   the Pay button into view, so the new price on the button is visible (QA bug 1 of #210; screenshots `address-order-changed-*`).
 - The "Now" flight time of the comparison comes from `OrderOut.etaMinutes`, not from a lookup by label.
 
+- **#208 fixed (PR #213).** A foreign-key violation on a constraint that points at `users` (matched by name, `USER_FKS` is
+  derived from `Base.metadata`) now answers `401` "Sign in again" (`app/errors.py`, `user_gone`); other integrity errors stay a
+  logged `500`. An account deleted in the middle of an assistant turn ends the stream with an `error` event and no traceback.
+  One lock order for every path: the `users` row first, then `sessions`. The realtime ticket takes `FOR KEY SHARE` on `users`,
+  then `FOR SHARE` on its session; `start_session` (login, sign-up, demo, reset confirm) takes `FOR KEY SHARE` on `users` before
+  it touches `sessions`; the deletion and the e-mail change take `users FOR UPDATE`, then sessions. Tests:
+  `test_me.py::test_inserts_for_an_account_deleted_mid_request_are_401`, `test_user_fks_are_the_database_ones`,
+  `test_boundaries.py::test_unhandled_error_is_500_json_without_details`,
+  `test_assistant_api.py::test_account_deleted_mid_turn_ends_with_error_event`, `test_ticket_racing_deletion_is_200_or_401_never_500`,
+  `test_login_racing_deletion_is_200_or_401_never_500`.
+
 ## 5. Open ends
 
-- [#208](https://github.com/okriuchenkov/dronex-app/issues/208): an insert that references `users.id` and races a deletion
-  (`POST /api/orders`, `POST /api/cards`, assistant messages) answers `500` instead of `401`; a realtime ticket request can
-  deadlock with a deletion. A tiny window, no leak and no charge. Fix idea: treat an FK violation on `user_id` as `401`, lock
-  the user's session rows before the user row.
+Fixed after the first merge: [#208](https://github.com/okriuchenkov/dronex-app/issues/208), PR #213 (`72485b5`). See section 4, "After M5c".
+
+- A password-reset confirm locks its `password_resets` row, then the user; a deletion locks the user, then cascades into
+  `password_resets`. If one person confirms a reset and deletes the account at the same instant, one request can get a `500`.
+  Nothing is lost, so it has no issue.
 - [#211](https://github.com/okriuchenkov/dronex-app/issues/211): at 375x667 the sticky banner can cover the focus ring of
   "Change address" (WCAG 2.4.11). Fix: `scroll-margin-top` on the form's focusable children while the banner shows.
 - No e2e for a deletion that races a payment: the backend test `test_delete_races_card_payment` covers it.
