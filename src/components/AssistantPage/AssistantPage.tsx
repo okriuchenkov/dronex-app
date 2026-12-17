@@ -47,6 +47,12 @@ export const AssistantPage = ({ initial }: { initial: string }) => {
   }, [stored]);
   useEffect(() => () => abort.current?.abort(), []);
   useEffect(() => { scroller.current?.scrollTo({ top: scroller.current.scrollHeight }); }, [items, status, problem]);
+  // after a turn: the input is enabled only once this render commits, so focus here (not in send())
+  const ran = useRef(false);
+  useEffect(() => {
+    if (running) ran.current = true;
+    else if (ran.current) input.current?.focus();
+  }, [running]);
   useEffect(() => { if (stored && initial) input.current?.focus(); }, [stored, initial]);
 
   const limited = LIMITS.includes(problem?.code ?? '');
@@ -82,7 +88,6 @@ export const AssistantPage = ({ initial }: { initial: string }) => {
     setStatus('');
     busy.current = false;
     setRunning(false);
-    input.current?.focus();
   }
 
   async function clear() {

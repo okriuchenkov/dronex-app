@@ -28,6 +28,7 @@ test('demo user asks the main question', async ({ page }) => {
   await expect(link).toBeVisible({ timeout: 30_000 });
   await expect(page.getByText(/on time|instead of/).first()).toBeVisible();
   await expect(page.getByLabel('Message')).toBeEnabled();
+  await expect(page.getByLabel('Message')).toBeFocused();
   await shot(page, 'assistant-answer');
   await link.click();
   await expect(page).toHaveURL(/\/track\/[0-9a-f-]+$/);
