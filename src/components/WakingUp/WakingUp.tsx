@@ -15,6 +15,8 @@ export function WakingUp() {
   const last = useRef<HTMLElement | null>(null);
   useEffect(() => {
     const on = (e: FocusEvent) => (last.current = e.target as HTMLElement);
+    // Focus that came before hydration (a fast Tab, or a test) fired no focusin we could hear.
+    if (document.activeElement !== document.body) last.current = document.activeElement as HTMLElement;
     document.addEventListener('focusin', on);
     return () => document.removeEventListener('focusin', on);
   }, []);
