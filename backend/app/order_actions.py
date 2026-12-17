@@ -69,15 +69,15 @@ def same_version(order: Order, version: int | None) -> None:
 
 async def change_address(db: AsyncSession, user, order_id: str, address: AddressIn, version: int) -> Order:
     """Move an unpaid order to another address: the server prices it anew (no discount before payment, no flight plan
-    yet). The same address changes nothing; a real change raises the version. Commits."""
+    yet). The current address changes nothing, whatever the version; a real change raises the version. Commits."""
     order = await own(db, order_id, user, lock=True)
     if order.payment_status == "pending":
         raise ApiError(409, "This order is being paid")
     if order.payment_status != "unpaid":
         raise ApiError(409, "Only an unpaid order can change its address")
-    same_version(order, version)
     if (order.address, order.lng, order.lat) == (address.label, address.lng, address.lat):
-        return order
+        return order  # before the version: a double-submitted Save gets the current order (and version), not a 409
+    same_version(order, version)
     _shop, order.amount, order.taxes, order.duration_s, order.route = await plan(db, str(order.shop_id), address)
     order.address, order.lng, order.lat, order.version = address.label, address.lng, address.lat, order.version + 1
     await db.commit()

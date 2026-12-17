@@ -283,3 +283,13 @@ async def test_migration_0013_up_and_down_with_orders(client):
     await engine.dispose()
     assert (await order_row(o["id"])).version == 1  # the column came back with its default
     assert (await create_with(client, None, shop)).json()["version"] == 1
+
+
+async def test_double_submitted_save_is_harmless(client):
+    o, _ = await unpaid(client)
+    first = await patch_address(client, o["id"], BATTERY, 1)
+    second = await patch_address(client, o["id"], BATTERY, 1)  # the same Save again, with the version it saw
+    assert (first.status_code, second.status_code) == (200, 200)
+    assert first.json()["version"] == second.json()["version"] == 2
+    assert first.json()["amount"] == second.json()["amount"]
+    assert (await order_row(o["id"])).version == 2
