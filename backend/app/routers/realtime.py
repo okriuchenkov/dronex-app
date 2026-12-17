@@ -7,7 +7,7 @@ from app import clock, realtime
 from app.auth import CurrentUser, hash_token
 from app.db import SessionDep
 from app.errors import ApiError
-from app.models import AuthSession, RealtimeTicket
+from app.models import AuthSession, RealtimeTicket, User
 from app.schemas import Api
 from app.settings import settings
 
@@ -23,8 +23,12 @@ class TicketOut(Api):
 async def ticket(user: CurrentUser, db: SessionDep, request: Request) -> TicketOut:
     """A one-time pass for /ws (through the proxy, with the session cookie): 30 s, only its sha256 is stored, tied to
     the session (the connection is closed when the session goes). The user's spent and dead passes go first."""
-    # Lock the session row: a parallel logout waits for our commit, or already won and this is a plain 401 (not an FK 500).
-    if not await db.scalar(select(AuthSession.id).where(AuthSession.id == request.state.session_id).with_for_update(read=True)):
+    # Lock the user row (the key share the insert's FK check takes anyway), then the session row: the order the account
+    # deletion and the e-mail change take them in, so neither deadlocks with us. A parallel logout or deletion waits for
+    # our commit, or already won and this is a plain 401 (not an FK 500).
+    if not (await db.scalar(select(User.id).where(User.id == user.id).with_for_update(read=True, key_share=True))
+            and await db.scalar(select(AuthSession.id).where(AuthSession.id == request.state.session_id)
+                                .with_for_update(read=True))):
         raise ApiError(401, "Sign in again")
     token, now = secrets.token_urlsafe(32), clock.now()
     await db.execute(delete(RealtimeTicket).where(

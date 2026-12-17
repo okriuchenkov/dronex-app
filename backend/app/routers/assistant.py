@@ -12,12 +12,13 @@ from pydantic import AfterValidator, Field
 from pydantic_ai.exceptions import (ModelHTTPError, ModelQuotaExceededError, ModelRateLimitError, ModelUnavailableError,
                                     RunTimedOut, UsageLimitExceeded)
 from sqlalchemy import delete, select
+from sqlalchemy.exc import IntegrityError
 
 from app import assistant, clock, limits
 from app.assistant import DeltaEvent, Deps, DoneEvent, StatusEvent
 from app.auth import CurrentUser
 from app.db import SessionDep, session_factory
-from app.errors import ApiError
+from app.errors import ApiError, user_gone
 from app.limits import Rule, client_ip
 from app.models import AssistantMessage, User
 from app.schemas import Api, Text
@@ -167,6 +168,11 @@ async def _turn(user_id: uuid.UUID, slot: list[float], question: str, tz: str | 
                 yield _sse("button", button)
             # The stored answer: after a validation retry it differs from the streamed deltas; the client shows this.
             yield _sse("done", {"text": done.reply.answer})
+    except IntegrityError as e:  # the account was deleted during the turn: its rows cannot be stored
+        if not user_gone(e):
+            raise
+        log.warning("assistant turn not stored: the account is gone")
+        yield _sse("error", {"code": "assistant_failed", "message": TEXTS["assistant_failed"]})
     finally:
         _release(user_id, slot)
 
