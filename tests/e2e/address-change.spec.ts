@@ -242,3 +242,37 @@ for (const [name, card, promo] of [['card', true, false], ['card + promo', true,
     await shot(other, `address-order-changed-${name.replace(/ \+ /g, '-')}`);
   });
 }
+
+// On a short screen the sticky banner must not cover the field that keyboard focus scrolls into view.
+{
+  test('order changed: focus is not hidden under the banner (375x667)', async ({ page, context }, info) => {
+    await page.setViewportSize({ width: 375, height: 667 });
+    await signUp(page);
+    await newCard(page);
+    const order = await newOrder(page);
+    const other = await context.newPage();
+    await other.setViewportSize({ width: 375, height: 667 });
+    await other.route('**/api/realtime/ticket', (r) => r.abort());
+    const sheet = await openSheet(other, order.trackingNumber);
+    await sheet.getByRole('radio', { name: /Saved card/ }).check();
+    await sheet.getByPlaceholder('Enter CVV').fill('123');
+    const r = await page.request.patch(`/api/orders/${order.id}/address`, {
+      data: { address: { label: '1 Battery Park Plaza, New York', lng: -74.014, lat: 40.704 }, version: 1 },
+    });
+    expect(r.status()).toBe(200);
+    await sheet.getByRole('button', { name: /^Pay \$/ }).click();
+    const banner = sheet.getByRole('alert');
+    await expect(banner).toContainText('The order has changed.');
+    const pay = sheet.getByRole('button', { name: /^Pay \$/ });
+    await pay.focus();
+    await sheet.evaluate((el) => el.querySelectorAll('*').forEach((n) => { n.scrollTop = n.scrollHeight; }));
+    const change = sheet.getByRole('button', { name: 'Change address' });
+    for (let i = 0; i < 15 && !(await change.evaluate((el) => el === document.activeElement)); i++) await other.keyboard.press('Shift+Tab');
+    await expect(change).toBeFocused();
+    await other.waitForTimeout(300); // smooth scrolling settles
+    const b = (await banner.boundingBox())!;
+    const c = (await change.boundingBox())!;
+    expect(c.y).toBeGreaterThanOrEqual(b.y + b.height);
+    await shot(other, `address-order-changed-short-${info.project.name}`);
+  });
+}
