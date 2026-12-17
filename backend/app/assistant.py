@@ -122,10 +122,12 @@ async def checked_button(reply: Reply, deps: Deps) -> dict | None:
     return {"kind": kind, "orderId": str(oid)}
 
 
-def _status(tool: str, args: dict) -> str:
-    # `order` comes from the model: shown as text only, and cut to the length of an id
+async def _status(deps: Deps, tool: str, args: dict) -> str:
+    """`order` comes from the model (an id or a tracking number): only the user's own order's number is shown."""
     if isinstance(args.get("order"), str):
-        return f"Checking order {args['order'][:40]}…"
+        from app.assistant_tools import own_order
+        row = await own_order(deps, args["order"])
+        return f"Checking order {row[0].tracking_number}…" if row else "Checking order…"
     return "Checking your promos…" if tool == "list_promos" else "Checking your orders…"
 
 
@@ -159,10 +161,12 @@ async def run_turn(deps: Deps, question: str, history: list[ModelMessage]
             elif Agent.is_call_tools_node(node):
                 async with node.stream(run.ctx) as events:
                     async for e in events:
+                        # The call events of a response all come before its tools run, so the lookup in _status
+                        # never shares deps.db with a running tool.
                         if isinstance(e, FunctionToolCallEvent):
                             args = e.part.args_as_dict()
                             tools.append({"name": e.part.tool_name, "args": args})
-                            yield StatusEvent(_status(e.part.tool_name, args))
+                            yield StatusEvent(await _status(deps, e.part.tool_name, args))
     usage = run.usage
     yield DoneEvent(reply=run.result.output, tools=tools,
                     usage={"requests": usage.requests, "input_tokens": usage.input_tokens,

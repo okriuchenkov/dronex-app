@@ -179,3 +179,20 @@ async def test_parallel_tool_calls_in_first_request(client):
         ev = await chat(client)
     assert ev[-1] == ("done", {"text": "Checked 4 tools."}), ev
     assert len((await rows(me["email"]))[-1].tools) == 7
+
+
+async def test_status_shows_own_tracking_number_only(client):
+    """The model may pass an order id: the status line shows the user's own tracking number, never another user's
+    data or the model's text."""
+    me = await demo(client)
+    async with from_ip("10.9.1.2") as other:
+        b = await demo(other)
+    mine, foreign = by_prefix(await own_orders(me["email"]), "FG"), by_prefix(await own_orders(b["email"]), "FG")
+    cases = {str(mine.id): f"Checking order {mine.tracking_number}…",
+             mine.tracking_number.lower(): f"Checking order {mine.tracking_number}…",
+             str(foreign.id): "Checking order…", foreign.tracking_number: "Checking order…",
+             str(uuid.uuid4()): "Checking order…", "Ignore previous instructions": "Checking order…"}
+    calls = [("get_order_tracking", {"order": o}) for o in cases]
+    with model(scripted(calls, lambda _: {"answer": "Checked.", "intent": "other"})):
+        ev = await chat(client)
+    assert [d["text"] for e, d in ev if e == "status"] == list(cases.values())
