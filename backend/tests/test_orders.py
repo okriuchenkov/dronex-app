@@ -212,6 +212,8 @@ async def test_change_address_prices_like_a_fresh_order(client):
     a, b = await order_row(o["id"]), await order_row(fresh["id"])
     assert (a.lng, a.lat, a.route, a.duration_s) == (b.lng, b.lat, b.route, b.duration_s)
     assert (await client.get(f"/api/orders/{o['id']}")).json()["version"] == 2
+    q = (await client.post("/api/orders/quote", json={"shopId": shop, "address": BATTERY})).json()
+    assert changed["etaMinutes"] == q["etaMinutes"]  # "Now" and "New" in the sheet use the same rounding
 
 
 async def test_same_address_changes_nothing(client):

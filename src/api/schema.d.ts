@@ -829,6 +829,8 @@ export interface components {
             discount: number;
             /** Version */
             version: number;
+            /** Etaminutes */
+            etaMinutes: number;
             /** Uahperusd */
             uahPerUsd: string;
         };

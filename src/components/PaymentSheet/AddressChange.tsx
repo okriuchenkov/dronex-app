@@ -1,6 +1,6 @@
 import { useState } from 'react';
 
-import { ApiError, changeAddress, quoteDelivery, suggestAddresses, useApi, type AddressSuggestion, type Order } from '@/api';
+import { ApiError, changeAddress, quoteDelivery, useApi, type AddressSuggestion, type Order } from '@/api';
 
 import { AddressField } from '../AddressField/AddressField';
 import { Button } from '../Button/Button';
@@ -24,11 +24,6 @@ export const AddressChange = ({ order, busy, setBusy, onSaved, onChanged, onKeep
   const [picked, setPicked] = useState<AddressSuggestion>();
   const [error, setError] = useState<ApiError>();
   const next = useApi(() => (picked ? quoteDelivery({ shopId: order.shopId, address: picked }) : Promise.resolve(undefined)), [picked]);
-  // The flight time of the current address: the order has no coordinates, so look it up the way the user chose it.
-  const now = useApi(async () => {
-    const here = (await suggestAddresses(order.address)).find((a) => a.label === order.address);
-    return here && quoteDelivery({ shopId: order.shopId, address: here });
-  }, [order.address]);
   const zoneError = [next.error, error].find((e) => e?.field === 'address')?.message;
   const otherError = error && error.field !== 'address' ? error.message : undefined;
 
@@ -47,7 +42,7 @@ export const AddressChange = ({ order, busy, setBusy, onSaved, onChanged, onKeep
 
   const price = next.data;
   const old = { amount: order.amount, taxes: order.taxes, total: order.amount + order.taxes };
-  const min = (m?: number) => (m === undefined ? '—' : `${m} min`);
+  const min = (m: number) => `${m} min`;
 
   return (
     <div className={s.form}>
@@ -63,7 +58,7 @@ export const AddressChange = ({ order, busy, setBusy, onSaved, onChanged, onKeep
           <div className={s.head}><span /><span>Now</span><span>New</span></div>
           <div><dt>Delivery</dt><dd>{usd(old.amount)}</dd><dd>{usd(price.amount)}</dd></div>
           <div><dt>Taxes</dt><dd>{usd(old.taxes)}</dd><dd>{usd(price.taxes)}</dd></div>
-          <div><dt>Flight time</dt><dd>{min(now.data?.etaMinutes)}</dd><dd>{min(price.etaMinutes)}</dd></div>
+          <div><dt>Flight time</dt><dd>{min(order.etaMinutes)}</dd><dd>{min(price.etaMinutes)}</dd></div>
           <div><dt>Total</dt><dd>{usd(old.total)}</dd><dd>{usd(price.total)}</dd></div>
         </dl>
       ) : next.loading ? <Spinner /> : null)}

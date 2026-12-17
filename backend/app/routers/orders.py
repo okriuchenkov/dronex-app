@@ -56,6 +56,7 @@ class OrderOut(Api):
     taxes: float
     discount: float
     version: int  # goes up when the content changes (the address): pay with the version the user saw
+    eta_minutes: int  # flight time of the current address, rounded like QuoteOut.eta_minutes
     uah_per_usd: str  # the invoice's rate: the client shows ₴ = round half up (cents × rate), kopiyky as mono is asked
 
 
@@ -65,7 +66,7 @@ def out(o: Order, shop: Shop) -> OrderOut:
         id=str(o.id), tracking_number=o.tracking_number, shop=shop.name, shop_id=str(shop.id),
         category=shop.category, status=orders.status(o, now), created_at=o.created_at, paid_at=o.paid_at,
         eta=orders.eta(o, now), address=o.address, amount=o.amount, taxes=o.taxes, discount=o.discount,
-        version=o.version, uah_per_usd=str(payments.uah_rate()))
+        version=o.version, eta_minutes=max(1, math.ceil(o.duration_s / 60)), uah_per_usd=str(payments.uah_rate()))
 
 
 @router.post("/quote")
