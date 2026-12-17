@@ -69,4 +69,23 @@ is not paid yet. The plain buttons come first; the M6 agent will call the same s
 
 ## 6. Production check
 
-TODO(coordinator): results
+Production ran `c83f45a`; checked on 2026-12-17.
+
+**The `prod-check` skill, all passed:** the site and `/api/health` answer 200; the production SHA equals `origin/main`; the
+CSP `connect-src` allows the `wss:` API; the API without the site gives `403`; a forged mono webhook gives `400`; "Try demo"
+gives `201` and its orders carry `uahPerUsd`, `version` and `etaMinutes`; `/api/me` returns `isDemo: true` for a demo
+account; WebSocket: no ticket `403`, a foreign `Origin` `403`, 6 `tick` in 6 s, a reused ticket `403`.
+
+**Address change, on an unpaid order of a demo account:**
+
+| Request | Answer |
+|---|---|
+| Quote for 1 Battery Park Plaza | 6.45 + 0.57 tax, 4 min |
+| `PATCH` that address with `version` 1 | `200`: the same amount, taxes and minutes as the quote, `version` 2 |
+| The same address again with `version` 1 | `200`, `version` 2, nothing changed |
+| Another address with `version` 1 | `409` `order_changed` |
+| An address outside the area | `422` "We don't deliver there yet" on `address` |
+| Card payment with the stale `version` 1 | `409` `order_changed`; the order stays `awaiting_payment` at the new price, nothing is charged |
+
+**Account deletion:** deleting a demo account gives `403` `demo_account`. Deleting a real account is pending the owner's
+manual check with a throwaway account (the result will be added here).
