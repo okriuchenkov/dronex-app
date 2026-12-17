@@ -22,7 +22,7 @@ notifications. We had to choose the stack, the way the browser talks to the API 
 - **Tests on a real backend, no mocks.** pytest works with the database `dronex_test_<h>`, Playwright e2e starts the API itself
   and the database `dronex_e2e_<h>` (`<h>` is a hash of the repository copy's path), and teardown deletes it. This way parallel worktrees
   share neither a database nor a port. A worktree takes its settings from `backend/.env` of the main copy (`app/envfile.py`).
-- **No GitHub Actions** (owner's decision 2026-12-15): all checks are run locally before a PR.
+- ~~**No GitHub Actions** (owner's decision 2026-12-15): all checks are run locally before a PR.~~ **Replaced on 2026-12-17:** GitHub Actions run `backend` and `web` checks on every PR (`.github/workflows/ci.yml`), because the repository is public and standard runners are free. Local checks before a PR stay.
 
 ## Rejected options
 

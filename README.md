@@ -1,5 +1,7 @@
 # Dronex
 
+[![CI](https://github.com/okriuchenkov/dronex-app/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/okriuchenkov/dronex-app/actions/workflows/ci.yml)
+
 Mobile web app for tracking parcels delivered by drones: sign-up and login, tracking by number, delivery payment, a live drone flight map, an AI delivery assistant, a profile with bank cards, notifications and promos, in dark and light themes.
 
 **Live demo:** https://dronex-app.vercel.app. Press the "Try demo" button (the first visit after idle can take up to a minute while the free-tier API wakes up).
@@ -70,7 +72,7 @@ npx playwright install chromium       # once, for e2e
 npm run lint && npm run build && npm run test:e2e
 ```
 
-e2e starts the API and a separate database `dronex_e2e_<h>` itself and deletes it after the run. GitHub Actions are not used.
+e2e starts the API and a separate database `dronex_e2e_<h>` itself and deletes it after the run. CI (`.github/workflows/ci.yml`) runs the same checks on every pull request: `backend` (pytest) and `web` (lint, build, e2e).
 
 ### Email: Mailpit and Resend
 

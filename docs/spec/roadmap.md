@@ -30,4 +30,4 @@ Security is a cross-cutting theme: the basic rules apply from M1 (no secrets in 
 and in M3 it is thought through as a whole, before money and the AI agent appear. Protection against prompt injection and limits
 on the agent's tools — additionally in M5–M6.
 
-CI in GitHub Actions is not used (owner's decision 2026-12-15): all checks are run locally before a PR.
+CI in GitHub Actions runs on every pull request (owner's decision 2026-12-17, replaces the decision of 2026-12-15): checks `backend` and `web`; local checks before a PR stay.

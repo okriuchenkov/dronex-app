@@ -31,4 +31,4 @@ If a plan step does not work as written, make the minimal correct fix and descri
 - Tests do not modify the demo user Julia (except the `demo-writes` project): make changes on a fresh user (`signUp`, `newCard`, `newOrder`).
 - Syncing with main — `git merge origin/main`; no rebase and no force-push.
 - Under load (parallel agents) tell a timeout from an error by re-running.
-- GitHub Actions are not used: all checks are local only.
+- CI (GitHub Actions, `.github/workflows/ci.yml`, checks `backend` and `web`) is the merge gate. Local checks before the PR stay; after the push dev-agent waits for green `backend` and `web` (`gh pr checks <PR> --watch`) before moving to In Review; review and QA look at the checks; the coordinator merges only with both checks green.
