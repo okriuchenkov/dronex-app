@@ -196,3 +196,12 @@ async def test_status_shows_own_tracking_number_only(client):
     with model(scripted(calls, lambda _: {"answer": "Checked.", "intent": "other"})):
         ev = await chat(client)
     assert [d["text"] for e, d in ev if e == "status"] == list(cases.values())
+
+
+def test_prompt_rules():
+    """Found with the real model: the answer kept the language of an earlier question, and a list of parcels in the
+    air came without the map button."""
+    p = " ".join(assistant.PROMPT.split())
+    assert "Answer in the language of the user's latest message" in p
+    assert 'put the delayed one (or the first one when none is delayed) in order_id with button "live_map"' in p
+    assert 'An answer about parcels in the air always sets order_id and button "live_map"' in p
