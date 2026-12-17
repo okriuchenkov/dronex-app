@@ -17,10 +17,10 @@ const SUGGESTIONS = ['Where is my parcel?', 'Why is it late?', 'Can I still canc
 const LIMITS = ['assistant_user_limit', 'assistant_ip_limit', 'assistant_service_limit', 'assistant_resting'];
 
 type Item = Omit<AssistantMessage, 'id'> & { id: string; pending?: boolean };
-interface Problem { code: string; message: string; question?: string }
+interface Problem { code: string; message: string; question?: string; cut?: boolean } // cut: a partial answer is on screen
 
 const Avatar = ({ big }: { big?: boolean }) => (
-  <span className={`${s.av} ${big ? s.big : ''}`}><Icon src="/icons/drone.svg" size={big ? 36 : 20} /></span>
+  <span className={`${s.av} ${big ? s.big : ''}`} data-theme="dark"><Icon src="/icons/drone.svg" size={big ? 36 : 20} /></span>
 );
 
 export const AssistantPage = ({ initial }: { initial: string }) => {
@@ -37,6 +37,7 @@ export const AssistantPage = ({ initial }: { initial: string }) => {
   const input = useRef<HTMLInputElement>(null);
   const loaded = useRef(false);
   const abort = useRef<AbortController>(undefined);
+  const busy = useRef(false); // state is a render behind: a double tap would start two turns
 
   useEffect(() => {
     if (stored && !loaded.current) {
@@ -53,26 +54,33 @@ export const AssistantPage = ({ initial }: { initial: string }) => {
 
   async function send(question: string, retry = false) {
     question = question.trim();
-    if (!question || running) return;
+    if (!question || busy.current) return;
+    busy.current = true;
     setText('');
     setProblem(undefined);
     setStatus('');
     setRunning(true);
     const id = crypto.randomUUID();
-    setItems((all) => [...(retry ? all.slice(0, -1) : all), { id, role: 'user', text: question, button: null }, { id: `${id}a`, role: 'assistant', text: '', button: null, pending: true }]);
+    // a retry drops the old question and whatever answered it (nothing, or a partial answer)
+    setItems((all) => [...(retry ? all.slice(0, all.findLastIndex((m) => m.role === 'user')) : all), { id, role: 'user', text: question, button: null }, { id: `${id}a`, role: 'assistant', text: '', button: null, pending: true }]);
     abort.current = new AbortController();
+    let streamed = false;
     await chat(question, (e) => {
       if (e.type === 'status') setStatus(e.text);
-      else if (e.type === 'delta') patch((m) => ({ ...m, text: m.text + e.text }));
+      else if (e.type === 'delta') {
+        streamed = true;
+        patch((m) => ({ ...m, text: m.text + e.text }));
+      }
       else if (e.type === 'button') patch((m) => ({ ...m, button: { kind: e.kind, orderId: e.orderId } }));
       else if (e.type === 'done') patch((m) => ({ ...m, text: e.text, pending: false })); // the stored answer, not the streamed one
       else if (e.type === 'error') {
         // nothing shown: the question was not saved, the bubble goes; a partly shown answer stays
-        setItems((all) => (all.at(-1)?.text ? all.map((m) => ({ ...m, pending: false })) : all.slice(0, -1)));
-        setProblem({ code: e.code, message: e.message, question });
+        setItems((all) => (streamed ? all.map((m) => ({ ...m, pending: false })) : all.slice(0, -1)));
+        setProblem({ code: e.code, message: e.message, question, cut: streamed });
       }
     }, abort.current.signal);
     setStatus('');
+    busy.current = false;
     setRunning(false);
     input.current?.focus();
   }
@@ -162,7 +170,7 @@ export const AssistantPage = ({ initial }: { initial: string }) => {
               <Avatar />
               <div className={`${s.bub} ${s.err}`} role="alert">
                 <span className={s.ni}><Icon src="/icons/alert.svg" size={22} /></span>
-                <div><b>{problem.code === 'assistant_busy' ? 'Please wait' : 'Something went wrong'}</b><small>{problem.code === 'assistant_busy' ? problem.message : `${problem.code === 'assistant_timeout' ? 'The answer took too long.' : 'The answer didn’t come through.'} Your question was not saved.`}</small></div>
+                <div><b>{problem.code === 'assistant_busy' ? 'Please wait' : 'Something went wrong'}</b><small>{problem.cut ? 'The answer was cut off.' : problem.code === 'assistant_busy' ? problem.message : `${problem.code === 'assistant_timeout' ? 'The answer took too long.' : 'The answer didn’t come through.'} Your question was not saved.`}</small></div>
               </div>
             </div>
             {problem.question && <button type="button" className={s.retry} onClick={() => send(problem.question!, true)}>Try again</button>}

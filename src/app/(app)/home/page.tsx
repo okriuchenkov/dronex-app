@@ -39,7 +39,7 @@ export default function Home() {
       <AppHeader search={{ value: query, onChange: setQuery }} />
       <main className={s.main}>
         <Link href="/assistant" className={s.ask}>
-          <span className={s.askAv}><Icon src="/icons/drone.svg" size={26} /></span>
+          <span className={s.askAv} data-theme="dark"><Icon src="/icons/drone.svg" size={26} /></span>
           <span className={s.askText}><b>Ask the assistant</b><small>Where is my parcel? Why is it late?</small></span>
           <Icon src="/icons/chevron-right.svg" size={20} />
         </Link>

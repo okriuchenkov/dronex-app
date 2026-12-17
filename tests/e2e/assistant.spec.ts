@@ -98,3 +98,22 @@ test('ask about this order from tracking', async ({ page }) => {
   await expect(page.getByLabel('Message')).toHaveValue(`Where is my parcel ${order.trackingNumber}?`);
   await expect(page.getByRole('heading', { name: 'How can I help?' })).toBeVisible(); // prefilled, not sent
 });
+
+test('an answer cut off mid-stream keeps the partial text and Try again leaves one question', async ({ page }) => {
+  await tryDemo(page);
+  await page.route('**/api/assistant/chat', (r) => r.fulfill({
+    status: 200,
+    contentType: 'text/event-stream',
+    body: 'event: delta\r\ndata: {"text":"Your parcel is"}\r\n\r\nevent: error\r\ndata: {"code":"assistant_failed","message":"Something went wrong, try again"}\r\n\r\n',
+  }), { times: 1 });
+  await page.goto('/assistant');
+  await send(page, 'Where is my parcel?');
+  await expect(page.getByText('Your parcel is', { exact: true })).toBeVisible();
+  await expect(page.getByText('The answer was cut off.')).toBeVisible();
+  await expect(page.getByText('Your question was not saved')).toHaveCount(0);
+  await shot(page, 'assistant-cut-off');
+  await page.getByRole('button', { name: 'Try again' }).click();
+  await expect(page.getByRole('link', { name: 'Open live map' })).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText('Where is my parcel?')).toHaveCount(1);
+  await expect(page.getByText('Your parcel is', { exact: true })).toHaveCount(0);
+});

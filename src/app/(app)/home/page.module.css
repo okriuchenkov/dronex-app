@@ -44,8 +44,8 @@
   height: 44px;
   border: 1px solid var(--color-border);
   border-radius: 50%;
-  background: #fff;
-  color: #101010;
+  background: var(--color-text); /* data-theme="dark" on the element */
+  color: var(--color-bg);
 }
 
 .askText {

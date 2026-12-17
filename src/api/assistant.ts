@@ -40,14 +40,14 @@ export async function chat(message: string, onEvent: (e: AssistantEvent) => void
     for (;;) {
       const { done, value } = await reader.read();
       if (done) break;
-      buf += value;
+      buf += value.replace(/\r\n/g, '\n');
       for (let i = buf.indexOf('\n\n'); i >= 0; i = buf.indexOf('\n\n')) {
         const frame = buf.slice(0, i);
         buf = buf.slice(i + 2);
         const type = /^event: (.+)$/m.exec(frame)?.[1];
         const data = /^data: (.*)$/m.exec(frame)?.[1];
         if (!type || data === undefined) continue;
-        onEvent({ type, ...JSON.parse(data) } as AssistantEvent);
+        onEvent({ ...JSON.parse(data), type } as AssistantEvent);
         if (type === 'done' || type === 'error') ended = true;
       }
     }

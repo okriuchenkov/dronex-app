@@ -82,8 +82,8 @@
   height: 32px;
   border: 1px solid var(--color-border);
   border-radius: 50%;
-  background: #fff;
-  color: #101010;
+  background: var(--color-text); /* data-theme="dark" on the element: a white disc with a dark icon in both themes */
+  color: var(--color-bg);
 }
 
 .big { width: 72px; height: 72px; margin-bottom: 8px; }
@@ -288,6 +288,6 @@
   color: var(--color-text-secondary);
 }
 
-.on { background: var(--color-accent); color: #fff; cursor: pointer; }
+.on { background: var(--color-accent); color: var(--color-on-accent); cursor: pointer; }
 
 .fine { margin: 10px 0 0; color: var(--color-text-secondary); font-size: 13px; text-align: center; }
