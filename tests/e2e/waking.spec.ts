@@ -70,5 +70,11 @@ test('focus returns to Try demo after the waking screen and an error', async ({ 
   await page.keyboard.press('Enter');
   await expect(page.getByText('Waking up the server…')).toBeVisible();
   await expect(page.getByText('Waking up the server…')).toBeHidden({ timeout: 10_000 });
+  await page.waitForTimeout(1500);
+  console.log('DEBUGFOCUS', JSON.stringify(await page.evaluate(() => ({
+    active: document.activeElement?.outerHTML.slice(0, 80), hasFocus: document.hasFocus(), vis: document.visibilityState,
+    inert: [...document.body.children].map((e) => e.tagName + ':' + (e as HTMLElement).inert),
+    dis: document.querySelector<HTMLButtonElement>('button.Button-module__e7WGRa__ghost')?.disabled, body: document.body.innerText.slice(0, 200),
+  }))));
   await expect(page.getByRole('button', { name: 'Try demo' })).toBeFocused();
 });

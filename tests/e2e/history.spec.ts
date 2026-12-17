@@ -24,6 +24,11 @@ test('months, sticky month, Load more by 10 with focus kept, end of list', async
   await expect(cards(page).first()).toContainText('Pet Supplies Plus'); // newest delivery first
   await shot(page, 'history');
 
+  // The next page comes after a pause, so that the busy state ("Loading…") is there to be seen on a fast machine too.
+  await page.route('**/api/history?*cursor=*', async (r) => {
+    await new Promise((done) => setTimeout(done, 700));
+    await r.continue();
+  });
   const more = page.getByRole('button', { name: 'Load more' });
   await more.focus();
   await more.press('Enter');
