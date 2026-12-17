@@ -4,7 +4,6 @@ import time
 import uuid
 from datetime import datetime, timedelta
 from typing import Annotated
-from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import StreamingResponse
@@ -65,7 +64,7 @@ def _question(v: str) -> str:
 
 class ChatIn(Api):
     message: Annotated[Text, AfterValidator(_question)]
-    time_zone: Annotated[str, Field(max_length=100)] | None = None  # IANA zone; read by the tools (M5 task 2)
+    time_zone: Annotated[str, Field(max_length=100)] | None = None  # IANA zone of the browser; UTC if unknown
 
 
 class ButtonOut(Api):
@@ -106,13 +105,14 @@ def _code(e: Exception) -> str:
     return "assistant_failed"
 
 
-async def _turn(user_id: uuid.UUID, slot: list[float], question: str, history: list, attempts: list[int]):
+async def _turn(user_id: uuid.UUID, slot: list[float], question: str, tz: str | None, history: list,
+                attempts: list[int]):
     sent = ""
     slot[0] = time.monotonic()  # the run starts now
     try:
         async with session_factory() as db:
             asked_at = clock.now()
-            deps = Deps(db=db, user_id=user_id, now=asked_at, tz=ZoneInfo("UTC"))
+            deps = Deps(db=db, user_id=user_id, now=asked_at, tz=assistant.zone(tz))
             asked = AssistantMessage(user_id=user_id, role="user", text=question, created_at=asked_at)
             try:
                 async for e in assistant.run_turn(deps, question, history):
@@ -137,12 +137,17 @@ async def _turn(user_id: uuid.UUID, slot: list[float], question: str, history: l
                     await limits.forgive(db, attempts)
                 yield _sse("error", {"code": code, "message": TEXTS[code]})
                 return
+            button = await assistant.checked_button(done.reply, deps)
             db.add_all([asked, AssistantMessage(
                 user_id=user_id, role="assistant", text=done.reply.answer, intent=done.reply.intent,
+                order_id=button and uuid.UUID(button["orderId"]), button=button and button["kind"],
                 tools=done.tools, usage=done.usage, model=settings.assistant_model, messages=done.messages,
                 created_at=clock.now())])
             await db.commit()
-            yield _sse("done", {})
+            if button:
+                yield _sse("button", button)
+            # The stored answer: after a validation retry it differs from the streamed deltas; the client shows this.
+            yield _sse("done", {"text": done.reply.answer})
     finally:
         _release(user_id, slot)
 
@@ -166,7 +171,8 @@ async def chat(body: ChatIn, user: AssistantUser, db: SessionDep, request: Reque
     except BaseException:
         _release(user.id, slot)
         raise
-    return StreamingResponse(_turn(user.id, slot, body.message, assistant.history_messages(rows[::-1]), attempts),
+    return StreamingResponse(_turn(user.id, slot, body.message, body.time_zone,
+                                   assistant.history_messages(rows[::-1]), attempts),
                              media_type="text/event-stream", headers={"X-Accel-Buffering": "no"})
 
 
