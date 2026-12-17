@@ -1,8 +1,17 @@
+import asyncio
 import json
+import uuid
+from datetime import timedelta
 
 import httpx
+import pytest
+from sqlalchemy import func, select
 
+from app import clock
+from app.db import Base, session_factory
 from app.main import app
+from app.models import AssistantMessage, Order, PasswordReset, Payment, Promo, PromoRedemption, User
+from app.seed import seed_catalog
 from test_auth import PASSWORD, login
 
 
@@ -124,3 +133,158 @@ async def test_email_change_ends_other_sessions(client):
         assert r.status_code == 200
         assert (await other.get("/api/auth/session")).status_code == 401
     assert (await client.get("/api/auth/session")).status_code == 200  # keep= spared the caller's own session
+
+
+# POST /api/me/delete
+
+PROCESSING = "A payment is still being processed. Try again in a few minutes."
+ON_THE_WAY = "You have a delivery on the way. Cancel it or wait until it arrives."
+CARD = {"holder": "Julia Mayer", "brand": "visa", "last4": "4242", "exp": "09/28"}
+
+
+def delete_me(client, password=PASSWORD):
+    return send(client, "POST", "/api/me/delete", {"currentPassword": password})
+
+
+async def user_id(email="julia@gmail.com"):
+    async with session_factory() as s:
+        return await s.scalar(select(User.id).where(User.email == email))
+
+
+async def leftovers(uid):
+    """The user's rows in every table with a user_id column, and the user row: a table added later is covered too."""
+    async with session_factory() as s:
+        counts = {t.name: await s.scalar(select(func.count()).select_from(t).where(t.c.user_id == uid))
+                  for t in Base.metadata.sorted_tables if "user_id" in t.c}
+        counts["users"] = await s.scalar(select(func.count()).select_from(User).where(User.id == uid))
+    return counts
+
+
+async def add_order(uid, payment_status="unpaid", departs_in=None):
+    """An order of the user. departs_in: paid, the drone leaves that long from now (negative: it left already)."""
+    async with session_factory() as s, s.begin():
+        shop = (await seed_catalog(s))["DXL"]
+        o = Order(user_id=uid, shop_id=shop.id, tracking_number=f"T{uuid.uuid4().hex[:10]}", address="a", lng=0, lat=0,
+                  amount=22, taxes=2, discount=0, route=[[0, 0], [1, 1]], duration_s=600, payment_status=payment_status)
+        if departs_in is not None:
+            o.paid_at, o.departs_at = clock.now(), clock.now() + departs_in
+        s.add(o)
+    return o
+
+
+async def test_delete_account_removes_everything(client):
+    await register(client)
+    uid = await user_id()
+    assert (await client.post("/api/realtime/ticket")).status_code == 200
+    assert (await send(client, "POST", "/api/cards", CARD)).status_code == 201
+    delivered = await add_order(uid, "paid", departs_in=timedelta(hours=-1))
+    await add_order(uid)
+    await add_order(uid, "cancelled")
+    async with session_factory() as s, s.begin():
+        now = clock.now()
+        s.add_all([Payment(order_id=delivered.id, user_id=uid, provider="demo_card", kind="payment", status="success",
+                           amount_usd=24),
+                   PromoRedemption(promo_id=await s.scalar(select(Promo.id).limit(1)), user_id=uid, order_id=delivered.id),
+                   PasswordReset(user_id=uid, token_hash="x", created_at=now, expires_at=now),
+                   AssistantMessage(user_id=uid, role="user", text="hi")])
+    before = await leftovers(uid)
+    assert all(before.values()), f"give the test a row in every user table, so it proves the cascade: {before}"
+    old = client.cookies["dronex_session"]
+
+    r = await delete_me(client)
+    assert r.status_code == 204 and r.content == b""
+    cookie = r.headers["set-cookie"].lower()
+    assert cookie.startswith("dronex_session=") and "max-age=0" in cookie and "httponly" in cookie  # as logout does
+    assert not any((await leftovers(uid)).values())
+
+    client.cookies.set("dronex_session", old)
+    assert (await client.get("/api/me")).status_code == 401
+    client.cookies.clear()
+    await register(client)  # the e-mail is free again
+    assert await user_id() != uid
+
+
+async def test_delete_requires_session(client):
+    assert (await delete_me(client)).status_code == 401
+
+
+async def test_delete_wrong_password_then_429(client):
+    await register(client)
+    uid = await user_id()
+    for password in ("", "wrong-pass-1", "x" * 1024, "wrong-pass-2", "wrong-pass-3"):
+        r = await delete_me(client, password)
+        assert r.status_code == 400 and r.json() == WRONG
+    r = await delete_me(client)  # the sixth try in 15 minutes, even with the right password
+    assert r.status_code == 429
+    assert (await leftovers(uid))["users"] == 1 and (await client.get("/api/me")).status_code == 200
+
+
+async def test_demo_account_cannot_be_deleted(client):
+    async with session_factory() as s, s.begin():
+        await seed_catalog(s)
+    assert (await client.post("/api/auth/demo")).status_code == 201
+    r = await delete_me(client, "anything-1")
+    assert r.status_code == 403 and r.json()["code"] == "demo_account"
+    assert (await client.get("/api/me")).status_code == 200
+
+
+@pytest.mark.parametrize("payment_status, departs_in, message", [
+    ("pending", None, PROCESSING),
+    ("cancelling", None, PROCESSING),
+    ("paid", timedelta(seconds=20), ON_THE_WAY),  # waiting for takeoff
+    ("paid", timedelta(seconds=-20), ON_THE_WAY),  # in flight
+])
+async def test_delete_refused_while_money_or_drone_moves(client, payment_status, departs_in, message):
+    await register(client)
+    uid = await user_id()
+    await add_order(uid)  # an unpaid order alone would not stop it
+    await add_order(uid, payment_status, departs_in)
+    r = await delete_me(client)
+    assert r.status_code == 409 and r.json() == {"message": message, "field": None, "code": None}
+    assert (await leftovers(uid))["orders"] == 2 and (await client.get("/api/me")).status_code == 200
+
+
+async def test_delete_refused_while_an_order_is_locked(client):
+    """A payment or refund at work holds its order's lock: the deletion does not wait for it (holding the user row
+    meanwhile could deadlock with it), it answers 409 at once and deletes nothing."""
+    await register(client)
+    uid = await user_id()
+    order = await add_order(uid)
+    async with session_factory() as s, s.begin():
+        await s.execute(select(Order.id).where(Order.id == order.id).with_for_update())
+        r = await asyncio.wait_for(delete_me(client), 5)
+        assert r.status_code == 409 and r.json()["message"] == PROCESSING
+    assert (await leftovers(uid))["orders"] == 1 and (await client.get("/api/me")).status_code == 200
+    assert (await delete_me(client)).status_code == 204  # the lock is gone: deleted
+
+
+def from_ip(ip):
+    return httpx.AsyncClient(transport=httpx.ASGITransport(app=app, client=(ip, 123)), base_url="http://test")
+
+
+async def test_delete_races_card_payment():
+    """Review Focus 1: deletion and a card payment at once end as "deleted, payment 401/404" or "paid, deletion 409",
+    never as a paid order that vanishes."""
+    seen = set()
+    for i in range(20):
+        async with from_ip(f"10.0.0.{i}") as c:  # sign-ups are limited per IP
+            await register(c, email=f"race{i}@x.io")
+            uid = await user_id(f"race{i}@x.io")
+            card = (await send(c, "POST", "/api/cards", CARD)).json()["id"]
+            order = await add_order(uid)
+
+            async def pay():
+                await asyncio.sleep(i * 0.01)  # deletion spends ~0.1 s on Argon2: shift the payment across it
+                return await send(c, "POST", f"/api/orders/{order.id}/pay", {"cardId": card})
+
+            d, p = await asyncio.gather(delete_me(c), pay())
+            if d.status_code == 204:
+                assert p.status_code in (401, 404), p.text
+                assert not any((await leftovers(uid)).values())
+            else:
+                assert (d.status_code, p.status_code) == (409, 200), (d.text, p.text)
+                assert d.json()["message"] in (ON_THE_WAY, PROCESSING)  # paid already, or caught paying
+                async with session_factory() as s:
+                    assert (await s.get(Order, order.id)).payment_status == "paid"
+            seen.add((d.status_code, p.status_code))
+    print("outcomes:", seen)

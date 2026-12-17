@@ -694,6 +694,28 @@ async def test_order_rate_gives_the_invoice_amount(client, clock, fake):
         await webhook(client, fake, invoice(r.json()["pageUrl"].rsplit("/", 1)[1], "failure", 1))  # frees the promo for the next
 
 
+# M5c.2, account deletion. One block at the end of the file, so parallel additions above merge cleanly.
+
+async def test_webhook_for_deleted_account_creates_nothing(client, clock, fake):
+    """Review Focus 2: a late signed webhook for an invoice of a deleted account gets the usual 200, nothing is created."""
+    from test_me import add_order, delete_me, user_id
+    clock.set(NOW)
+    await register(client)  # a fresh account, not the seeded one
+    uid = await user_id()
+    order = await add_order(uid)
+    r = await pay_mono(client, str(order.id))
+    assert r.status_code == 200, r.text
+    inv = r.json()["pageUrl"].rsplit("/", 1)[1]
+    assert (await webhook(client, fake, invoice(inv, "expired", 1))).status_code == 200
+    assert (await delete_me(client)).status_code == 204
+    for status, t in (("success", 2), ("reversed", 3)):
+        r = await webhook(client, fake, invoice(inv, status, t))
+        assert r.status_code == 200 and r.json() == {"ok": True}
+    async with session_factory() as s:
+        assert await s.scalar(select(func.count()).select_from(Order).where(Order.user_id == uid)) == 0
+        assert await s.scalar(select(func.count()).select_from(Payment).where(Payment.user_id == uid)) == 0
+
+
 # --- M5c.4: the address of an unpaid order changes; mono never takes a price the user did not see ---
 
 async def test_mono_pay_with_old_version_creates_no_invoice(client, clock, fake):
@@ -718,24 +740,27 @@ async def test_address_change_while_mono_takes_the_money_is_refused(client, cloc
 
 async def test_address_change_while_mono_creates_the_invoice_waits_and_is_refused(client, clock, fake, monkeypatch):
     """Review Focus 4: pay holds the row lock while mono creates the invoice; a change from another tab waits for it,
-    then sees the payment under way. The invoice is for the price the user saw."""
+    then sees the payment under way. The invoice is for the price the user saw. Events, not sleeps, order the steps."""
     from test_orders import BATTERY, patch_address
-    import time
     order_id, _ = await setup(client, clock)
     seen = await row(order_id)
-    real = fake.__call__
+    real, loop = fake.__call__, asyncio.get_running_loop()
+    entered, release = asyncio.Event(), asyncio.Event()
 
-    def slow(method, path, body=None):
+    def held(method, path, body=None):  # runs in a worker thread, like the real HTTP call
         if path == "/api/merchant/invoice/create":
-            time.sleep(0.3)  # runs in a worker thread, like the real HTTP call
+            loop.call_soon_threadsafe(entered.set)
+            asyncio.run_coroutine_threadsafe(release.wait(), loop).result(timeout=10)
         return real(method, path, body)
 
-    async def change_meanwhile():
-        await asyncio.sleep(0.1)
-        return await patch_address(client, order_id, BATTERY, 1)
-
-    monkeypatch.setattr(mono, "_call", slow)
-    paid_r, changed = await asyncio.gather(pay_mono(client, order_id, version=1), change_meanwhile())
+    monkeypatch.setattr(mono, "_call", held)
+    paying = asyncio.create_task(pay_mono(client, order_id, version=1))
+    await asyncio.wait_for(entered.wait(), 10)  # pay holds the row lock now
+    changing = asyncio.create_task(patch_address(client, order_id, BATTERY, 1))
+    await asyncio.sleep(0.2)
+    assert not changing.done()  # waits for the row lock
+    release.set()
+    paid_r, changed = await paying, await changing
     assert paid_r.status_code == 200, paid_r.text
     assert (changed.status_code, changed.json()["message"]) == (409, "This order is being paid")
     o = await row(order_id)
