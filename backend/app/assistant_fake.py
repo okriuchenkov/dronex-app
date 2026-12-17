@@ -10,13 +10,13 @@ PAUSE_S = 0.25  # between chunks: a buffering proxy shows as all deltas at once 
 CHUNK = 8  # characters of JSON per chunk
 
 
-async def reply_chunks(info: AgentInfo, reply: dict) -> AsyncIterator[DeltaToolCalls]:
-    """`reply` as the agent's output tool call, its JSON args streamed in pieces."""
+async def reply_chunks(reply: dict) -> AsyncIterator[str]:
+    """`reply` as the model's text: its JSON streamed in pieces, as Gemini writes a native structured output."""
     data = json.dumps(reply)
     for i in range(0, len(data), CHUNK):
         if i:
             await asyncio.sleep(PAUSE_S)
-        yield {0: DeltaToolCall(name=info.output_tools[0].name if i == 0 else None, json_args=data[i:i + CHUNK])}
+        yield data[i:i + CHUNK]
 
 
 def _cause(t: dict) -> str:
@@ -42,7 +42,7 @@ def _reply(tracks: list[dict]) -> dict:
             "order_id": shown and shown["id"], "button": shown and "live_map"}
 
 
-async def _script(messages: list[ModelMessage], info: AgentInfo) -> AsyncIterator[DeltaToolCalls]:
+async def _script(messages: list[ModelMessage], info: AgentInfo) -> AsyncIterator[str | DeltaToolCalls]:
     """The main scenario, "Where is my parcel and why is it late?": the parcels in the air, then each one's tracking
     (parallel calls in one request), then the reply built from the results. Never reads the question itself."""
     results = {p.tool_name: p.content for p in messages[-1].parts if isinstance(p, ToolReturnPart)}
@@ -51,13 +51,13 @@ async def _script(messages: list[ModelMessage], info: AgentInfo) -> AsyncIterato
     if not results:
         yield {0: DeltaToolCall("list_orders", json.dumps({"status": "in_progress"}), tool_call_id="list")}
     elif tracks:
-        async for chunk in reply_chunks(info, _reply(tracks)):
+        async for chunk in reply_chunks(_reply(tracks)):
             yield chunk
     elif flying := results["list_orders"]["orders"]:
         yield {i: DeltaToolCall("get_order_tracking", json.dumps({"order": o["trackingNumber"]}), tool_call_id=f"t{i}")
                for i, o in enumerate(flying)}
     else:
-        async for chunk in reply_chunks(info, {"answer": "You have no parcels in the air right now.",
+        async for chunk in reply_chunks({"answer": "You have no parcels in the air right now.",
                                                "intent": "where"}):
             yield chunk
 

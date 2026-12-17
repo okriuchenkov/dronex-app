@@ -30,7 +30,7 @@ def fast(monkeypatch):
 
 
 async def hello(messages, info):
-    async for chunk in assistant_fake.reply_chunks(info, {"answer": HELLO, "intent": "other"}):
+    async for chunk in assistant_fake.reply_chunks({"answer": HELLO, "intent": "other"}):
         yield chunk
 
 
@@ -68,7 +68,19 @@ def model(stream):
 async def test_chat_streams_and_stores(client, monkeypatch):
     monkeypatch.setattr(assistant_fake, "PAUSE_S", 0.01)
     me = await demo(client)
-    r = await chat(client)
+    seen = []
+
+    async def text_reply(messages, info):
+        seen.append(info)
+        async for chunk in assistant_fake.reply_chunks({"answer": HELLO, "intent": "other"}):
+            yield chunk
+
+    with model(text_reply):
+        r = await chat(client)
+    # The reply is the model's streamed text (Gemini sends an output tool call's args in one piece), tools stay on
+    (info,) = seen
+    assert info.model_request_parameters.output_mode == "native" and not info.output_tools
+    assert info.allow_text_output and info.function_tools
     assert r.status_code == 200, r.text
     assert r.headers["content-type"].startswith("text/event-stream")
     assert r.headers["x-accel-buffering"] == "no"
@@ -125,7 +137,7 @@ async def test_busy_409(client):
     async def slow(messages, info):
         started.set()
         await gate.wait()
-        async for chunk in assistant_fake.reply_chunks(info, {"answer": HELLO, "intent": "other"}):
+        async for chunk in assistant_fake.reply_chunks({"answer": HELLO, "intent": "other"}):
             yield chunk
 
     with model(slow):
@@ -151,7 +163,7 @@ async def gated():
         q = messages[-1].parts[-1].content
         ev(started, q).set()
         await asyncio.wait_for(ev(gates, q).wait(), 5)
-        async for chunk in assistant_fake.reply_chunks(info, {"answer": HELLO, "intent": "other"}):
+        async for chunk in assistant_fake.reply_chunks({"answer": HELLO, "intent": "other"}):
             yield chunk
 
     def send(client, q):
@@ -289,11 +301,9 @@ async def test_failure_after_text_is_stored(client):
     await demo(client)
 
     async def breaks(messages, info):
-        name = info.output_tools[0].name
-        from pydantic_ai.models.function import DeltaToolCall
-        yield {0: DeltaToolCall(name=name, json_args='{"answer": "Your parcel ')}
+        yield '{"answer": "Your parcel '
         await asyncio.sleep(0.01)
-        yield {0: DeltaToolCall(json_args="is in the ")}
+        yield "is in the "
         raise RuntimeError("connection reset")
 
     with model(breaks):
@@ -319,7 +329,7 @@ async def test_history_sent_to_model(client):
 
     async def capture(messages, info):
         seen.extend(messages)
-        async for chunk in assistant_fake.reply_chunks(info, {"answer": HELLO, "intent": "other"}):
+        async for chunk in assistant_fake.reply_chunks({"answer": HELLO, "intent": "other"}):
             yield chunk
 
     with model(capture):

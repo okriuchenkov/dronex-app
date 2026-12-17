@@ -3,9 +3,8 @@ import json
 import uuid
 from datetime import UTC, datetime
 
-from pydantic_ai.messages import ModelResponse, ToolCallPart, ToolReturnPart
+from pydantic_ai.messages import ModelResponse, TextPart, ToolReturnPart
 from pydantic_ai.models.function import DeltaToolCall
-from pydantic_ai.output import DEFAULT_OUTPUT_TOOL_NAME
 from sqlalchemy import update
 
 from app import assistant, assistant_fake
@@ -36,7 +35,7 @@ def scripted(calls: list[tuple[str, dict]], reply):
         if not returns:
             yield {i: DeltaToolCall(name, json.dumps(args), tool_call_id=f"c{i}") for i, (name, args) in enumerate(calls)}
             return
-        async for chunk in assistant_fake.reply_chunks(info, reply({p.tool_name: p.content for p in returns})):
+        async for chunk in assistant_fake.reply_chunks(reply({p.tool_name: p.content for p in returns})):
             yield chunk
     return stream
 
@@ -149,7 +148,7 @@ async def test_retry_after_invalid_reply(client):
         retried = len(messages) > 1  # pydantic-ai sent the validation error back
         reply = {"answer": "Second answer", "intent": "other"} if retried else {"answer": "First try text",
                                                                                  "intent": "bogus"}
-        async for chunk in assistant_fake.reply_chunks(info, reply):
+        async for chunk in assistant_fake.reply_chunks(reply):
             yield chunk
 
     with model(stream):
@@ -159,10 +158,15 @@ async def test_retry_after_invalid_reply(client):
     assert (await rows(me["email"]))[-1].text == "Second answer"
 
 
-def test_answer_from_dict_args():
-    """A provider may send the reply's arguments whole, as a dict, instead of streamed JSON text."""
-    part = ToolCallPart(DEFAULT_OUTPUT_TOOL_NAME, {"answer": "Whole", "intent": "other"})
-    assert assistant._answer(ModelResponse(parts=[part])) == "Whole"
+def test_answer_from_partial_text():
+    """The reply's JSON text may be cut anywhere while it streams."""
+    def answer(*texts):
+        return assistant._answer(ModelResponse(parts=[TextPart(t) for t in texts]))
+    assert answer('{"answer": "Your par') == "Your par"
+    assert answer('{"answer": "Your parcel", "inte') == "Your parcel"
+    assert answer('{"intent": "where", "answer": "A') == "A"
+    assert answer('{"answ') == answer("") == answer("{") == answer('{"answer": 5}') == answer("not json") == ""
+    assert answer('{"answer": "Two ', 'parts"}') == "Two parts"
 
 
 async def test_parallel_tool_calls_in_first_request(client):

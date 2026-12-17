@@ -9,11 +9,10 @@ from typing import Literal
 from zoneinfo import ZoneInfo
 
 from pydantic import BaseModel
-from pydantic_ai import Agent, UsageLimits
+from pydantic_ai import Agent, NativeOutput, UsageLimits
 from pydantic_ai.messages import (FunctionToolCallEvent, ModelMessage, ModelMessagesTypeAdapter, ModelRequest,
-                                  ModelResponse, TextPart, ToolCallPart, UserPromptPart)
+                                  ModelResponse, TextPart, UserPromptPart)
 from pydantic_ai.models import Model
-from pydantic_ai.output import DEFAULT_OUTPUT_TOOL_NAME
 from pydantic_core import from_json
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -81,7 +80,11 @@ class DoneEvent:
 def agent() -> Agent[Deps, Reply]:
     # No model here: run_turn picks it from the settings per run, so the agent is built once.
     from app.assistant_tools import TOOLS  # they import Deps from here
-    return Agent(output_type=Reply, deps_type=Deps, instructions=PROMPT, tools=TOOLS, name="dronex-assistant")
+    # NativeOutput: the reply is the model's text, constrained to Reply's JSON schema, so Gemini streams it token by
+    # token; as an output tool call (the default) Gemini sends the whole args in one chunk. Gemini 3+ allows a
+    # response schema together with function tools (pydantic-ai's google_supports_tool_combination).
+    return Agent(output_type=NativeOutput(Reply), deps_type=Deps, instructions=PROMPT, tools=TOOLS,
+                 name="dronex-assistant")
 
 
 @functools.cache
@@ -127,18 +130,12 @@ def _status(tool: str, args: dict) -> str:
 
 
 def _answer(response: ModelResponse) -> str:
-    """The `answer` of the output tool call streamed so far (the JSON args may be cut anywhere)."""
-    for p in response.parts:
-        if isinstance(p, ToolCallPart) and p.tool_name == DEFAULT_OUTPUT_TOOL_NAME:
-            args = p.args  # verbatim: args_as_json_str() turns a partial fragment into {"INVALID_JSON": ...}
-            try:
-                if isinstance(args, str):
-                    args = from_json(args, allow_partial="trailing-strings")
-                answer = args.get("answer")
-            except (ValueError, AttributeError):
-                return ""
-            return answer if isinstance(answer, str) else ""
-    return ""
+    """The `answer` of the reply JSON streamed so far as the response's text (it may be cut anywhere)."""
+    try:
+        answer = from_json(response.text or "", allow_partial="trailing-strings").get("answer")
+    except (ValueError, AttributeError):
+        return ""
+    return answer if isinstance(answer, str) else ""
 
 
 async def run_turn(deps: Deps, question: str, history: list[ModelMessage]
