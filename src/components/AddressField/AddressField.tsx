@@ -3,17 +3,18 @@ import { useId, useState } from 'react';
 import { suggestAddresses, useApi, type AddressSuggestion } from '@/api';
 
 import { Icon } from '../Icon/Icon';
-import s from './OrderDeliveryPage.module.css';
-import { Problem } from './Problem';
+import { Problem } from '../OrderDeliveryPage/Problem';
+import s from './AddressField.module.css';
 
 interface AddressFieldProps {
   initial: string;
   error?: string; // out-of-zone message from the API (field "address")
   onSelect: (a: AddressSuggestion) => void;
+  disabled?: boolean;
   onEdit: () => void; // the user changed the text: the chosen address (and its error) no longer apply
 }
 
-export const AddressField = ({ initial, error, onSelect, onEdit }: AddressFieldProps) => {
+export const AddressField = ({ initial, error, disabled, onSelect, onEdit }: AddressFieldProps) => {
   const [text, setText] = useState(initial);
   const [typed, setTyped] = useState(false);
   const id = useId();
@@ -41,6 +42,7 @@ export const AddressField = ({ initial, error, onSelect, onEdit }: AddressFieldP
           aria-label="Enter delivery address"
           autoComplete="off"
           autoFocus={!initial}
+          disabled={disabled}
           aria-invalid={error ? true : undefined}
           aria-describedby={error ? id : undefined}
         />
@@ -53,7 +55,6 @@ export const AddressField = ({ initial, error, onSelect, onEdit }: AddressFieldP
       {error ? (
         <div id={id} className={s.fieldError}>
           <p className={s.errorText}>{error}</p>
-          <p className={s.muted}>Choose an address south of Houston St</p>
         </div>
       ) : !typed || !query ? (
         <p className={s.hint}>Start typing a street and number in Lower Manhattan.</p>

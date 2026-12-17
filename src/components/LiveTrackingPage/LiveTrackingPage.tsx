@@ -133,7 +133,12 @@ export const LiveTrackingPage = ({ orderId }: { orderId: string }) => {
           <Icon src="/icons/drone.svg" size={22} />
           Ask about this order
         </Link>
-        {canCancel && <Button variant="danger" onClick={() => setAsking(true)}>Cancel order</Button>}
+        {canCancel && (
+          <>
+            <Button variant="danger" onClick={() => setAsking(true)}>Cancel order</Button>
+            <p className={s.help}>Need another address? Cancel for a full refund and order again.</p>
+          </>
+        )}
       </section>
       <ConfirmDialog
         open={asking}

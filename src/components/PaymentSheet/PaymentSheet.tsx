@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useEffect, useState, type FormEvent } from 'react';
 
-import { ApiError, listCards, payOrder, payWithMono, quote, uahTotal, useApi, type Order, type Promo } from '@/api';
+import { ApiError, listCards, getOrder, payOrder, payWithMono, quote, uahTotal, useApi, type Order, type Promo } from '@/api';
 
 import { BottomSheet } from '../BottomSheet/BottomSheet';
 import { Button } from '../Button/Button';
@@ -11,6 +11,7 @@ import { Icon } from '../Icon/Icon';
 import { Spinner } from '../Spinner/Spinner';
 import { TextField } from '../TextField/TextField';
 
+import { AddressChange } from './AddressChange';
 import s from './PaymentSheet.module.css';
 
 interface PaymentSheetProps {
@@ -23,20 +24,30 @@ interface PaymentSheetProps {
 
 const usd = (n: number) => `$${Number.isInteger(n) ? n : n.toFixed(2)}`;
 
-type FormProps = Omit<PaymentSheetProps, 'open' | 'onClose'> & { busy: boolean; setBusy: (b: boolean) => void };
+type FormProps = Omit<PaymentSheetProps, 'open' | 'onClose'> & { busy: boolean; setBusy: (b: boolean) => void; editing: boolean; setEditing: (e: boolean) => void };
 
 export const PaymentSheet = ({ open, onClose, ...props }: PaymentSheetProps) => {
   const [busy, setBusy] = useState(false);
+  const [editing, setEditing] = useState(false); // the address step replaces the payment form
   // No closing mid-payment: Esc/backdrop + reopen would be a second way to pay twice.
   return (
-    <BottomSheet open={open} onClose={() => !busy && onClose()} title="Payment">
+    <BottomSheet open={open} onClose={() => !busy && onClose()} title={editing ? 'Delivery address' : 'Payment'}>
       {/* rendered only while open: the CVV lives in this form's state and is dropped on close */}
-      <PaymentForm {...props} busy={busy} setBusy={setBusy} />
+      <PaymentForm {...props} busy={busy} setBusy={setBusy} editing={editing} setEditing={setEditing} />
     </BottomSheet>
   );
 };
 
-const PaymentForm = ({ order, promo, onPaid, busy, setBusy }: FormProps) => {
+const PaymentForm = ({ order: first, promo, onPaid, busy, setBusy, editing, setEditing }: FormProps) => {
+  // The order as the server has it: the list's copy may be old. A newer version (another tab, or our 409) shows the banner;
+  // our own save moves `order` forward first, so the answer to the refetch is not newer than it.
+  const [order, setOrder] = useState(first);
+  const [changed, setChanged] = useState(false);
+  const fresh = useApi(() => getOrder(first.id), [first.id]);
+  if (fresh.data && fresh.data.version > order.version) {
+    setOrder(fresh.data);
+    setChanged(true);
+  }
   const { data: cards } = useApi(listCards, []);
   const card = cards?.find((c) => c.isDefault) ?? cards?.[0];
   const [method, setMethod] = useState<'mono' | 'card'>('mono');
@@ -57,20 +68,46 @@ const PaymentForm = ({ order, promo, onPaid, busy, setBusy }: FormProps) => {
     if (busy || (method === 'card' && !card)) return;
     setBusy(true);
     setError(undefined);
+    setChanged(false);
     try {
+      // always the version the sheet shows: a price the user did not see is never charged
       if (method === 'mono') {
-        window.location.assign((await payWithMono(order.id, promo?.id)).pageUrl);
+        window.location.assign((await payWithMono(order.id, order.version, promo?.id)).pageUrl);
         return; // busy stays on until the page changes
       }
-      onPaid(await payOrder(order.id, { cardId: card!.id, cvv, promoId: promo?.id }));
+      onPaid(await payOrder(order.id, { cardId: card!.id, cvv, promoId: promo?.id, version: order.version }));
     } catch (err) {
+      if (err instanceof ApiError && err.code === 'order_changed') {
+        setChanged(true);
+        fresh.reload();
+        setBusy(false);
+        return;
+      }
       setError(err instanceof ApiError ? err : new ApiError(500, 'Something went wrong'));
     }
     setBusy(false);
   }
 
+  if (editing) {
+    return (
+      <AddressChange
+        order={order}
+        busy={busy}
+        setBusy={setBusy}
+        onSaved={(o) => { setOrder(o); setChanged(false); setEditing(false); }}
+        onChanged={() => { setChanged(true); fresh.reload(); setEditing(false); }}
+        onKeep={() => setEditing(false)}
+      />
+    );
+  }
+
   return (
     <form className={s.form} onSubmit={submit} noValidate>
+      {changed && <p role="alert" className={s.banner}><b>The order has changed.</b>Check the new price.</p>}
+      <div className={s.deliver}>
+        <div className={s.text}><small>Deliver to</small><b>{order.address}</b></div>
+        <button type="button" className={s.link} aria-label="Change address" disabled={busy} onClick={() => setEditing(true)}>Change</button>
+      </div>
       <fieldset className={s.group}>
         <legend className={s.legend}>Payment method</legend>
         <label className={s.opt}>

@@ -114,7 +114,6 @@ test('Times Square is out of the zone: the error sits under the field', async ({
   await page.getByRole('button', { name: /1560 Broadway/ }).click();
 
   await expect(page.getByText("We don't deliver there yet")).toBeVisible();
-  await expect(page.getByText('Choose an address south of Houston St')).toBeVisible();
   await expect(field).toHaveAttribute('aria-invalid', 'true');
   await expect(field).toHaveValue('1560 Broadway, Times Square, New York');
   await shot(page, 'order-out-of-zone');
