@@ -67,6 +67,9 @@ export default defineConfig({
         // A MONO_TOKEN from backend/.env would reach the real mono: the stub instead.
         MONO_TOKEN: monoToken,
         MONO_API_URL: monoUrl,
+        // The scripted offline model (no key, no Google): the main scenario for a "Try demo" user.
+        ASSISTANT_MODEL: 'test',
+        GEMINI_API_KEY: '',
       },
     },
     {

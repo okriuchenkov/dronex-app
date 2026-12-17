@@ -76,7 +76,7 @@ export async function api<T>(method: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE'
     if (!res.ok) {
       if (res.status === 401) window.dispatchEvent(new Event('dronex:signed-out'));
       const e = await res.json().catch(() => ({}));
-      throw new ApiError(res.status, e.message || 'Something went wrong, try again', e.field ?? undefined);
+      throw new ApiError(res.status, e.message || 'Something went wrong, try again', e.field ?? undefined, e.code ?? undefined);
     }
     if (method !== 'GET' && !readOnly) invalidate(); // readOnly: a POST that changes nothing (quote), else useApi would refetch it forever
     return (res.status === 204 || res.status === 202 ? undefined : await res.json()) as T;

@@ -1,10 +1,12 @@
 'use client';
 
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 
 import { listOrders, matchesQuery, useApi, type Order } from '@/api';
 import { AppHeader } from '@/components/AppHeader/AppHeader';
+import { Icon } from '@/components/Icon/Icon';
 import { EmptyState } from '@/components/EmptyState/EmptyState';
 import { LoadError } from '@/components/LoadError/LoadError';
 import { ParcelCard } from '@/components/ParcelCard/ParcelCard';
@@ -36,6 +38,11 @@ export default function Home() {
     <div className={s.page}>
       <AppHeader search={{ value: query, onChange: setQuery }} />
       <main className={s.main}>
+        <Link href="/assistant" className={s.ask}>
+          <span className={s.askAv}><Icon src="/icons/drone.svg" size={26} /></span>
+          <span className={s.askText}><b>Ask the assistant</b><small>Where is my parcel? Why is it late?</small></span>
+          <Icon src="/icons/chevron-right.svg" size={20} />
+        </Link>
         {!orders && (error ? <LoadError what="orders" onRetry={reload} /> : <Spinner />)}
         {orders && searching && !found.length && <EmptyState title="Nothing found" text="Check the tracking number" />}
         {orders && sections.map(({ status, title, action, empty, text }) => {

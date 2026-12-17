@@ -127,6 +127,10 @@ export const LiveTrackingPage = ({ orderId }: { orderId: string }) => {
             );
           })}
         </ul>
+        <Link href={`/assistant?q=${encodeURIComponent(`Where is my parcel ${found.trackingNumber}?`)}`} className={s.ask}>
+          <Icon src="/icons/drone.svg" size={22} />
+          Ask about this order
+        </Link>
         {canCancel && <Button variant="danger" onClick={() => setAsking(true)}>Cancel order</Button>}
       </section>
       <ConfirmDialog

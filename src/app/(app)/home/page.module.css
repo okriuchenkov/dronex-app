@@ -11,3 +11,48 @@
 .main {
   padding: 32px 12px calc(100px + env(safe-area-inset-bottom));
 }
+
+.ask {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 72px;
+  margin-bottom: 24px;
+  padding: 0 16px 0 14px;
+  border: 1px solid var(--color-accent);
+  border-radius: 16px;
+  background: var(--color-surface);
+  color: var(--color-text);
+  text-decoration: none;
+}
+
+:global(:root[data-theme='dark']) .ask {
+  background: var(--color-surface-2);
+}
+
+.ask:focus-visible {
+  outline: 2px solid var(--color-link);
+  outline-offset: 2px;
+}
+
+.askAv {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border: 1px solid var(--color-border);
+  border-radius: 50%;
+  background: #fff;
+  color: #101010;
+}
+
+.askText {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+}
+
+.askText b { font: 700 17px var(--font-heading), sans-serif; }
+.askText small { margin-top: 2px; color: var(--color-text-secondary); font-size: 14px; }
