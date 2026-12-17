@@ -162,3 +162,17 @@ async def test_tools_do_not_write(client):
             await tool(c, flying)
         assert not (c.deps.db.new or c.deps.db.dirty or c.deps.db.deleted)
         await c.deps.db.commit()  # a pending write would fail here in the read-only transaction
+
+
+def test_legacy_zone_names_without_system_data():
+    """Like the slim Docker image, which has no system zone files: the `tzdata` package must resolve old names
+    (Chrome still sends Europe/Kiev)."""
+    import zoneinfo
+    zoneinfo.reset_tzpath(to=[])
+    ZoneInfo.clear_cache()
+    try:
+        for name in ("Europe/Kiev", "Asia/Calcutta", "Europe/Kyiv"):
+            assert zone(name).key == name, name
+    finally:
+        zoneinfo.reset_tzpath()
+        ZoneInfo.clear_cache()

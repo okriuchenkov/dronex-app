@@ -12,6 +12,7 @@ dependencies = [
     "pydantic-ai-slim[google]>=2.81.0",
     "pydantic-settings>=2.16.4",
     "sqlalchemy[asyncio]>=2.1.10",
+    "tzdata>=2026.6",
     "uvicorn>=0.57.0",
     "websockets>=17.4",
 ]
