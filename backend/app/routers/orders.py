@@ -10,7 +10,7 @@ from datetime import datetime, timedelta
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Query, Request
+from fastapi import APIRouter, Header, Query, Request
 from pydantic import AfterValidator, Field, model_validator
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
@@ -107,8 +107,25 @@ async def quote(body: OrderIn, _: CurrentUser, db: SessionDep) -> QuoteOut:
     return QuoteOut(amount=amount, taxes=taxes, total=amount + taxes, eta_minutes=max(1, math.ceil(duration / 60)))
 
 
+async def replay(db: SessionDep, user, key: uuid.UUID, body: OrderIn) -> OrderOut | None:
+    """The order this user already made with this key (the same details), None if there is none; other details: 409."""
+    row = (await db.execute(select(Order, Shop).join(Shop).where(Order.user_id == user.id,
+                                                                 Order.idempotency_key == key))).first()
+    if not row:
+        return None
+    o, shop = row
+    a = body.address
+    if (str(o.shop_id), o.lng, o.lat) != (body.shop_id.lower(), a.lng, a.lat):
+        raise ApiError(409, "This order was already created with other details")
+    return out(o, shop)
+
+
 @router.post("", status_code=201)
-async def create(body: OrderIn, user: CurrentUser, db: SessionDep) -> OrderOut:
+async def create(body: OrderIn, user: CurrentUser, db: SessionDep,
+                 idempotency_key: Annotated[uuid.UUID | None, Header()] = None) -> OrderOut:
+    """Idempotency-Key (optional): the same key from the same user gives back the order it made, never a second one."""
+    if idempotency_key and (again := await replay(db, user, idempotency_key, body)):
+        return again
     shop, amount, taxes, duration, route = await plan(db, body)
     for _ in range(5):  # ~6e11 numbers: a collision is practically impossible, the unique index is the backstop
         track = "DX" + "".join(random.choices(string.digits, k=9)) + "".join(random.choices(string.ascii_uppercase, k=2))
@@ -118,8 +135,14 @@ async def create(body: OrderIn, user: CurrentUser, db: SessionDep) -> OrderOut:
         raise ApiError(503, "Try again")
     order = Order(user_id=user.id, shop_id=shop.id, tracking_number=track, address=body.address.label,
                   lng=body.address.lng, lat=body.address.lat, amount=amount, taxes=taxes, discount=0,
-                  route=route, duration_s=duration)
-    db.add(order)
+                  route=route, duration_s=duration, idempotency_key=idempotency_key)
+    try:
+        async with db.begin_nested():  # a savepoint: a full rollback() would expire `user` and break the session
+            db.add(order)
+    except IntegrityError:
+        if not idempotency_key or not (again := await replay(db, user, idempotency_key, body)):
+            raise
+        return again  # a parallel request with the same key won the unique index
     await db.commit()
     return out(order, shop)
 

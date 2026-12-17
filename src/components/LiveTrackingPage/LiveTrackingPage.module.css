@@ -164,3 +164,9 @@
   outline: 2px solid var(--color-link);
   outline-offset: 2px;
 }
+
+.stale {
+  margin: 0 0 12px;
+  color: var(--color-text-secondary);
+  font-size: 14px;
+}
