@@ -79,5 +79,5 @@ task-planner sets the `needs-design` label; while it is present, dev-agent does 
    `dev-agent`, `qa-agent` and `design-agent` are declared with `isolation: worktree` — every launch gets its own worktree
    in `.claude/worktrees/` and does not touch other branches. `review-agent` also works in its own copy: `uv sync`, its own databases `dronex_test_<h>` and `dronex_e2e_<h>`, as in its instructions.
    Then, as tasks appear in the queues, `review-agent` and `qa-agent` are launched.
-4. Tasks in Ready to Merge are merged by the coordinator itself (without asking the owner), who then reports. Ask the owner only about new packages, data deletion, secrets and changes outside the task.
+4. Tasks in Ready to Merge are merged by the coordinator itself (without asking the owner), who then reports. After the merge the coordinator removes the worktrees of that task's agents (`git worktree remove .claude/worktrees/<agent-…>`, each about 1 GB with `node_modules`, `.venv` and `.next`); the owner deletes the local branches. Ask the owner only about new packages, data deletion, secrets and changes outside the task.
 5. Checks before a PR are local (we do not use GitHub Actions): `docker compose up -d db && cd backend && uv run pytest`, then `npm run lint && npm run build && npm run test:e2e`.
