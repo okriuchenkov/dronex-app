@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useId, useRef } from 'react';
+import { useEffect, useId, useRef, type ReactNode } from 'react';
 
 import { Button } from '../Button/Button';
 
@@ -14,12 +14,14 @@ interface ConfirmDialogProps {
   keep: string;
   busy?: boolean;
   error?: string;
+  children?: ReactNode; // extra body between the text and the buttons (a list, a field)
+  confirmDisabled?: boolean;
   onConfirm: () => void;
   onClose: () => void;
 }
 
 // Native <dialog> as in BottomSheet (focus trap, Esc, focus back). Focus starts on the safe action.
-export const ConfirmDialog = ({ open, title, text, confirm, keep, busy, error, onConfirm, onClose }: ConfirmDialogProps) => {
+export const ConfirmDialog = ({ open, title, text, confirm, keep, busy, error, children, confirmDisabled, onConfirm, onClose }: ConfirmDialogProps) => {
   const id = useId();
   const ref = useRef<HTMLDialogElement>(null);
 
@@ -28,7 +30,7 @@ export const ConfirmDialog = ({ open, title, text, confirm, keep, busy, error, o
     if (!d) return;
     if (open && !d.open) {
       d.showModal();
-      d.querySelector<HTMLElement>('button:last-of-type')?.focus(); // the safe action (autofocus fires before the dialog is open)
+      [...d.querySelectorAll('button')].at(-1)?.focus(); // the safe action: the last button (autofocus fires before the dialog is open)
     }
     if (!open && d.open) d.close();
   }, [open]);
@@ -39,9 +41,10 @@ export const ConfirmDialog = ({ open, title, text, confirm, keep, busy, error, o
         <div className={s.card}>
           <h2 id={id} className={s.title}>{title}</h2>
           <p className={s.text}>{text}</p>
+          {children}
           {error && <p role="alert" className={s.error}>{error}</p>}
           <div className={s.buttons}>
-            <Button onClick={onConfirm} loading={busy}>{confirm}</Button>
+            <Button onClick={onConfirm} loading={busy} disabled={confirmDisabled}>{confirm}</Button>
             <Button variant="ghost" onClick={onClose} disabled={busy}>{keep}</Button>
           </div>
         </div>

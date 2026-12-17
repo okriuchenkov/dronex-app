@@ -274,3 +274,49 @@ button.edit {
   font: 700 14px var(--font-body), sans-serif;
   cursor: pointer;
 }
+
+/* Delete account (m5c): quiet text button under "Save changes" and the body of its dialog */
+.quiet {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 44px;
+  margin-top: 6px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-link);
+  font: inherit;
+  font-size: 16px;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  cursor: pointer;
+}
+
+.dlgList {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding-left: 20px;
+  color: var(--color-text);
+  text-align: left;
+  font-size: 16px;
+}
+
+.dlgNote { margin: 0; color: var(--color-text-secondary); font-size: 16px; }
+
+.refuse {
+  align-self: stretch;
+  margin: 0;
+  padding: 12px 14px;
+  border: 1px solid var(--color-link);
+  border-radius: 10px;
+  color: var(--color-link);
+  font-size: 14px;
+  line-height: 1.4;
+  text-align: left;
+}
+
+.dlgField { align-self: stretch; min-width: 0; margin: 0; padding: 0; border: 0; text-align: left; }

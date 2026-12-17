@@ -9,3 +9,8 @@ export async function getMe(): Promise<User> {
 export async function updateMe(patch: { name?: string; email?: string; currentPassword?: string }): Promise<User> {
   return api<User>('PATCH', '/me', patch);
 }
+
+// 204: the account is gone and the session cookie is cleared. 400 on currentPassword, 409 and 429 carry the text to show.
+export async function deleteAccount(currentPassword: string): Promise<void> {
+  await api('POST', '/me/delete', { currentPassword });
+}
