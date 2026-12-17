@@ -53,7 +53,7 @@ test('a request hanging for 90 s ends in "Try again", not in an endless spinner'
   await page.route('**/api/me', () => {}); // never answers
   await page.clock.install();
   await page.goto('/profile');
-  await expect(page.getByText('Waking up the server…')).toBeVisible({ timeout: 10_000 }).catch(() => {});
+  await expect(page.getByText('Waking up the server…')).toBeVisible({ timeout: 10_000 }); // the request is under way and its 90 s timer is set
   await page.clock.fastForward(91_000);
   await expect(page.getByText('Waking up the server…')).toBeHidden();
   await expect(page.getByRole('alert').filter({ hasText: 'Couldn’t load your profile.' })).toBeVisible();
