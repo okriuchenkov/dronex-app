@@ -167,7 +167,9 @@ own code, as the rest of the API: `403 assistant_demo_only`, `503 assistant_unav
 (the rules are checked one by one, or `limits.hit` learns to say which rule fired). The `error` event is only for what
 happens after the stream opened: Google's daily quota (`assistant_resting`) or per-minute limit
 (`assistant_rate_limited`, "try again in a minute"), the request cap or the 30 s timeout
-(`assistant_timeout`), any other model failure (`assistant_failed`).
+(`assistant_timeout`), Google answering 503 "unavailable" (`assistant_overloaded`, "busy right now — try again in a
+minute"; before any text the turn is retried up to twice, after 1 s and 3 s, inside the same 30 s timeout; the attempt
+is forgiven if all fail), any other model failure (`assistant_failed`).
 
 The browser reads it with `fetch` and a stream reader (`EventSource` cannot `POST`). The first plan task checks that
 Vercel's proxy rewrite passes the stream through without buffering; if it buffers, that task finds the fix before the

@@ -56,7 +56,7 @@ export const AssistantPage = ({ initial }: { initial: string }) => {
   useEffect(() => { if (stored && initial) input.current?.focus(); }, [stored, initial]);
 
   const limited = LIMITS.includes(problem?.code ?? '');
-  const notice = limited || problem?.code === 'assistant_rate_limited'; // per minute: the notice, the input stays
+  const notice = limited || !problem?.cut && ['assistant_rate_limited', 'assistant_overloaded'].includes(problem?.code ?? ''); // per minute / busy: the notice, the input stays
   const patch = (fn: (m: Item) => Item) => setItems((all) => all.map((m, i) => (i === all.length - 1 ? fn(m) : m)));
 
   async function send(question: string, retry = false) {

@@ -8,7 +8,7 @@ from types import SimpleNamespace
 
 import pytest
 from pydantic_ai._model_errors import google_status_error
-from pydantic_ai.exceptions import ModelHTTPError
+from pydantic_ai.exceptions import ModelHTTPError, ModelUnavailableError
 from pydantic_ai.messages import ModelRequest, ModelResponse, TextPart, UserPromptPart
 from pydantic_ai.models.function import FunctionModel
 from sqlalchemy import delete, func, select
@@ -299,6 +299,62 @@ async def test_google_429_before_text_forgiven(client, error, code, message):
     async with session_factory() as s:
         assert await s.scalar(select(func.count()).select_from(Attempt).where(Attempt.kind.like("assistant_%"))) == 0
     assert events((await chat(client)).text)[-1] == ("done", {"text": HELLO})  # the next message works
+
+
+def flaky(failures: int, after_text: str = ""):
+    """A model that is unavailable `failures` times (optionally after some text), then answers; `calls` counts attempts."""
+    calls = []
+
+    async def stream(messages, info):
+        calls.append(1)
+        if len(calls) <= failures:
+            if after_text:
+                yield after_text
+                await asyncio.sleep(0.01)
+            raise ModelUnavailableError("gemini", "503 UNAVAILABLE")
+        async for chunk in assistant_fake.reply_chunks({"answer": HELLO, "intent": "other"}):
+            yield chunk
+
+    return stream, calls
+
+
+@pytest.fixture
+def no_wait(monkeypatch):
+    monkeypatch.setattr(assistant_router, "RETRY_S", (0.0, 0.0))
+
+
+async def test_unavailable_once_is_retried(client, no_wait):
+    await demo(client)
+    stream, calls = flaky(1)
+    with model(stream):
+        r = await chat(client)
+    assert events(r.text)[-1] == ("done", {"text": HELLO})
+    assert len(calls) == 2
+    assert [m.role for m in await rows()] == ["user", "assistant"]
+
+
+async def test_unavailable_always_is_overloaded_and_forgiven(client, no_wait):
+    await demo(client)
+    stream, calls = flaky(9)
+    with model(stream):
+        r = await chat(client)
+    assert events(r.text) == [("error", {"code": "assistant_overloaded",
+                                         "message": "The assistant is busy right now — try again in a minute"})]
+    assert len(calls) == 3
+    assert await rows() == []
+    async with session_factory() as s:
+        assert await s.scalar(select(func.count()).select_from(Attempt).where(Attempt.kind.like("assistant_%"))) == 0
+
+
+async def test_unavailable_after_text_is_not_retried(client, no_wait):
+    await demo(client)
+    stream, calls = flaky(9, '{"answer": "Your parcel ')
+    with model(stream):
+        r = await chat(client)
+    assert events(r.text)[-1][1]["code"] == "assistant_overloaded"
+    assert len(calls) == 1
+    assert [(m.role, m.text, m.error) for m in await rows()] == [
+        ("user", "Where is my parcel?", None), ("assistant", "Your parcel ", "assistant_overloaded")]
 
 
 async def test_timeout_before_text_forgiven(client, monkeypatch):
