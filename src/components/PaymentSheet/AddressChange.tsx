@@ -25,7 +25,7 @@ export const AddressChange = ({ order, busy, setBusy, onSaved, onChanged, onKeep
   const [error, setError] = useState<ApiError>();
   const next = useApi(() => (picked ? quoteDelivery({ shopId: order.shopId, address: picked }) : Promise.resolve(undefined)), [picked]);
   const zoneError = [next.error, error].find((e) => e?.field === 'address')?.message;
-  const otherError = error && error.field !== 'address' ? error.message : undefined;
+  const otherError = [next.error, error].find((e) => e && e.field !== 'address')?.message; // quote failed (network, 5xx) or save refused
 
   async function save() {
     if (!picked || busy) return;

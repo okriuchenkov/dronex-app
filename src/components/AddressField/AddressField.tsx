@@ -17,6 +17,7 @@ interface AddressFieldProps {
 export const AddressField = ({ initial, error, disabled, onSelect, onEdit }: AddressFieldProps) => {
   const [text, setText] = useState(initial);
   const [typed, setTyped] = useState(false);
+  const [picked, setPicked] = useState(false); // a suggestion was chosen: its list is done with
   const id = useId();
   const query = text.trim();
   const { data: found, loading, error: failed, reload } = useApi(
@@ -27,6 +28,7 @@ export const AddressField = ({ initial, error, disabled, onSelect, onEdit }: Add
   const change = (v: string) => {
     setText(v);
     setTyped(true);
+    setPicked(false);
     onEdit();
   };
 
@@ -46,7 +48,7 @@ export const AddressField = ({ initial, error, disabled, onSelect, onEdit }: Add
           aria-invalid={error ? true : undefined}
           aria-describedby={error ? id : undefined}
         />
-        {text && (
+        {text && !disabled && (
           <button type="button" className={s.clear} aria-label="Clear address" onClick={() => change('')}>
             <Icon src="/close_menu_icon.svg" size={14} />
           </button>
@@ -56,7 +58,7 @@ export const AddressField = ({ initial, error, disabled, onSelect, onEdit }: Add
         <div id={id} className={s.fieldError}>
           <p className={s.errorText}>{error}</p>
         </div>
-      ) : !typed || !query ? (
+      ) : picked ? null : !typed || !query ? (
         <p className={s.hint}>Start typing a street and number in Lower Manhattan.</p>
       ) : failed ? (
         <Problem title="Couldn't load suggestions" onRetry={reload} />
@@ -66,7 +68,7 @@ export const AddressField = ({ initial, error, disabled, onSelect, onEdit }: Add
             const [street, ...rest] = a.label.split(', ');
             return (
               <li key={a.label}>
-                <button type="button" className={s.suggestion} onClick={() => { setText(a.label); onSelect(a); }}>
+                <button type="button" className={s.suggestion} onClick={() => { setText(a.label); setPicked(true); onSelect(a); }}>
                   <Icon src="/icons/pin.svg" size={18} />
                   <span>
                     <span className={s.name}>{street}</span>

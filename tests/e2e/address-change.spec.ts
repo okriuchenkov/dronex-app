@@ -27,6 +27,7 @@ test('change the address: old and new price, saved, and the payment charges the 
   await change.getByPlaceholder('Enter delivery address').fill('battery');
   await shot(page, 'address-suggestions');
   await change.getByRole('button', { name: /1 Battery Park Plaza/ }).click();
+  await expect(change.getByRole('button', { name: /1 Battery Park Plaza/ })).toBeHidden(); // the list is done with
   await expect(change.getByRole('columnheader').or(change.getByText('Now', { exact: true }))).toBeVisible();
   await expect(change.getByText('Flight time')).toBeVisible();
   await shot(page, 'address-compare');
@@ -97,6 +98,7 @@ test('busy: Saving… with the field and Keep disabled', async ({ page }) => {
   await expect(change.getByRole('button', { name: 'Saving…' })).toBeDisabled();
   await expect(change.getByPlaceholder('Enter delivery address')).toBeDisabled();
   await expect(change.getByRole('button', { name: 'Keep current address' })).toBeDisabled();
+  await expect(change.getByRole('button', { name: 'Clear address' })).toBeHidden();
   await shot(page, 'address-saving');
   release();
   await expect(sheet.getByText('26 Wall St, New York')).toBeVisible();
@@ -137,13 +139,40 @@ test('a second tab with the WebSocket sees the new price without a reload', asyn
   const sheet = await openSheet(other, order.trackingNumber);
   await expect(sheet.getByText('34 Worth St, New York')).toBeVisible();
   await socket;
-  await other.waitForTimeout(1500); // the server notes the order's version when the socket subscribes; a change before that is not news
-  const r = await page.request.patch(`/api/orders/${order.id}/address`, {
-    data: { address: { label: '1 Battery Park Plaza, New York', lng: -74.014, lat: 40.704 }, version: 1 },
-  });
-  expect(r.status()).toBe(200);
-  await expect(sheet.getByText('1 Battery Park Plaza, New York')).toBeVisible();
+  // The server notes the order's version when the socket subscribes; a change before that is not news.
+  // So change the address (alternating) until the tab shows the latest one.
+  const places = [
+    { label: '1 Battery Park Plaza, New York', lng: -74.014, lat: 40.704 },
+    { label: '26 Wall St, New York', lng: -74.01, lat: 40.707 },
+  ];
+  let version = 1;
+  let latest: { amount: number; taxes: number; address: string } | undefined;
+  await expect(async () => {
+    const r = await page.request.patch(`/api/orders/${order.id}/address`, { data: { address: places[version % 2], version } });
+    expect(r.status()).toBe(200);
+    latest = await r.json();
+    version++;
+    await expect(sheet.getByText(latest!.address)).toBeVisible({ timeout: 2000 });
+  }).toPass({ timeout: 20_000 });
   await expect(sheet.getByRole('alert')).toContainText('The order has changed.');
+  const total = latest!.amount + latest!.taxes;
+  await expect(sheet.getByRole('button', { name: /^Pay \$/ })).toHaveText(`Pay $${total.toFixed(2)}`);
+});
+
+test('the price cannot be calculated (500): the reason is shown and Keep current address works', async ({ page }) => {
+  await signUp(page);
+  const order = await newOrder(page);
+  await page.route('**/api/orders/quote', (r) => r.fulfill({ status: 500, json: { message: 'The server is down' } }));
+  const sheet = await openSheet(page, order.trackingNumber);
+  await sheet.getByRole('button', { name: 'Change address' }).click();
+  const change = page.getByRole('dialog', { name: 'Delivery address' });
+  await change.getByPlaceholder('Enter delivery address').fill('wall');
+  await change.getByRole('button', { name: /26 Wall St/ }).click();
+  await expect(change.getByRole('alert')).toContainText('The server is down');
+  await expect(change.getByRole('button', { name: 'Save address' })).toBeDisabled();
+  await shot(page, 'address-quote-failed');
+  await change.getByRole('button', { name: 'Keep current address' }).click();
+  await expect(sheet.getByText('34 Worth St, New York')).toBeVisible();
 });
 
 test('live map before takeoff: the line under Cancel order', async ({ page }) => {

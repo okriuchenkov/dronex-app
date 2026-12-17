@@ -105,6 +105,7 @@ const PaymentForm = ({ order: first, promo, onPaid, busy, setBusy, editing, setE
     <form className={s.form} onSubmit={submit} noValidate>
       {changed && <p role="alert" className={s.banner}><b>The order has changed.</b>Check the new price.</p>}
       <div className={s.deliver}>
+        <Icon src="/icons/pin.svg" size={22} />
         <div className={s.text}><small>Deliver to</small><b>{order.address}</b></div>
         <button type="button" className={s.link} aria-label="Change address" disabled={busy} onClick={() => setEditing(true)}>Change</button>
       </div>
