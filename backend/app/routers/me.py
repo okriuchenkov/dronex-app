@@ -3,7 +3,7 @@ from datetime import timedelta
 
 from fastapi import APIRouter, Request, Response
 from sqlalchemy import delete, select
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import DBAPIError, IntegrityError
 
 from app import clock, orders
 from app.auth import CurrentUser, drop_sessions, end_session, verify_password
@@ -14,6 +14,7 @@ from app.models import Order, User
 from app.schemas import Api, Email, Name, Password
 
 router = APIRouter(prefix="/api/me", tags=["me"])
+PROCESSING = "A payment is still being processed. Try again in a few minutes."
 CURRENT_PASSWORD = Rule("current_password", 5, timedelta(minutes=15))  # failed checks per user
 
 
@@ -76,15 +77,20 @@ async def delete_me(body: DeleteIn, user: CurrentUser, db: SessionDep, request: 
     if not await verify_password(user.password_hash, body.current_password):  # before any lock: Argon2 is slow
         raise ApiError(400, "Wrong password", "currentPassword")
     await forgive(db, tried)
-    mine = select(Order).where(Order.user_id == user.id).with_for_update().execution_options(populate_existing=True)
-    # Orders first: a payment holds its order's lock and then needs the user row (the FK check of its new rows), so
-    # taking the user row first would deadlock with it. Then the user row: no new orders, cards or payments from here.
-    await db.scalars(mine)
-    await db.execute(select(User.id).where(User.id == user.id).with_for_update())
+    await db.execute(select(User.id).where(User.id == user.id).with_for_update())  # no new orders, cards or payments
+    # NOWAIT: a payment holds its order's lock and then needs the user row (the FK check of its new rows); waiting for
+    # it here, holding the user row, would deadlock. A locked order is a payment or a refund at work: the same 409.
+    try:
+        locked = await db.scalars(select(Order).where(Order.user_id == user.id).with_for_update(nowait=True)
+                                  .execution_options(populate_existing=True))
+    except DBAPIError as e:
+        if getattr(e.orig, "pgcode", None) != "55P03":  # lock_not_available
+            raise
+        raise ApiError(409, PROCESSING) from None
     now = clock.now()
-    statuses = {orders.status(o, now) for o in await db.scalars(mine)}  # locked again: orders made in between too
+    statuses = {orders.status(o, now) for o in locked}
     if statuses & {"payment_pending", "cancelling"}:
-        raise ApiError(409, "A payment is still being processed. Try again in a few minutes.")
+        raise ApiError(409, PROCESSING)
     if "in_progress" in statuses:
         raise ApiError(409, "You have a delivery on the way. Cancel it or wait until it arrives.")
     await db.execute(delete(User).where(User.id == user.id))

@@ -701,7 +701,8 @@ async def test_webhook_for_deleted_account_creates_nothing(client, clock, fake):
     from test_me import add_order, delete_me, user_id
     clock.set(NOW)
     await register(client)  # a fresh account, not the seeded one
-    order = await add_order(await user_id())
+    uid = await user_id()
+    order = await add_order(uid)
     r = await pay_mono(client, str(order.id))
     assert r.status_code == 200, r.text
     inv = r.json()["pageUrl"].rsplit("/", 1)[1]
@@ -711,5 +712,5 @@ async def test_webhook_for_deleted_account_creates_nothing(client, clock, fake):
         r = await webhook(client, fake, invoice(inv, status, t))
         assert r.status_code == 200 and r.json() == {"ok": True}
     async with session_factory() as s:
-        assert await s.scalar(select(func.count()).select_from(Order)) == 0
-        assert await s.scalar(select(func.count()).select_from(Payment)) == 0
+        assert await s.scalar(select(func.count()).select_from(Order).where(Order.user_id == uid)) == 0
+        assert await s.scalar(select(func.count()).select_from(Payment).where(Payment.user_id == uid)) == 0

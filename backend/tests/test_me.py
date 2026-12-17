@@ -244,6 +244,20 @@ async def test_delete_refused_while_money_or_drone_moves(client, payment_status,
     assert (await leftovers(uid))["orders"] == 2 and (await client.get("/api/me")).status_code == 200
 
 
+async def test_delete_refused_while_an_order_is_locked(client):
+    """A payment or refund at work holds its order's lock: the deletion does not wait for it (holding the user row
+    meanwhile could deadlock with it), it answers 409 at once and deletes nothing."""
+    await register(client)
+    uid = await user_id()
+    order = await add_order(uid)
+    async with session_factory() as s, s.begin():
+        await s.execute(select(Order.id).where(Order.id == order.id).with_for_update())
+        r = await asyncio.wait_for(delete_me(client), 5)
+        assert r.status_code == 409 and r.json()["message"] == PROCESSING
+    assert (await leftovers(uid))["orders"] == 1 and (await client.get("/api/me")).status_code == 200
+    assert (await delete_me(client)).status_code == 204  # the lock is gone: deleted
+
+
 def from_ip(ip):
     return httpx.AsyncClient(transport=httpx.ASGITransport(app=app, client=(ip, 123)), base_url="http://test")
 
@@ -268,7 +282,8 @@ async def test_delete_races_card_payment():
                 assert p.status_code in (401, 404), p.text
                 assert not any((await leftovers(uid)).values())
             else:
-                assert (d.status_code, d.json()["message"], p.status_code) == (409, ON_THE_WAY, 200), (d.text, p.text)
+                assert (d.status_code, p.status_code) == (409, 200), (d.text, p.text)
+                assert d.json()["message"] in (ON_THE_WAY, PROCESSING)  # paid already, or caught paying
                 async with session_factory() as s:
                     assert (await s.get(Order, order.id)).payment_status == "paid"
             seen.add((d.status_code, p.status_code))
