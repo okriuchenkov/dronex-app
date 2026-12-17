@@ -4,13 +4,12 @@ model only copies strings. Docstrings are what the model reads."""
 import math
 from datetime import datetime, timedelta
 
-from pydantic_ai import RunContext
+from pydantic_ai import RunContext, Tool
 from sqlalchemy import select
 
 from app import clock, flight, orders, payments
-from app.assistant import Deps
+from app.assistant import Deps, as_uuid
 from app.models import Order, Payment, Promo, PromoRedemption, Shop
-from app.routers.orders import parse_id
 
 LIMIT = 20
 NOT_FOUND = {"error": "Order not found"}
@@ -38,7 +37,7 @@ def _time(deps: Deps, t: datetime | None) -> dict | None:
 
 async def _find(ctx: RunContext[Deps], order: str) -> tuple[Order, Shop] | None:
     """The user's order by tracking number (any case) or id; seen in this turn when found."""
-    oid = parse_id(order.strip())
+    oid = as_uuid(order.strip())
     where = Order.id == oid if oid else Order.tracking_number == order.strip().upper()
     row = (await ctx.deps.db.execute(select(Order, Shop).join(Shop)
                                      .where(where, Order.user_id == ctx.deps.user_id))).first()
@@ -121,4 +120,7 @@ async def cancellation_status(ctx: RunContext[Deps], order: str) -> dict:
     return {"canCancel": not reason, "secondsLeft": left, "reason": reason}
 
 
-TOOLS = [list_orders, get_order_tracking, get_order_payments, list_promos, cancellation_status]
+# sequential: pydantic-ai runs the calls of one response concurrently, and they all share deps.db (one AsyncSession
+# must never be used by several tasks). The queries take milliseconds.
+TOOLS = [Tool(f, sequential=True)
+         for f in (list_orders, get_order_tracking, get_order_payments, list_promos, cancellation_status)]

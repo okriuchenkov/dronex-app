@@ -19,7 +19,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import assistant_fake, orders
 from app.models import AssistantMessage, Order
-from app.routers.orders import parse_id
 from app.settings import settings
 
 # No outbound calls but the model's: pydantic-ai otherwise checks PyPI-like versions daily and may print a banner.
@@ -94,6 +93,13 @@ def _model(name: str, key: str) -> Model:
     return GoogleModel(name.removeprefix("google:"), provider=GoogleProvider(api_key=key))
 
 
+def as_uuid(value: str) -> uuid.UUID | None:
+    try:
+        return uuid.UUID(value)
+    except ValueError:
+        return None
+
+
 def zone(name: str | None) -> ZoneInfo:
     """The browser's IANA zone; UTC when it is missing or unknown (the request must not fail on it)."""
     try:
@@ -105,7 +111,7 @@ def zone(name: str | None) -> ZoneInfo:
 async def checked_button(reply: Reply, deps: Deps) -> dict | None:
     """The reply's button only for an order a tool returned in this turn (so never a foreign or invented one);
     "live_map" only while that order is in the air, otherwise "order"."""
-    oid = parse_id(reply.order_id or "")
+    oid = as_uuid(reply.order_id or "")
     if reply.button is None or oid not in deps.seen_orders:
         return None
     order = await deps.db.get(Order, oid)

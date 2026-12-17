@@ -163,3 +163,15 @@ def test_answer_from_dict_args():
     """A provider may send the reply's arguments whole, as a dict, instead of streamed JSON text."""
     part = ToolCallPart(DEFAULT_OUTPUT_TOOL_NAME, {"answer": "Whole", "intent": "other"})
     assert assistant._answer(ModelResponse(parts=[part])) == "Whole"
+
+
+async def test_parallel_tool_calls_in_first_request(client):
+    """The model asks for several tools at once before the session has a connection: one AsyncSession must not be
+    used by concurrent tasks, so the tools run one by one and the turn ends normally."""
+    me = await demo(client)
+    calls = [("list_orders", {}), ("list_promos", {}), ("get_order_tracking", {"order": "HS000"})]
+    calls += [("get_order_payments", {"order": o.tracking_number}) for o in (await own_orders(me["email"]))[:4]]
+    with model(scripted(calls, lambda r: {"answer": f"Checked {len(r)} tools.", "intent": "other"})):
+        ev = await chat(client)
+    assert ev[-1] == ("done", {"text": "Checked 4 tools."}), ev
+    assert len((await rows(me["email"]))[-1].tools) == 7
