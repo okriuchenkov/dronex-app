@@ -15,6 +15,8 @@ export function WakingUp() {
   const last = useRef<HTMLElement | null>(null);
   useEffect(() => {
     const on = (e: FocusEvent) => (last.current = e.target as HTMLElement);
+    // Focus that came before hydration (a fast Tab, or a test) fired no focusin we could hear.
+    if (document.activeElement !== document.body) last.current = document.activeElement as HTMLElement;
     document.addEventListener('focusin', on);
     return () => document.removeEventListener('focusin', on);
   }, []);
@@ -29,12 +31,12 @@ export function WakingUp() {
     return () => {
       others.forEach((el) => ((el as HTMLElement).inert = false));
       // The button that had focus may stay disabled for a few frames, until the request's result is rendered:
-      // retry for 1 s (by the clock: a frame count is a different time on a busy machine), and never take focus from what the user or the page has focused since.
-      const until = performance.now() + 1000;
+      // retry for ~0.5 s, and never take focus from what the user or the page has focused since.
+      let tries = 30;
       const restore = () => {
         if (!focused?.isConnected || document.activeElement !== document.body) return;
         focused.focus();
-        if (document.activeElement !== focused && performance.now() < until) requestAnimationFrame(restore);
+        if (document.activeElement !== focused && --tries > 0) requestAnimationFrame(restore);
       };
       requestAnimationFrame(restore);
     };
