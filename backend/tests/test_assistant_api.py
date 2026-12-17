@@ -7,6 +7,7 @@ from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 
 import pytest
+from pydantic_ai._model_errors import google_status_error
 from pydantic_ai.exceptions import ModelHTTPError
 from pydantic_ai.messages import ModelRequest, ModelResponse, TextPart, UserPromptPart
 from pydantic_ai.models.function import FunctionModel
@@ -265,18 +266,35 @@ async def test_service_limit(monkeypatch):
             await c.aclose()
 
 
-async def test_google_429_before_text_forgiven(client):
+def gemini_429(quota_id: str):
+    """A Gemini API 429 as GoogleModel raises it, the body shaped as Google sends it."""
+    body = {"error": {"code": 429, "status": "RESOURCE_EXHAUSTED", "message": "You exceeded your current quota.",
+                      "details": [{"@type": "type.googleapis.com/google.rpc.QuotaFailure",
+                                   "violations": [{"quotaId": quota_id}]},
+                                  {"@type": "type.googleapis.com/google.rpc.RetryInfo", "retryDelay": "41s"}]}}
+    return google_status_error("gemini", status_code=429, status="RESOURCE_EXHAUSTED", message=body["error"]["message"],
+                               body=body, headers=None)
+
+
+@pytest.mark.parametrize("error, code, message", [
+    (gemini_429("GenerateRequestsPerMinutePerProjectPerModel-FreeTier"), "assistant_rate_limited",
+     "Too many questions right now — try again in a minute"),
+    (ModelHTTPError(429, "gemini", body={"error": "RESOURCE_EXHAUSTED"}), "assistant_rate_limited",
+     "Too many questions right now — try again in a minute"),
+    (gemini_429("GenerateRequestsPerDayPerProjectPerModel-FreeTier"), "assistant_resting",
+     "The assistant is resting — try again tomorrow"),
+])
+async def test_google_429_before_text_forgiven(client, error, code, message):
     await demo(client)
 
     async def rate_limited(messages, info):
-        raise ModelHTTPError(429, "gemini", body={"error": "RESOURCE_EXHAUSTED"})
+        raise error
         yield  # noqa: unreachable (makes it an async generator)
 
     with model(rate_limited):
         r = await chat(client)
     assert r.status_code == 200
-    assert events(r.text) == [("error", {"code": "assistant_resting",
-                                         "message": "The assistant is resting — try again tomorrow"})]
+    assert events(r.text) == [("error", {"code": code, "message": message})]
     assert await rows() == []
     async with session_factory() as s:
         assert await s.scalar(select(func.count()).select_from(Attempt).where(Attempt.kind.like("assistant_%"))) == 0

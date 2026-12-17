@@ -136,6 +136,8 @@ with a ticket, drops when Render sleeps and carries only server pushes).
          button: "live_map" | "order" | None
   ```
 
+  It is a native structured output (pydantic-ai `NativeOutput`): the model writes the reply JSON as its text, which
+  Gemini streams; as an output tool call Gemini sends the whole arguments in one piece.
   The server streams `answer` as it grows. After the reply is complete it shows the button only if `order_id` was
   returned by a tool in this turn (so the model cannot point at a foreign or invented order), and `live_map` only for an
   order in flight. `intent` is stored for M7.
@@ -163,7 +165,8 @@ Everything that can be decided before the model is called is a plain JSON error 
 own code, as the rest of the API: `403 assistant_demo_only`, `503 assistant_unavailable`, `409 assistant_busy`,
 `422` (empty or too long message), `429` with `assistant_user_limit`, `assistant_ip_limit` or `assistant_service_limit`
 (the rules are checked one by one, or `limits.hit` learns to say which rule fired). The `error` event is only for what
-happens after the stream opened: Google's quota error (`assistant_resting`), the request cap or the 30 s timeout
+happens after the stream opened: Google's daily quota (`assistant_resting`) or per-minute limit
+(`assistant_rate_limited`, "try again in a minute"), the request cap or the 30 s timeout
 (`assistant_timeout`), any other model failure (`assistant_failed`).
 
 The browser reads it with `fetch` and a stream reader (`EventSource` cannot `POST`). The first plan task checks that

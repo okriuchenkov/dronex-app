@@ -37,6 +37,7 @@ TEXTS = {
     "assistant_ip_limit": "You've used today's messages",
     "assistant_service_limit": RESTING,
     "assistant_resting": RESTING,
+    "assistant_rate_limited": "Too many questions right now — try again in a minute",
     "assistant_timeout": "The assistant took too long, try again",
     "assistant_failed": "Something went wrong, try again",
 }
@@ -97,9 +98,12 @@ def _sse(event: str, data: dict) -> str:
 
 
 def _code(e: Exception) -> str:
-    if isinstance(e, ModelRateLimitError | ModelQuotaExceededError) or (
-            isinstance(e, ModelHTTPError) and e.status_code == 429):
+    # pydantic-ai reads Gemini's 429 body: a quota id with "PerDay" is a ModelQuotaExceededError (back tomorrow),
+    # the per-minute one a ModelRateLimitError (a minute's wait)
+    if isinstance(e, ModelQuotaExceededError):
         return "assistant_resting"
+    if isinstance(e, ModelRateLimitError) or (isinstance(e, ModelHTTPError) and e.status_code == 429):
+        return "assistant_rate_limited"
     if isinstance(e, UsageLimitExceeded | RunTimedOut | TimeoutError):
         return "assistant_timeout"
     return "assistant_failed"

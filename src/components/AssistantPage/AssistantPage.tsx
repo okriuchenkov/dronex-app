@@ -56,6 +56,7 @@ export const AssistantPage = ({ initial }: { initial: string }) => {
   useEffect(() => { if (stored && initial) input.current?.focus(); }, [stored, initial]);
 
   const limited = LIMITS.includes(problem?.code ?? '');
+  const notice = limited || problem?.code === 'assistant_rate_limited'; // per minute: the notice, the input stays
   const patch = (fn: (m: Item) => Item) => setItems((all) => all.map((m, i) => (i === all.length - 1 ? fn(m) : m)));
 
   async function send(question: string, retry = false) {
@@ -164,10 +165,10 @@ export const AssistantPage = ({ initial }: { initial: string }) => {
             )}
           </div>
         ))}
-        {problem && (limited ? (
+        {problem && (notice ? (
           <div className={s.notice} role="status">
             <span className={s.ni}><Icon src="/icons/alert.svg" size={22} /></span>
-            <div><b>{problem.message}</b>{problem.code !== 'assistant_service_limit' && problem.code !== 'assistant_resting' && <small>Your daily limit resets tomorrow.</small>}</div>
+            <div><b>{problem.message}</b>{(problem.code === 'assistant_user_limit' || problem.code === 'assistant_ip_limit') && <small>Your daily limit resets tomorrow.</small>}</div>
           </div>
         ) : (
           <>
