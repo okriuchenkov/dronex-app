@@ -70,7 +70,7 @@ is not paid yet. The plain buttons come first; the M6 agent will call the same s
 
 ## 5. Open ends
 
-Fixed after the first merge: [#208](https://github.com/okriuchenkov/dronex-app/issues/208), PR #213 (`72485b5`). See section 4, "After M5c".
+Fixed after the first merge: [#208](https://github.com/okriuchenkov/dronex-app/issues/208), PR #213 (`72485b5`). Described in section 4.
 
 - A password-reset confirm locks its `password_resets` row, then the user; a deletion locks the user, then cascades into
   `password_resets`. If one person confirms a reset and deletes the account at the same instant, one request can get a `500`.
