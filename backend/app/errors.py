@@ -10,6 +10,7 @@ from starlette.datastructures import Headers, MutableHeaders
 from starlette.websockets import WebSocketClose
 from starlette.exceptions import HTTPException
 
+from app.models import User
 from app.settings import settings
 
 BODY_METHODS = {"POST", "PATCH", "PUT", "DELETE"}
@@ -22,10 +23,15 @@ class ApiError(Exception):
         self.status, self.message, self.field, self.headers, self.code = status, message, field, headers, code
 
 
+# The foreign keys to users.id. Unnamed in the models, so Postgres named them <table>_<column>_fkey.
+USER_FKS = frozenset(fk.constraint.name or f"{t.name}_{fk.parent.name}_fkey" for t in User.metadata.tables.values()
+                     for fk in t.foreign_keys if fk.column.table is User.__table__)
+
+
 def user_gone(e: IntegrityError) -> bool:
-    """A foreign key to users.id failed: the account was deleted after this request had authenticated."""
-    detail = getattr(e.orig.__cause__, "detail", None) or ""  # asyncpg's error: 'Key (user_id)=(…) is not present…'
-    return getattr(e.orig, "pgcode", None) == "23503" and detail.endswith('in table "users".')
+    """A foreign key to users.id failed: the account was deleted after this request had authenticated. By the
+    constraint's name (asyncpg's error carries it), not the message text, which follows the server's lc_messages."""
+    return getattr(e.orig.__cause__, "constraint_name", None) in USER_FKS
 
 
 def _err(status: int, message: str, field: str | None = None, headers: dict[str, str] | None = None,

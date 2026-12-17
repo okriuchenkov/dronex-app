@@ -42,6 +42,10 @@ def hash_token(token: str) -> str:
 
 
 async def start_session(db: SessionDep, user: User, response: Response) -> None:
+    # The user row first (the key share the insert's FK check takes anyway), then sessions: the order the account
+    # deletion and the e-mail change lock them in, so a login racing them cannot deadlock. A deletion that won: 401.
+    if not await db.scalar(select(User.id).where(User.id == user.id).with_for_update(read=True, key_share=True)):
+        raise ApiError(401, "Sign in again")
     token = secrets.token_urlsafe(32)
     await db.execute(delete(AuthSession).where(AuthSession.user_id == user.id, AuthSession.expires_at <= clock.now()))
     db.add(AuthSession(user_id=user.id, token_hash=hash_token(token), expires_at=clock.now() + TTL))
