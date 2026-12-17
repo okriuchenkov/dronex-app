@@ -342,6 +342,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/orders/{order_id}/address": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Patch Address
+         * @description Only an unpaid order; the server prices it anew. A paid one is cancelled (full refund) and ordered again.
+         */
+        patch: operations["patch_address_api_orders__order_id__address_patch"];
+        trace?: never;
+    };
     "/api/orders/{order_id}/payment/check": {
         parameters: {
             query?: never;
@@ -625,6 +645,12 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** AddressChangeIn */
+        AddressChangeIn: {
+            address: components["schemas"]["AddressIn"];
+            /** Version */
+            version: number;
+        };
         /** AddressIn */
         AddressIn: {
             /** Label */
@@ -801,6 +827,8 @@ export interface components {
             taxes: number;
             /** Discount */
             discount: number;
+            /** Version */
+            version: number;
             /** Uahperusd */
             uahPerUsd: string;
         };
@@ -821,6 +849,8 @@ export interface components {
             cardId?: string | null;
             /** Promoid */
             promoId?: string | null;
+            /** Version */
+            version?: number | null;
         };
         /** PaymentOut */
         PaymentOut: {
@@ -1767,6 +1797,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["OrderOut"] | components["schemas"]["PageOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    patch_address_api_orders__order_id__address_patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                order_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AddressChangeIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrderOut"];
                 };
             };
             /** @description Validation Error */

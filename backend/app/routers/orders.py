@@ -11,7 +11,7 @@ from decimal import ROUND_HALF_UP, Decimal
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Header, Query, Request
-from pydantic import AfterValidator, Field, model_validator
+from pydantic import model_validator
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
@@ -19,26 +19,14 @@ from app import clock, flight, limits, mono, orders, payments
 from app.auth import CurrentUser
 from app.db import SessionDep
 from app.errors import ApiError
-from app.geo import build_route, distance_km, flight_seconds, in_service_area, price
 from app.limits import Rule, client_ip
 from app.models import Card, Order, Payment, Promo, PromoRedemption, Shop
-from app.schemas import Api, Id, Text
+from app.order_actions import AddressIn, change_address, own, parse_id, plan, same_version
+from app.schemas import Api, Id
 from app.settings import settings
 
 router = APIRouter(prefix="/api/orders", tags=["orders"])
 log = logging.getLogger(__name__)
-
-
-def _label(v: str) -> str:
-    if not v.strip():
-        raise ValueError("Enter an address")
-    return v
-
-
-class AddressIn(Api):
-    label: Annotated[Text, Field(min_length=1, max_length=200), AfterValidator(_label)]
-    lng: Annotated[float, Field(allow_inf_nan=False)]
-    lat: Annotated[float, Field(allow_inf_nan=False)]
 
 
 class OrderIn(Api):  # amount, status, paidAt, durationS, route and the like are ignored: pydantic drops extras
@@ -67,6 +55,7 @@ class OrderOut(Api):
     amount: float
     taxes: float
     discount: float
+    version: int  # goes up when the content changes (the address): pay with the version the user saw
     uah_per_usd: str  # the invoice's rate: the client shows ₴ = round half up (cents × rate), kopiyky as mono is asked
 
 
@@ -76,34 +65,12 @@ def out(o: Order, shop: Shop) -> OrderOut:
         id=str(o.id), tracking_number=o.tracking_number, shop=shop.name, shop_id=str(shop.id),
         category=shop.category, status=orders.status(o, now), created_at=o.created_at, paid_at=o.paid_at,
         eta=orders.eta(o, now), address=o.address, amount=o.amount, taxes=o.taxes, discount=o.discount,
-        uah_per_usd=str(payments.uah_rate()))
-
-
-def parse_id(value: str) -> uuid.UUID | None:
-    try:
-        return uuid.UUID(value)
-    except ValueError:
-        return None
-
-
-async def plan(db: SessionDep, body: OrderIn):
-    """Shared by quote and create, so both give the same answer: (shop, amount, taxes, duration_s, route)."""
-    shop_id = parse_id(body.shop_id)
-    shop = shop_id and await db.get(Shop, shop_id)
-    if not shop:
-        raise ApiError(422, "Choose a shop", "shopId")
-    a = body.address
-    if not in_service_area(a.lng, a.lat):
-        raise ApiError(422, "We don't deliver there yet", "address")
-    dest = (a.lng, a.lat)
-    km = distance_km((shop.lng, shop.lat), dest)
-    amount, taxes = price(km)
-    return shop, amount, taxes, flight_seconds(km, settings.flight_scale), build_route((shop.lng, shop.lat), dest)
+        version=o.version, uah_per_usd=str(payments.uah_rate()))
 
 
 @router.post("/quote")
 async def quote(body: OrderIn, _: CurrentUser, db: SessionDep) -> QuoteOut:
-    _shop, amount, taxes, duration, _route = await plan(db, body)
+    _shop, amount, taxes, duration, _route = await plan(db, body.shop_id, body.address)
     return QuoteOut(amount=amount, taxes=taxes, total=amount + taxes, eta_minutes=max(1, math.ceil(duration / 60)))
 
 
@@ -126,7 +93,7 @@ async def create(body: OrderIn, user: CurrentUser, db: SessionDep,
     """Idempotency-Key (optional): the same key from the same user gives back the order it made, never a second one."""
     if idempotency_key and (again := await replay(db, user, idempotency_key, body)):
         return again
-    shop, amount, taxes, duration, route = await plan(db, body)
+    shop, amount, taxes, duration, route = await plan(db, body.shop_id, body.address)
     for _ in range(5):  # ~6e11 numbers: a collision is practically impossible, the unique index is the backstop
         track = "DX" + "".join(random.choices(string.digits, k=9)) + "".join(random.choices(string.ascii_uppercase, k=2))
         if not await db.scalar(select(Order.id).where(Order.tracking_number == track)):
@@ -208,6 +175,7 @@ class PayIn(Api):  # amount, discount, status, paidAt and the like are ignored: 
     method: Literal["card", "mono"] = "card"  # card: the demo payment with a saved card (no provider, no charge)
     card_id: Id | None = None
     promo_id: Id | None = None
+    version: int | None = None  # the order's version the user saw: another one = 409 order_changed, nothing charged
 
     @model_validator(mode="before")
     @classmethod
@@ -224,19 +192,6 @@ class PageOut(Api):
 
 MONO_INVOICE = Rule("mono_invoice", 10, timedelta(hours=1))  # new invoices per user ("Try demo" must not flood mono)
 MONO_INVOICE_IP = Rule("mono_invoice_ip", 30, timedelta(hours=1), per_ip=True)
-
-
-async def own(db: SessionDep, order_id: str, user, lock: bool = False) -> Order:
-    """The user's order, or 404. lock: the order's row lock (till commit), fresh from the database; every change of
-    an order and its transactions (pay, cancel, payments.apply_mono) takes it first."""
-    oid = parse_id(order_id)
-    q = select(Order).where(Order.id == oid, Order.user_id == user.id)
-    if lock:
-        q = q.with_for_update().execution_options(populate_existing=True)
-    order = oid and await db.scalar(q)
-    if not order:
-        raise ApiError(404, "Order not found")
-    return order
 
 
 async def hold_promo(db: SessionDep, order: Order, user, promo_id: str | None) -> None:
@@ -288,6 +243,7 @@ async def pay(order_id: str, body: PayIn, request: Request, user: CurrentUser, d
     # Row lock: a second payment of the same order waits here and then sees it paid.
     order = await own(db, order_id, user, lock=True)
     not_payable(order)
+    same_version(order, body.version)
     card_id = body.card_id and parse_id(body.card_id)
     card = card_id and await db.scalar(select(Card).where(Card.id == card_id, Card.user_id == user.id))
     if not card:
@@ -313,6 +269,7 @@ async def pay_mono(order_id: str, body: PayIn, request: Request, user, db: Sessi
         # ponytail: the page is given back until reconcile() learns the invoice expired (≤ a minute after it did).
         return PageOut(page_url=(await open_invoice(db, order)).page_url)
     not_payable(order)
+    same_version(order, body.version)
     await hold_promo(db, order, user, body.promo_id)
     await commit_promo(db)
     total = payments.total_usd(order)
@@ -330,6 +287,18 @@ async def pay_mono(order_id: str, body: PayIn, request: Request, user, db: Sessi
                    amount_usd=total, amount_uah_kop=kop, invoice_id=invoice_id, page_url=page_url, created_at=clock.now()))
     await db.commit()
     return PageOut(page_url=page_url)
+
+
+class AddressChangeIn(Api):
+    address: AddressIn
+    version: int  # the order's version the user saw
+
+
+@router.patch("/{order_id}/address")
+async def patch_address(order_id: str, body: AddressChangeIn, user: CurrentUser, db: SessionDep) -> OrderOut:
+    """Only an unpaid order; the server prices it anew. A paid one is cancelled (full refund) and ordered again."""
+    order = await change_address(db, user, order_id, body.address, body.version)
+    return out(order, await db.get(Shop, order.shop_id))
 
 
 @router.post("/{order_id}/payment/check")

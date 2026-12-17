@@ -100,6 +100,7 @@ class Order(Base):
     duration_s: Mapped[int] = mapped_column(Integer)
     created_at: Mapped[datetime] = _ts(default=lambda: clock.now())
     paid_at: Mapped[datetime | None] = _ts(nullable=True)
+    version: Mapped[int] = mapped_column(Integer, default=1, server_default="1")  # +1 on a content change (address)
     # Flight plan (app/flight.py), written when the payment is confirmed
     payment_status: Mapped[str] = mapped_column(String, default="unpaid", server_default="unpaid")
     departs_at: Mapped[datetime | None] = _ts(nullable=True)

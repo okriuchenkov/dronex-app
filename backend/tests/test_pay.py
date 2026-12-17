@@ -8,7 +8,7 @@ from sqlalchemy import func, select
 
 from app import flight
 from app.db import session_factory
-from app.models import Order, Promo, PromoRedemption, Shop, User
+from app.models import Order, Payment, Promo, PromoRedemption, Shop, User
 from app.seed import DEMO_EMAIL
 
 from test_auth import post
@@ -218,3 +218,18 @@ async def test_two_concurrent_payments_without_promo_one_wins(client, clock):
     order_id, card = await setup(client, clock)
     rs = await asyncio.gather(*(pay(client, order_id, {"cardId": card}) for _ in range(3)))
     assert sorted(r.status_code for r in rs) == [200, 409, 409]
+
+
+async def test_pay_with_old_version_is_order_changed(client, clock):
+    from test_orders import BATTERY, patch_address
+    order_id, card = await setup(client, clock)
+    assert (await patch_address(client, order_id, BATTERY, 1)).status_code == 200
+    r = await pay(client, order_id, {"cardId": card, "promoId": await promo_id(), "version": 1})
+    assert r.status_code == 409 and r.json() == {
+        "message": "The order has changed. Check the new price.", "field": None, "code": "order_changed"}
+    db = await row(order_id)
+    assert (db.payment_status, db.paid_at, db.discount) == ("unpaid", None, 0) and await redemptions() == 0
+    async with session_factory() as s:
+        assert await s.scalar(select(func.count()).select_from(Payment).where(Payment.order_id == db.id)) == 0
+    r = await pay(client, order_id, {"cardId": card, "version": 2})
+    assert r.status_code == 200 and r.json()["version"] == 2

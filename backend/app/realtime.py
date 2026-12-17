@@ -61,7 +61,7 @@ class WsStage(_Msg):
     at: datetime
 
 
-class WsOrder(_Msg):  # payment_status changed: to every tab of the user
+class WsOrder(_Msg):  # payment_status or version (the address) changed: to every tab of the user
     type: Literal["order"] = "order"
     order_id: str
     status: orders.Status
@@ -93,7 +93,7 @@ class Conn:
 
 users: dict[uuid.UUID, set[Conn]] = defaultdict(set)
 ips: Counter[str] = Counter()
-_seen: dict[uuid.UUID, dict[uuid.UUID, tuple]] = {}  # user → order → (payment_status, stage, events so far)
+_seen: dict[uuid.UUID, dict[uuid.UUID, tuple]] = {}  # user → order → (payment_status, stage, events so far, version)
 
 
 def ws_ip(ws: WebSocket) -> str:
@@ -159,9 +159,9 @@ def _messages(o: Order, old: tuple | None, now: datetime) -> tuple[tuple, list[_
     """(new snapshot, messages for every tab of the user, messages for tabs subscribed to the order).
     `old` None = first look after connecting: nothing has "changed" yet."""
     st = flight.state(o, now) if o.payment_status == "paid" else None
-    snap = (o.payment_status, st and st.stage, len(st.events) if st else 0)
+    snap = (o.payment_status, st and st.stage, len(st.events) if st else 0, o.version)
     oid, to_all, subs = str(o.id), [], []
-    if old and old[0] != snap[0]:
+    if old and (old[0] != snap[0] or old[3] != snap[3]):
         to_all.append(WsOrder(order_id=oid, status=orders.status(o, now)))
     if st:
         if old and old[1] != st.stage:
@@ -220,7 +220,7 @@ async def tick() -> None:
         snaps, to_all, subs = {}, [], defaultdict(list)
         for o in by_user[uid]:
             # an order first seen after connecting was unpaid a moment ago (it was created after the last tick)
-            old = None if first else seen.get(o.id, ("unpaid", None, 0))
+            old = None if first else seen.get(o.id, ("unpaid", None, 0, o.version))
             snaps[o.id], all_msgs, subs[o.id] = _messages(o, old, now)
             to_all += all_msgs
         _seen[uid] = snaps
