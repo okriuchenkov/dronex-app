@@ -49,8 +49,9 @@ is not paid yet. The plain buttons come first; the M6 agent will call the same s
   version before `same_version` runs, so a double-submitted Save is harmless instead of a `409` (coordinator's rework of #207).
   A pending order returns early in `pay_mono`, which is safe: its address cannot change.
 - **The Houston hint stays.** "Choose an address south of Houston St" remains under the out-of-area error on the order and address
-  screens, as the mockup says. The first version of #210 removed it ("owner decision" in the PR text, not recorded anywhere);
-  QA sent it back and it was restored.
+  screens, as the mockup says. The coordinator had decided to drop it after the mockup review (#199), wrongly thinking the code
+  had no such rule, and the first version of #210 followed that. QA caught it, the coordinator corrected the decision (comment
+  on #199), and #210 restored the hint.
 - **The address field wraps.** The chosen address no longer cuts off on one line (mockup 11); the suggestion list hides after a pick.
 - **Sticky banner, scroll to Pay.** After `order_changed` the banner sticks to the top of the payment sheet and the sheet scrolls
   the Pay button into view, so the new price on the button is visible (QA bug 1 of #210; screenshots `address-order-changed-*`).
