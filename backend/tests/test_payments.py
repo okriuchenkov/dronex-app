@@ -85,7 +85,7 @@ async def test_cancel_before_departure_refunds(client, clock):
     o = await row(order_id)
     assert o.payment_status == "cancelled" and o.promo_id is not None
     card = (await client.get("/api/cards")).json()[0]["id"]
-    r = await pay(client, await new_order(), {"method": "card", "cardId": card, "promoId": await promo_id()})
+    r = await pay(client, await new_order(shop="American Eagle"), {"method": "card", "cardId": card, "promoId": await promo_id()})
     assert r.status_code == 409 and r.json()["message"] == "Promo already used"
 
 

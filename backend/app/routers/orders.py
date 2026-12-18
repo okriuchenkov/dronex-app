@@ -231,6 +231,8 @@ async def hold_promo(db: SessionDep, order: Order, user, promo_id: str | None) -
         select(Promo).where(Promo.id == pid, Promo.valid_from <= today, Promo.valid_to >= today))
     if not promo:
         raise ApiError(422, "Promo not found", "promoId")
+    if promo.shop_id != order.shop_id:  # a shop's promo is for that shop's orders only; the client is not trusted here
+        raise ApiError(422, "This promo is for another shop", "promoId")
     if await db.get(PromoRedemption, (promo.id, user.id)):
         raise ApiError(409, "Promo already used", "promoId")
     # Discount on the delivery amount only, never on taxes.
