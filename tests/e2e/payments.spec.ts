@@ -114,6 +114,25 @@ test('demo card: paid at once, cancel before takeoff → Cancelled, both transac
   await shot(page, 'transactions');
 });
 
+test('demo card over the limit (429): the sheet shows the message and stays open', async ({ page }) => {
+  await signUp(page);
+  await newCard(page);
+  const order = await newOrder(page);
+  // The API's own answer over the limit (backend limits.hit); paying 11 orders for real is the backend's test.
+  await page.route('**/api/orders/*/pay', (route) => route.fulfill({
+    status: 429,
+    headers: { 'Retry-After': '3600' },
+    json: { message: 'Too many attempts. Try again in 60 minutes.', field: null, code: 'demo_card' },
+  }));
+  const sheet = await openSheet(page, order.trackingNumber);
+  await sheet.getByRole('radio', { name: /Saved card/ }).check();
+  await sheet.getByPlaceholder('Enter CVV').fill('123');
+  await sheet.getByRole('button', { name: /^Pay \$/ }).click();
+  await expect(sheet.getByRole('alert')).toHaveText('Too many attempts. Try again in 60 minutes.');
+  await expect(sheet).toBeVisible();
+  await expect(sheet.getByRole('button', { name: /^Pay \$/ })).toBeEnabled();
+});
+
 test('mono payment shows $ and ₴; no cancel button after takeoff', async ({ page }) => {
   test.slow(); // 30 s before departure
   await signUp(page);
