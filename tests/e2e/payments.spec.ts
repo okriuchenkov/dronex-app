@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-import { newCard, newOrder, shot, signUp } from '../helpers';
+import { newCard, newOrder, shot, signUp, silentSocket } from '../helpers';
 
 // Payment screens on the real API; plata by mono is the stand-in (tests/e2e/mono_stub.py).
 
@@ -184,9 +184,7 @@ test('cancel refused (409): the order was cancelled elsewhere, the screen shows 
   await signUp(page);
   const card = await newCard(page);
   const order = await newOrder(page, { cardId: card.id });
-  // An open but silent socket: the server would announce the other tab's cancel (on the first tick too, #236) and the
-  // screen would change before the click below; this test is about the 409 answer.
-  await page.routeWebSocket(/\/ws\?ticket=/, () => {});
+  await silentSocket(page); // else the server announces the other tab's cancel and the screen changes before the click below
   await page.goto(`/track/${order.id}`);
   await page.getByRole('button', { name: 'Cancel order' }).click();
   expect((await page.request.post(`/api/orders/${order.id}/cancel`)).status()).toBe(200); // "another tab"

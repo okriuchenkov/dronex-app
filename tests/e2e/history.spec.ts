@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 
-import { loginAs, shot as snap, signUp } from '../helpers';
+import { loginAs, shot as snap, signUp, silentSocket } from '../helpers';
 
 // Full-page capture of a scrolled page smears sticky headings: capture from the top.
 const shot = async (page: Page, name: string) => {
@@ -133,6 +133,7 @@ test('Load more error keeps the loaded cards; Try again recovers', async ({ page
 });
 
 test('the session gone while paging: Load more leads to /sign', async ({ page }) => {
+  await silentSocket(page); // else the first-tick refetch gets the 401 before the click
   await page.goto('/history');
   await expect(cards(page)).toHaveCount(10);
   await page.context().clearCookies();

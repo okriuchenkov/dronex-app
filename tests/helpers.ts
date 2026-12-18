@@ -97,6 +97,10 @@ export function setEvent(orderId: string, at: number, kind: 'wind' | 'hold', del
   execFileSync('uv', ['run', '--quiet', '--directory', 'backend', 'python', '../tests/e2e/e2e_db.py', 'event', orderId, String(at), kind, String(delayS)]);
 }
 
+// An open but silent WebSocket, for a test about one request of its own: the socket's first tick names every order of the
+// user (#236) and the screen refetches about a second after it opens, which would get there before the test's click.
+export const silentSocket = (page: Page): Promise<void> => page.routeWebSocket(/\/ws\?ticket=/, () => {});
+
 // A fresh demo account (signed in): its own fleet of three drones, two of them in the air for hours, DX-03 free.
 export async function newDemo(page: Page): Promise<{ cardId: string }> {
   const r = await page.request.post('/api/auth/demo');
