@@ -26,10 +26,11 @@ export const PromoPage = () => {
   const [note, setNote] = useState('');
 
   function apply(promo: Promo) {
-    // ponytail: applies to the first order awaiting payment; add an order picker when there can be several
-    const order = awaiting?.[0];
+    // A promo is for its own shop's orders (shop names are unique); the server refuses any other order with a 422.
+    // ponytail: applies to the shop's first order awaiting payment; add an order picker when there can be several
+    const order = awaiting?.find((o) => o.shop === promo.shop);
     // each promo once per user: the server refuses a second use too (the sheet shows that error)
-    setNote(promo.used ? 'Promo already used' : order ? '' : 'No orders awaiting payment');
+    setNote(promo.used ? 'Promo already used' : order ? '' : `No ${promo.shop} orders awaiting payment`);
     if (order && !promo.used) setPaying({ order, promo });
   }
 

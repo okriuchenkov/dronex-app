@@ -54,7 +54,7 @@ test('mono: sheet → mono page → "Confirming payment…" → tracking with ta
 
 test('mono with a promo: the ₴ in the sheet is the invoice amount', async ({ page }) => {
   await signUp(page);
-  const order = await newOrder(page);
+  const order = await newOrder(page, undefined, 'DXL');
   const sheet = await openSheet(page, order.trackingNumber);
   await sheet.getByRole('link', { name: 'Promocode' }).click();
   await page.getByRole('button', { name: /DXL/ }).click(); // -5 %: discounts that land on half a cent are rounded up, as the server does
