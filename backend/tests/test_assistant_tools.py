@@ -65,7 +65,7 @@ async def test_tracking_with_delay(client, clock):
     assert r["id"] == str(o.id) and r["status"] == "in_progress" and r["stage"] == "sent"
     assert [(d["kind"], d["addedSeconds"]) for d in r["delays"]] == [("wind", 90)]
     assert r["plannedEta"]["time"] == clock_time(planned) and r["eta"]["time"] == clock_time(planned + timedelta(seconds=90))
-    assert r["minutesLeft"] == 177 and r["progressPercent"] == 2
+    assert r["minutesLeft"] == 177 and r["progressPercent"] == 2 and r["drone"] == "DX-01"
 
 
 async def test_tracking_on_time(client, clock):
