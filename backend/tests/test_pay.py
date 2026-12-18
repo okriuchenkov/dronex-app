@@ -15,7 +15,7 @@ from app.seed_data import ADDRESS, SHOPS
 from app.settings import settings
 
 from test_auth import post
-from test_cards import CARD, register
+from test_cards import CARD, add, register
 from test_orders import signed_in
 
 NOW = datetime(2026, 12, 15, 12, tzinfo=UTC)
@@ -33,16 +33,16 @@ async def setup(client, clock):
     return order["id"], card
 
 
-async def promo_id(title="-20% on delivery", shop="Samsung Service Center"):
+async def promo_id(title="-20% on delivery", shop="American Eagle"):  # the shop of Julia's unpaid order
     async with session_factory() as s:
         return str(await s.scalar(select(Promo.id).join(Shop).where(Shop.name == shop, Promo.title == title)))
 
 
-async def new_order(amount=22, taxes=2.84):
-    """Another unpaid demo order."""
+async def new_order(amount=22, taxes=2.84, shop="DXL", email=DEMO_EMAIL):
+    """Another unpaid order (the demo's by default)."""
     async with session_factory() as s:
-        user = await s.scalar(select(User).where(User.email == DEMO_EMAIL))
-        shop = await s.scalar(select(Shop).where(Shop.name == "DXL"))
+        user = await s.scalar(select(User).where(User.email == email))
+        shop = await s.scalar(select(Shop).where(Shop.name == shop))
         o = Order(user_id=user.id, shop_id=shop.id, tracking_number=f"T{uuid.uuid4().hex[:10]}", address="a",
                   lng=0, lat=0, amount=amount, taxes=taxes, discount=0, route=[[0, 0], [1, 1]], duration_s=600)
         s.add(o)
@@ -118,10 +118,25 @@ async def test_promo_once_per_user(client, clock):
     order_id, card = await setup(client, clock)
     promo = await promo_id()
     assert (await pay(client, order_id, {"cardId": card, "promoId": promo})).status_code == 200
-    other = await new_order()
+    other = await new_order(shop="American Eagle")  # the promo's shop
     r = await pay(client, other, {"cardId": card, "promoId": promo})
     assert r.status_code == 409 and r.json() == {"message": "Promo already used", "field": "promoId", "code": None}
     assert (await row(other)).paid_at is None and await redemptions() == 1
+
+
+async def test_promo_of_another_shop_is_refused(client, clock):
+    """#242: a promo is for its own shop's orders; nothing is held, redeemed or paid."""
+    order_id, card = await setup(client, clock)  # an American Eagle order
+    r = await pay(client, order_id, {"cardId": card, "promoId": await promo_id(shop="Samsung Service Center")})
+    assert r.status_code == 422, r.text
+    assert r.json() == {"message": "This promo is for another shop", "field": "promoId", "code": None}
+    db = await row(order_id)
+    assert (db.payment_status, db.paid_at, db.discount, db.promo_id, db.drone_id) == ("unpaid", None, 0, None, None)
+    async with session_factory() as s:
+        assert await s.scalar(select(func.count()).select_from(Payment).where(Payment.order_id == db.id)) == 0
+    assert await redemptions() == 0
+    # the shop's own promo still works, and the refused one is still free for its own shop
+    assert (await pay(client, order_id, {"cardId": card, "promoId": await promo_id()})).json()["discount"] == 4.40
 
 
 async def test_promo_not_found_or_out_of_date(client, clock):
@@ -208,7 +223,7 @@ async def test_two_concurrent_payments_one_wins(client, clock):
 
 async def test_one_promo_on_two_orders_concurrently(client, clock):
     a, card = await setup(client, clock)
-    b = await new_order()
+    b = await new_order(shop="American Eagle")
     promo = await promo_id()
     rs = await asyncio.gather(pay(client, a, {"cardId": card, "promoId": promo}),
                               pay(client, b, {"cardId": card, "promoId": promo}))
@@ -238,3 +253,44 @@ async def test_pay_with_old_version_is_order_changed(client, clock):
         assert await s.scalar(select(func.count()).select_from(Payment).where(Payment.order_id == db.id)) == 0
     r = await pay(client, order_id, {"cardId": card, "version": 2})
     assert r.status_code == 200 and r.json()["version"] == 2
+
+
+# The demo-card limit (#241): as the mono invoice limit, per user and per IP.
+
+async def test_card_rate_limit_per_user(client, clock):
+    first, card = await setup(client, clock)
+    orders = [first] + [await new_order() for _ in range(11)]
+    for o in orders[:10]:
+        assert (await pay(client, o, {"cardId": card})).status_code == 200
+    r = await pay(client, orders[10], {"cardId": card})
+    assert r.status_code == 429 and r.headers["retry-after"] == "3600"
+    assert r.json() == {"message": "Too many attempts. Try again in 60 minutes.", "field": None, "code": "demo_card"}
+    assert (await row(orders[10])).payment_status == "unpaid"
+    clock.advance(3600)  # the window is over
+    assert (await pay(client, orders[10], {"cardId": card})).status_code == 200
+
+
+async def test_card_rate_limit_per_ip(client, clock, monkeypatch):
+    monkeypatch.setattr(settings, "rate_limit_ip_factor", 1)  # whatever the environment says
+    await setup(client, clock)  # the seed: shops
+    for i in range(4):  # 3 users × 10 payments fill the IP's 30; no user is over their own 10
+        email = f"u{i}@x.io"
+        await register(client, email)
+        card = (await add(client))["id"]
+        for n in range(10 if i < 3 else 1):
+            r = await pay(client, await new_order(email=email), {"cardId": card})
+            assert r.status_code == (200 if i < 3 else 429), (i, n, r.text)
+    assert r.json()["code"] == "demo_card_ip" and "retry-after" in r.headers
+
+
+async def test_refused_card_payments_count(client, clock):
+    """As on the mono path: the attempt is counted before the order is checked."""
+    order_id, card = await setup(client, clock)
+    assert (await pay(client, order_id, {"cardId": card})).status_code == 200
+    other = await new_order()
+    assert (await pay(client, order_id, {"cardId": card})).status_code == 409  # already paid
+    assert (await pay(client, other, {"cardId": card, "version": 7})).status_code == 409  # order_changed
+    assert (await pay(client, other, {})).status_code == 422  # no card
+    for _ in range(6):
+        assert (await pay(client, order_id, {"cardId": card})).status_code == 409
+    assert (await pay(client, other, {"cardId": card})).status_code == 429

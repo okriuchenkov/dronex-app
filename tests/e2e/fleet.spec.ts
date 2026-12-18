@@ -23,6 +23,10 @@ async function orderSummary(page: Page) {
 test('the second order waits for the drone: order screen, map, home, then takeoff', async ({ page }) => {
   test.slow();
   const { first, second } = await twoOrders(page);
+  // Both real flights are over about 2 s after the hold (FLIGHT_SCALE), which a loaded machine can spend opening the
+  // order screen: keep DX-03 busy for minutes for the quote. The second order's own takeoff is already fixed.
+  // Takeoff in 20 s, not 30: later than the hold after its payment would make the first order a waiting one on home.
+  planOrder(first.id, 20, 200);
 
   // order screen, step 3: the flight-time card says the drones are busy
   await orderSummary(page);
@@ -86,6 +90,7 @@ test('an order from before the fleet shows no drone row', async ({ page }) => {
   await page.goto(`/track/${order.id}`);
   await expect(page.getByRole('timer')).toBeVisible();
   await expect(page.getByText('Your drone')).toBeHidden();
+  await page.unrouteAll({ behavior: 'ignoreErrors' }); // a request for the socket's first-tick `order` may still be in the route
 });
 
 test('a waiting order can be cancelled: full refund in the transactions', async ({ page }) => {
@@ -151,6 +156,20 @@ test('a breakdown moves the order to another drone at the same time: the notice 
   await shot(page, 'fleet-breakdown-same-time');
 });
 
+// #236: the socket's first look is the server's baseline, so a change made just before it (another tab, a webhook) used to be
+// announced by nobody. Now every connection's first tick names each order and the page asks once.
+test('a breakdown from elsewhere right after the map opens: the new drone and time show without a reload', async ({ page }) => {
+  const second = await breakdownSetup(page, 150);
+  const polled: string[] = [];
+  page.on('request', (r) => /\/tracking$/.test(r.url()) && polled.push(r.url()));
+  expect((await page.request.post(`/api/orders/${second.id}/breakdown`)).status()).toBe(200);
+  const notice = page.getByRole('status').filter({ hasText: 'had a problem' });
+  await expect(notice).toContainText(/We moved your order to DX-02\. New takeoff: \d{1,2}:\d\d [AP]M \(was \d{1,2}:\d\d [AP]M\)\./);
+  await expect(page.getByText('DX-02', { exact: true })).toBeVisible();
+  await page.waitForTimeout(3_000); // later ticks ask for nothing more
+  expect(polled.length).toBeLessThanOrEqual(2); // the first-tick `order` and the breakdown's own, or one for both
+});
+
 test('a breakdown with no other free drone: the order waits for the next free one', async ({ page }) => {
   await breakdownSetup(page);
   await page.getByText('Simulate a breakdown').click();
@@ -162,7 +181,10 @@ test('a breakdown with no other free drone: the order waits for the next free on
 
 test('the address-change preview says when no drone is free', async ({ page }) => {
   const { cardId } = await newDemo(page);
-  await newOrder(page, { cardId }); // takes DX-03
+  const first = await newOrder(page, { cardId }); // takes DX-03
+  // Its real flight here lasts about a second (FLIGHT_SCALE), less than the clicks below take on a loaded machine:
+  // keep DX-03 busy for minutes, as the other tests do.
+  planOrder(first.id, 30, 200);
   const unpaid = await newOrder(page);
   await page.goto('/home');
   await page.getByRole('button', { name: `Pay ${unpaid.trackingNumber}` }).click();
@@ -189,7 +211,11 @@ test('a long wait: hours and minutes, and exact hours', async ({ page }) => {
 });
 
 test('home: a long shop name wraps and the takeoff chip stays', async ({ page }) => {
-  const { second } = await twoOrders(page);
+  // The first order keeps DX-03 for minutes (the scaled flight is about a second): the second still waits when the list
+  // reloads on the socket's first tick, about a second after home opens.
+  const { cardId } = await newDemo(page);
+  planOrder((await newOrder(page, { cardId })).id, 30, 200);
+  const second = await newOrder(page, { cardId });
   await page.route('**/api/orders', async (route) => {
     const list: { id: string; shop: string }[] = await (await route.fetch()).json();
     await route.fulfill({ json: list.map((o) => (o.id === second.id ? { ...o, shop: 'American Eagle Outfitters Flagship Store on Fifth Avenue' } : o)) });
@@ -201,4 +227,5 @@ test('home: a long shop name wraps and the takeoff chip stays', async ({ page })
   await expect(card).toContainText('Waiting for a drone');
   await card.evaluate((e) => e.scrollIntoView({ block: 'start' }));
   await shot(page, 'fleet-home-waiting-long-name');
+  await page.unrouteAll({ behavior: 'ignoreErrors' }); // that reload may still be in the route
 });

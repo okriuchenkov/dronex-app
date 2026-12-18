@@ -1,5 +1,6 @@
 import asyncio
 import logging
+import os
 import re
 from contextlib import asynccontextmanager, suppress
 
@@ -65,5 +66,6 @@ realtime.add_schemas(app)
 
 @app.get("/api/health")
 async def health():
-    # The host's health check: no database, no proxy secret (see errors._Boundaries).
-    return {"ok": True}
+    # The host's health check: no database, no proxy secret (see errors._Boundaries). `commit` is the deployed
+    # commit (Render sets RENDER_GIT_COMMIT), null elsewhere: prod-check compares it with main.
+    return {"ok": True, "commit": os.environ.get("RENDER_GIT_COMMIT", "")[:7] or None}

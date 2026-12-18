@@ -61,7 +61,7 @@ class WsStage(_Msg):
     at: datetime
 
 
-class WsOrder(_Msg):  # payment_status or version (the address) changed: to every tab of the user
+class WsOrder(_Msg):  # payment_status or version (the address) changed: to every tab of the user; and see `hello` in tick()
     type: Literal["order"] = "order"
     order_id: str
     status: orders.Status
@@ -89,6 +89,7 @@ class Conn:
     session_id: uuid.UUID  # the session the ticket came from: gone (logout, reset, ...) = connection closed
     ip: str
     orders: dict[uuid.UUID, None] = field(default_factory=dict)  # subscriptions, oldest first
+    greeted: bool = False  # got its first-tick `order` messages
 
 
 users: dict[uuid.UUID, set[Conn]] = defaultdict(set)
@@ -224,8 +225,13 @@ async def tick() -> None:
             snaps[o.id], all_msgs, subs[o.id] = _messages(o, old, now)
             to_all += all_msgs
         _seen[uid] = snaps
+        # A connection's first tick: one `order` per order, so a change made between the page's last request and this
+        # look (which diffs against nothing, or against a snapshot older than the tab) is fetched by the client anyway.
+        hello = [WsOrder(order_id=str(o.id), status=orders.status(o, now)) for o in by_user[uid]]
+        rest = [m for m in to_all if not isinstance(m, WsOrder)]  # the greeting already names every order
         for conn in list(conns):
-            msgs = to_all + [m for oid in conn.orders for m in subs.get(oid, [])]
+            msgs = (to_all if conn.greeted else hello + rest) + [m for oid in conn.orders for m in subs.get(oid, [])]
+            conn.greeted = True
             if msgs:
                 sends.append(_send(conn, msgs))
     await asyncio.gather(*sends)

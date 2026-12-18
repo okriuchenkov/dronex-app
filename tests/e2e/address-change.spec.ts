@@ -187,7 +187,7 @@ test('live map before takeoff: the line under Cancel order', async ({ page }) =>
 
 test('a selected promo stays selected after the address changes; its discount is recalculated', async ({ page }) => {
   await signUp(page);
-  const order = await newOrder(page);
+  const order = await newOrder(page, undefined, 'DXL');
   let sheet = await openSheet(page, order.trackingNumber);
   await sheet.getByRole('link', { name: 'Promocode' }).click();
   await page.getByRole('button', { name: /DXL/ }).click(); // -5 %
@@ -215,7 +215,7 @@ for (const [name, card, promo] of [['card', true, false], ['card + promo', true,
   test(`order changed: banner and Pay are in view (${name})`, async ({ page, context }) => {
     await signUp(page);
     await newCard(page);
-    const order = await newOrder(page);
+    const order = await newOrder(page, undefined, 'DXL');
     const other = await context.newPage();
     await other.route('**/api/realtime/ticket', (r) => r.abort());
     let sheet = await openSheet(other, order.trackingNumber);

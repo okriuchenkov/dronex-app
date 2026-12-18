@@ -36,7 +36,7 @@ async def test_wrong_secret_403(client, secret):
 
 async def test_health_open(client, secret):
     r = await client.get("/api/health")
-    assert r.status_code == 200 and r.json() == {"ok": True}
+    assert r.status_code == 200 and r.json()["ok"] is True
 
 
 async def test_client_ip_from_proxy(client, secret):

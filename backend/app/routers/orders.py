@@ -219,6 +219,8 @@ class PageOut(Api):
 
 MONO_INVOICE = Rule("mono_invoice", 10, timedelta(hours=1))  # new invoices per user ("Try demo" must not flood mono)
 MONO_INVOICE_IP = Rule("mono_invoice_ip", 30, timedelta(hours=1), per_ip=True)
+DEMO_CARD = Rule("demo_card", 10, timedelta(hours=1))  # demo-card payments per user: each holds a slot of the shared fleet
+DEMO_CARD_IP = Rule("demo_card_ip", 30, timedelta(hours=1), per_ip=True)
 
 
 async def hold_promo(db: SessionDep, order: Order, user, promo_id: str | None) -> None:
@@ -231,6 +233,8 @@ async def hold_promo(db: SessionDep, order: Order, user, promo_id: str | None) -
         select(Promo).where(Promo.id == pid, Promo.valid_from <= today, Promo.valid_to >= today))
     if not promo:
         raise ApiError(422, "Promo not found", "promoId")
+    if promo.shop_id != order.shop_id:  # a shop's promo is for that shop's orders only; the client is not trusted here
+        raise ApiError(422, "This promo is for another shop", "promoId")
     if await db.get(PromoRedemption, (promo.id, user.id)):
         raise ApiError(409, "Promo already used", "promoId")
     # Discount on the delivery amount only, never on taxes.
@@ -267,6 +271,8 @@ async def pay(order_id: str, body: PayIn, request: Request, user: CurrentUser, d
     Card data never reaches the server."""
     if body.method == "mono":
         return await pay_mono(order_id, body, request, user, db)
+    # Before the order's lock (hit commits); refused requests count too, as on the mono path.
+    await limits.hit(db, [(DEMO_CARD, str(user.id)), (DEMO_CARD_IP, client_ip(request))])
     # Row lock: a second payment of the same order waits here and then sees it paid.
     order = await own(db, order_id, user, lock=True)
     not_payable(order)

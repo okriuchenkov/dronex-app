@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-import { newCard, newOrder, shot, signUp } from '../helpers';
+import { newCard, newOrder, shot, signUp, silentSocket } from '../helpers';
 
 // Payment screens on the real API; plata by mono is the stand-in (tests/e2e/mono_stub.py).
 
@@ -54,7 +54,7 @@ test('mono: sheet → mono page → "Confirming payment…" → tracking with ta
 
 test('mono with a promo: the ₴ in the sheet is the invoice amount', async ({ page }) => {
   await signUp(page);
-  const order = await newOrder(page);
+  const order = await newOrder(page, undefined, 'DXL');
   const sheet = await openSheet(page, order.trackingNumber);
   await sheet.getByRole('link', { name: 'Promocode' }).click();
   await page.getByRole('button', { name: /DXL/ }).click(); // -5 %: discounts that land on half a cent are rounded up, as the server does
@@ -114,6 +114,25 @@ test('demo card: paid at once, cancel before takeoff → Cancelled, both transac
   await shot(page, 'transactions');
 });
 
+test('demo card over the limit (429): the sheet shows the message and stays open', async ({ page }) => {
+  await signUp(page);
+  await newCard(page);
+  const order = await newOrder(page);
+  // The API's own answer over the limit (backend limits.hit); paying 11 orders for real is the backend's test.
+  await page.route('**/api/orders/*/pay', (route) => route.fulfill({
+    status: 429,
+    headers: { 'Retry-After': '3600' },
+    json: { message: 'Too many attempts. Try again in 60 minutes.', field: null, code: 'demo_card' },
+  }));
+  const sheet = await openSheet(page, order.trackingNumber);
+  await sheet.getByRole('radio', { name: /Saved card/ }).check();
+  await sheet.getByPlaceholder('Enter CVV').fill('123');
+  await sheet.getByRole('button', { name: /^Pay \$/ }).click();
+  await expect(sheet.getByRole('alert')).toHaveText('Too many attempts. Try again in 60 minutes.');
+  await expect(sheet).toBeVisible();
+  await expect(sheet.getByRole('button', { name: /^Pay \$/ })).toBeEnabled();
+});
+
 test('mono payment shows $ and ₴; no cancel button after takeoff', async ({ page }) => {
   test.slow(); // 30 s before departure
   await signUp(page);
@@ -165,6 +184,7 @@ test('cancel refused (409): the order was cancelled elsewhere, the screen shows 
   await signUp(page);
   const card = await newCard(page);
   const order = await newOrder(page, { cardId: card.id });
+  await silentSocket(page); // else the server announces the other tab's cancel and the screen changes before the click below
   await page.goto(`/track/${order.id}`);
   await page.getByRole('button', { name: 'Cancel order' }).click();
   expect((await page.request.post(`/api/orders/${order.id}/cancel`)).status()).toBe(200); // "another tab"

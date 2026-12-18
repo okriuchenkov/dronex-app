@@ -51,8 +51,10 @@ export async function newCard(page: Page): Promise<{ id: string; last4: string }
 
 export interface TestOrder { id: string; trackingNumber: string; shop: string; amount: number; taxes: number }
 
-export async function newOrder(page: Page, pay?: { cardId: string; promoId?: string }): Promise<TestOrder> {
-  const [shop] = await (await page.request.get('/api/shops')).json();
+// `shopName`: the order's shop (a promo works only on its own shop's orders); the first shop (American Eagle) otherwise.
+export async function newOrder(page: Page, pay?: { cardId: string; promoId?: string }, shopName?: string): Promise<TestOrder> {
+  const shops: { id: string; name: string }[] = await (await page.request.get('/api/shops')).json();
+  const shop = shops.find((s) => s.name === shopName) ?? shops[0];
   const [address] = await (await page.request.get('/api/addresses/suggest')).json();
   const r = await page.request.post('/api/orders', { data: { shopId: shop.id, address } });
   expect(r.status()).toBe(201);
@@ -94,6 +96,10 @@ export async function readMail(to: string): Promise<{ subject: string; text: str
 export function setEvent(orderId: string, at: number, kind: 'wind' | 'hold', delayS: number): void {
   execFileSync('uv', ['run', '--quiet', '--directory', 'backend', 'python', '../tests/e2e/e2e_db.py', 'event', orderId, String(at), kind, String(delayS)]);
 }
+
+// An open but silent WebSocket, for a test about one request of its own: the socket's first tick names every order of the
+// user (#236) and the screen refetches about a second after it opens, which would get there before the test's click.
+export const silentSocket = (page: Page): Promise<void> => page.routeWebSocket(/\/ws\?ticket=/, () => {});
 
 // A fresh demo account (signed in): its own fleet of three drones, two of them in the air for hours, DX-03 free.
 export async function newDemo(page: Page): Promise<{ cardId: string }> {

@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 
-import { DEMO_EMAIL, DEMO_PASSWORD, loginAs } from '../helpers';
+import { DEMO_EMAIL, DEMO_PASSWORD, loginAs, silentSocket } from '../helpers';
 
 for (const path of ['/home', '/profile']) {
   test(`${path} without session goes to /sign`, async ({ page }) => {
@@ -60,6 +60,7 @@ for (const [name, act] of Object.entries(actions)) {
     const errors: string[] = [];
     page.on('pageerror', (e) => errors.push(e.message));
     await loginAs(page);
+    await silentSocket(page); // else the first-tick refetch gets the 401 before the action's own request
     const checked = sessionChecked(page);
     await page.goto('/home');
     await checked;

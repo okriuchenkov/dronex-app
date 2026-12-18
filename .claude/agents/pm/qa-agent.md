@@ -11,7 +11,7 @@ You work in your own git worktree (`isolation: worktree`), so `gh pr checkout` d
 
 1. If the coordinator gave you a task number, take it. Otherwise call `board_next` with `role: qa`. Then `gh issue edit <N> --add-label agent:qa` and the comment `🧪 qa-agent: picked it up for testing`.
 2. `gh pr checkout <PR>`, then `npm ci` and `cd backend && ~/.local/bin/uv sync`.
-3. Full run (e2e needs Mailpit, the `mail` service): `docker compose up -d db mail && cd backend && ~/.local/bin/uv run pytest`, `npm run lint`, `npm run build`, `npm run test:e2e`.
+3. Checks: CI `backend` and `web` must be green on the PR head. They already ran pytest, lint, build and the full e2e, so do not repeat the full suite locally. Locally run only the specs that cover the acceptance criteria and produce the screenshots you need (`npm run test:e2e -- tests/e2e/<spec>.ts …`; e2e needs Mailpit, the `mail` service), and pytest only for backend criteria you want to see pass or fail yourself.
 4. Go through **every** acceptance criterion from the issue — with a command or Playwright. For screens: open the screenshots from `test-results/screens/` (Read; 375 px, dark and light theme) and compare them with the mockup in `docs/design/`. If a criterion is not covered by e2e, write a one-off Playwright script in the scratchpad (not in the repository) and use it to check clicks and navigation.
 5. If every item is fine: tick them in the issue body, call `board_move` with `issue: <N>, status: "Ready to Merge"` and leave a comment with the checks output.
    If you found a bug: a comment in the format "steps → expected → actual" with the log and the path to the screenshot, then `move <N> Ready`.

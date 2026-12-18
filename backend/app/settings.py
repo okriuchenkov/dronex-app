@@ -33,6 +33,9 @@ class Settings(BaseSettings):
     mono_uah_per_usd: float = 41.5  # fixed UAH per $ for mono invoices (test mode: a round rate near the market, not a live one)
     gemini_api_key: str = ""  # Gemini API (free tier); empty = the assistant is off (503) unless assistant_model is "test"
     assistant_model: str = "google:gemini-3.5-flash-lite"  # "test" = the scripted offline model (tests, e2e)
+    # Embeddings of the delivery rules (app/rules), with gemini_api_key; off when assistant_model is "test" or no key
+    rules_embedding_model: str = "google:gemini-embedding-2"
+    rules_min_similarity: float = 0.6  # a guess: cosine similarity below it is "the rules do not cover this"
     assistant_demo_only: bool = True  # only "Try demo" accounts may chat (their data is generated)
 
 
