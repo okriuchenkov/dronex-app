@@ -36,10 +36,6 @@ export const LiveTrackingPage = ({ orderId }: { orderId: string }) => {
   const [notice, setNotice] = useState<Notice>();
   const [breaking, setBreaking] = useState(false);
   const [breakError, setBreakError] = useState(false);
-  // Bumped after our own breakdown: a new subscription asks for the order at once. The `order` message is not enough: the server's
-  // first look after a socket connects is its baseline, so a breakdown made before it (the page has just opened) sends none,
-  // and the ticks that follow keep the poll off: the old takeoff time would stay until the drone leaves.
-  const [again, setAgain] = useState(0);
   const [stale, setStale] = useState(false); // no tick and no answer for a while
   const [open, setOpen] = useState(false);
   const [asking, setAsking] = useState(false); // «Cancel this order?» is open
@@ -48,7 +44,7 @@ export const LiveTrackingPage = ({ orderId }: { orderId: string }) => {
   const [cancelled, setCancelled] = useState<OrderStatus>(); // the answer of our own cancel
   const theme = useSyncExternalStore(subscribeTheme, getTheme, () => 'dark' as const);
 
-  useEffect(() => subscribeTracking(orderId, setUpdate, setStale), [orderId, again]);
+  useEffect(() => subscribeTracking(orderId, setUpdate, setStale), [orderId]);
 
   // The takeoff time moved on the open map (a breakdown, here or in another tab): say why. State derived from the update, set in render.
   if (update && update !== seen) {
@@ -113,8 +109,7 @@ export const LiveTrackingPage = ({ orderId }: { orderId: string }) => {
     setBreaking(true);
     setBreakError(false);
     try {
-      await simulateBreakdown(orderId);
-      setAgain((n) => n + 1);
+      await simulateBreakdown(orderId); // the new drone and time come with the server's `order` message
     } catch (e) {
       // 409: cancelled or taken off meanwhile: show what it really is now (a takeoff hides this box by itself)
       const now = e instanceof ApiError && e.status === 409 ? await getOrder(orderId).catch(() => undefined) : undefined;

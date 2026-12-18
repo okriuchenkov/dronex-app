@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 
-import { DELIVERY_TIMEOUT, newCard, newOrder, setEvent, shot, signUp } from '../helpers';
+import { DELIVERY_TIMEOUT, newCard, newOrder, newDemo, setEvent, shot, signUp } from '../helpers';
 
 const paidOrder = async (page: Page) => {
   await signUp(page);
@@ -21,7 +21,7 @@ test('tracking gets ticks over the WebSocket: no tracking polling while it is op
   await expect(page.getByText('Estimated time')).toBeVisible();
   const first = polled.length; // the first look
   await expect.poll(() => ticks, { timeout: 15_000 }).toBeGreaterThanOrEqual(3);
-  expect(polled.length).toBe(first);
+  expect(polled.length).toBeLessThanOrEqual(first + 1); // the socket's first tick names the order: one more look, then none
 });
 
 test('a flight event shows as a row and moves Estimated time', async ({ page }) => {
@@ -53,8 +53,8 @@ test('a dropped WebSocket: tracking is polled every 2 s, then it reconnects with
   await expect.poll(() => attempts, { timeout: 15_000 }).toBe(3);
   expect(polled.length).toBeGreaterThanOrEqual(2); // the first look and a poll while it was down
   const after = polled.length;
-  await page.waitForTimeout(3_000); // connected again: the poll is quiet
-  expect(polled.length).toBe(after);
+  await page.waitForTimeout(3_000); // connected again: the poll is quiet (one look for the new socket's first tick)
+  expect(polled.length).toBeLessThanOrEqual(after + 1);
 });
 
 test('Delivered toast over another screen, hides by itself', async ({ page }) => {
@@ -165,4 +165,20 @@ test('a delivered tick and a failing API: the notice never shows', async ({ page
   state.mode = 'mute';
   await page.waitForTimeout(9_000);
   await expect(page.getByRole('status').filter({ hasText: noticeText })).toBeHidden();
+});
+
+// #236: a new socket's first tick names every order of the user. The lists refetch once for the whole burst, not once per message.
+test('home after the socket connects: the first-tick burst of `order` messages refetches each list once', async ({ page }) => {
+  const { cardId } = await newDemo(page);
+  await newOrder(page, { cardId });
+  await newOrder(page); // unpaid: in the burst too
+  let frames = 0;
+  const after = new Map<string, number>(); // GET /api/orders… requests made after the first `order` frame, by URL
+  page.on('websocket', (ws) => ws.on('framereceived', (f) => /"type":\s*"order"/.test(String(f.payload)) && frames++));
+  page.on('request', (r) => frames && r.method() === 'GET' && /\/api\/orders(\?|$)/.test(r.url()) && after.set(r.url(), (after.get(r.url()) ?? 0) + 1));
+  await page.goto('/home');
+  await expect.poll(() => frames, { timeout: 15_000 }).toBeGreaterThanOrEqual(3);
+  await page.waitForTimeout(2_000);
+  expect(after.size).toBeGreaterThan(0);
+  expect(Math.max(...after.values())).toBeLessThanOrEqual(2); // one per burst; two if its frames came over 50 ms apart
 });

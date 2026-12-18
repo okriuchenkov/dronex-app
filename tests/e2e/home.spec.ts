@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 
-import { loginAs, newCard, newOrder, payBodies, shot, signUp } from '../helpers';
+import { loginAs, newCard, newOrder, payBodies, shot, signUp, silentSocket } from '../helpers';
 
 // The demo account is shared by every test in the run: tests here only read it. Payments go to fresh users
 // (their own card and order through the API); the demo's own payment is in promo.spec.ts (@demo-writes).
@@ -67,6 +67,9 @@ test.describe('fresh user', () => {
     await signUp(page);
     card = await newCard(page);
     order = await newOrder(page);
+    // These tests are about the payment request: the first-tick refetch (#236) of the cards and the order, about a second
+    // after home opens, would show a change made "in another tab" before the click that is meant to meet it.
+    await silentSocket(page);
     await page.goto('/home');
   });
 
@@ -143,6 +146,7 @@ test.describe('fresh user', () => {
 
 test('a failed orders load says so, "Try again" loads the data', async ({ page }) => {
   await loginAs(page);
+  await silentSocket(page); // else the first-tick refetch (#236) can load the list before the click on "Try again"
   await page.route('**/api/orders*', (r) => r.fulfill({ status: 500, json: { message: 'Unavailable', field: null } }));
   await page.goto('/home');
   await expect(page.getByRole('alert').filter({ hasText: 'Couldn’t load your orders.' })).toBeVisible();
