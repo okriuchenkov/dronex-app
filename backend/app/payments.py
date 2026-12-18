@@ -7,7 +7,7 @@ from decimal import ROUND_HALF_UP, Decimal
 from sqlalchemy import and_, delete, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app import clock, flight, mono
+from app import clock, fleet, mono
 from app.db import session_factory
 from app.models import Order, Payment, PromoRedemption
 from app.settings import settings
@@ -68,7 +68,7 @@ async def apply_mono(db: AsyncSession, data: dict) -> None:
     now = clock.now()
     if order.payment_status == "pending" and current:
         if status == "success":
-            flight.start(order, now)
+            await fleet.launch(db, order, now)
         elif status in ("failure", "expired"):  # can be paid again; the held promo is free again
             order.payment_status, order.discount, order.promo_id = "unpaid", 0, None
             await db.execute(delete(PromoRedemption).where(PromoRedemption.order_id == order.id))

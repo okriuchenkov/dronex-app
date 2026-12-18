@@ -51,6 +51,8 @@ export default defineConfig({
       // Mail goes to Mailpit (nothing is sent in this task's tests), never to a real provider.
       env: {
         FLIGHT_SCALE: '0.002',
+        // A big shared fleet: parallel tests never wait for each other's drone.
+        FLEET_SIZE: '50',
         DEMO_PASSWORD,
         SMTP_HOST: 'localhost',
         SMTP_PORT: '1025',

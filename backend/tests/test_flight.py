@@ -146,9 +146,10 @@ async def test_tracking_endpoint_shape(client, clock):
     assert (o.delay_s, o.events) == flight.plan(o.id, o.duration_s)
 
     t = (await client.get(f"/api/orders/{oid}/tracking")).json()
-    assert set(t) == {"orderId", "route", "position", "progress", "stage", "stages", "events", "eta", "departsAt", "status"}
+    assert set(t) == {"orderId", "route", "position", "progress", "stage", "stages", "events", "eta", "departsAt", "drone",
+                      "status"}
     assert (t["orderId"], t["stage"], t["status"], t["progress"], t["events"]) == (oid, "accepted", "in_progress", 0, [])
-    assert t["position"] == t["route"][0] and datetime.fromisoformat(t["departsAt"]) == DEP
+    assert t["position"] == t["route"][0] and datetime.fromisoformat(t["departsAt"]) == DEP and t["drone"] == "DX-01"
     assert datetime.fromisoformat(t["eta"]) == DEP + s(o.duration_s)
 
     end = DEP + s(o.duration_s + o.delay_s)

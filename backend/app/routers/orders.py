@@ -15,7 +15,7 @@ from pydantic import model_validator
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
-from app import clock, flight, limits, mono, orders, payments
+from app import clock, fleet, flight, limits, mono, orders, payments
 from app.auth import CurrentUser
 from app.db import SessionDep
 from app.errors import ApiError
@@ -39,6 +39,7 @@ class QuoteOut(Api):
     taxes: float
     total: float
     eta_minutes: int
+    takeoff_in_minutes: int  # an estimate (no lock): 0 = a drone is free, it leaves after the usual 30 s
 
 
 class OrderOut(Api):
@@ -51,6 +52,7 @@ class OrderOut(Api):
     created_at: datetime
     paid_at: datetime | None = None
     eta: datetime | None = None
+    drone: str | None = None  # the drone's code once paid; none for orders paid before the fleet
     address: str
     amount: float
     taxes: float
@@ -65,14 +67,16 @@ def out(o: Order, shop: Shop) -> OrderOut:
     return OrderOut(
         id=str(o.id), tracking_number=o.tracking_number, shop=shop.name, shop_id=str(shop.id),
         category=shop.category, status=orders.status(o, now), created_at=o.created_at, paid_at=o.paid_at,
-        eta=orders.eta(o, now), address=o.address, amount=o.amount, taxes=o.taxes, discount=o.discount,
-        version=o.version, eta_minutes=max(1, math.ceil(o.duration_s / 60)), uah_per_usd=str(payments.uah_rate()))
+        eta=orders.eta(o, now), drone=o.drone and o.drone.code, address=o.address, amount=o.amount, taxes=o.taxes,
+        discount=o.discount, version=o.version, eta_minutes=max(1, math.ceil(o.duration_s / 60)),
+        uah_per_usd=str(payments.uah_rate()))
 
 
 @router.post("/quote")
-async def quote(body: OrderIn, _: CurrentUser, db: SessionDep) -> QuoteOut:
+async def quote(body: OrderIn, user: CurrentUser, db: SessionDep) -> QuoteOut:
     _shop, amount, taxes, duration, _route = await plan(db, body.shop_id, body.address)
-    return QuoteOut(amount=amount, taxes=taxes, total=amount + taxes, eta_minutes=max(1, math.ceil(duration / 60)))
+    return QuoteOut(amount=amount, taxes=taxes, total=amount + taxes, eta_minutes=max(1, math.ceil(duration / 60)),
+                    takeoff_in_minutes=await fleet.takeoff_in_minutes(db, user, duration, clock.now()))
 
 
 async def replay(db: SessionDep, user, key: uuid.UUID, body: OrderIn) -> OrderOut | None:
@@ -153,6 +157,7 @@ class TrackingOut(Api):
     events: list[EventOut]  # happened so far: the ones still ahead stay secret
     eta: datetime
     departs_at: datetime
+    drone: str | None
     status: orders.Status
 
 
@@ -165,8 +170,8 @@ async def tracking(order_id: str, user: CurrentUser, db: SessionDep) -> Tracking
     if o.payment_status != "paid":
         raise ApiError(409, "Order is not paid yet")
     now = clock.now()
-    return TrackingOut(order_id=str(o.id), route=o.route, departs_at=o.departs_at, status=orders.status(o, now),
-                       **asdict(flight.state(o, now)))
+    return TrackingOut(order_id=str(o.id), route=o.route, departs_at=o.departs_at, drone=o.drone and o.drone.code,
+                       status=orders.status(o, now), **asdict(flight.state(o, now)))
 
 
 CARD_DATA = {"cvv", "cvc", "number", "cardnumber", "pan", "securitycode"}
@@ -252,7 +257,7 @@ async def pay(order_id: str, body: PayIn, request: Request, user: CurrentUser, d
     await hold_promo(db, order, user, body.promo_id)
     await commit_promo(db)
     now = clock.now()
-    flight.start(order, now)
+    await fleet.launch(db, order, now)
     db.add(Payment(order_id=order.id, user_id=user.id, provider="demo_card", kind="payment", status="success",
                    amount_usd=payments.total_usd(order), card_last4=card.last4, created_at=now))
     await db.commit()

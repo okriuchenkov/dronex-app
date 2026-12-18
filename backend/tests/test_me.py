@@ -13,7 +13,7 @@ from app.auth import current_user
 from app.db import Base, session_factory
 from app.errors import USER_FKS
 from app.main import app
-from app.models import AssistantMessage, AuthSession, Order, PasswordReset, Payment, Promo, PromoRedemption, User
+from app.models import AssistantMessage, AuthSession, Drone, Order, PasswordReset, Payment, Promo, PromoRedemption, User
 from app.seed import seed_catalog
 from test_auth import PASSWORD, login
 from test_orders import WORTH
@@ -200,7 +200,8 @@ async def test_delete_account_removes_everything(client):
                            amount_usd=24),
                    PromoRedemption(promo_id=await s.scalar(select(Promo.id).limit(1)), user_id=uid, order_id=delivered.id),
                    PasswordReset(user_id=uid, token_hash="x", created_at=now, expires_at=now),
-                   AssistantMessage(user_id=uid, role="user", text="hi")])
+                   AssistantMessage(user_id=uid, role="user", text="hi"),
+                   Drone(user_id=uid, code="DX-01")])  # an own fleet, as a demo account has
     before = await leftovers(uid)
     assert all(before.values()), f"give the test a row in every user table, so it proves the cascade: {before}"
     old = client.cookies["dronex_session"]

@@ -1,0 +1,261 @@
+"""The drone fleet: every paid order gets a drone and a takeoff time at payment that nothing else moves (app/fleet.py)."""
+import asyncio
+import logging
+import math
+import subprocess
+import sys
+import uuid
+from datetime import timedelta
+
+from sqlalchemy import delete, select
+
+from app import fleet, flight
+from app.db import engine, session_factory
+from app.fleet import first_slot
+from app.models import Drone, Order, Shop, User
+from app.seed import DEMO_EMAIL, seed_catalog
+from app.settings import settings
+from conftest import BACKEND
+from test_auth import post
+from test_demo import demo, from_ip
+from test_me import CARD, delete_me, leftovers, register, send, user_id
+from test_orders import WORTH, create_with, signed_in
+from test_pay import NOW, pay, row
+from test_payments import cancel, mine
+
+HOLD = timedelta(seconds=flight.HOLD_S)
+DAY = 24 * 3600
+M = timedelta(minutes=1)
+
+
+def test_first_slot():
+    e = NOW
+    assert first_slot([], e, 10 * M) == e  # no flights
+    assert first_slot([(e - M, e + 5 * M)], e, 10 * M) == e + 5 * M  # busy now
+    assert first_slot([(e + 15 * M, e + 20 * M), (e - M, e + 5 * M)], e, 10 * M) == e + 5 * M  # the gap fits exactly
+    assert first_slot([(e - M, e + 5 * M), (e + 14 * M, e + 20 * M)], e, 10 * M) == e + 20 * M  # too short
+    assert first_slot([(e - 20 * M, e - 5 * M)], e, 10 * M) == e  # free before `earliest`
+
+
+def end(o: Order):
+    """When the order's drone is free again: arrival plus the turnaround."""
+    return o.departs_at + timedelta(seconds=o.duration_s + o.delay_s) + fleet.turnaround()
+
+
+async def julia(client, clock, monkeypatch, size):
+    """Julia (a registered user) signed in at NOW with a shared fleet of `size` drones; returns her card id."""
+    monkeypatch.setattr(settings, "fleet_size", size)
+    clock.set(NOW)
+    await signed_in(client)
+    return (await client.get("/api/cards")).json()[0]["id"]
+
+
+async def new_orders(n, duration_s=600, email=DEMO_EMAIL):
+    async with session_factory() as s:
+        uid = await s.scalar(select(User.id).where(User.email == email))
+        shop = await s.scalar(select(Shop).where(Shop.name == "DXL"))
+        os = [Order(user_id=uid, shop_id=shop.id, tracking_number=f"F{uuid.uuid4().hex[:10]}", address="a", lng=0,
+                    lat=0, amount=22, taxes=2, discount=0, route=[[0, 0], [1, 1]], duration_s=duration_s)
+              for _ in range(n)]
+        s.add_all(os)
+        await s.commit()
+        return [str(o.id) for o in os]
+
+
+def no_overlaps(paid: list[Order]):
+    by_drone = {}
+    for o in paid:
+        by_drone.setdefault(o.drone_id, []).append(o)
+    for flights in by_drone.values():
+        flights.sort(key=lambda o: o.departs_at)
+        for a, b in zip(flights, flights[1:]):
+            assert end(a) <= b.departs_at, (a.departs_at, end(a), b.departs_at)
+
+
+async def test_parallel_payments_never_share_a_drone(client, clock, monkeypatch):
+    """10 payments at once on a fleet of 3: every order has a drone and a takeoff time, no drone flies twice at once."""
+    card = await julia(client, clock, monkeypatch, 3)
+    for _ in range(20):
+        ids = await new_orders(10)
+        rs = await asyncio.gather(*(pay(client, i, {"cardId": card}) for i in ids))
+        assert [r.status_code for r in rs] == [200] * 10, [r.text for r in rs]
+        paid = [await row(i) for i in ids]
+        assert all(o.drone_id and o.departs_at >= clock.value + HOLD for o in paid)
+        assert sum(o.departs_at == clock.value + HOLD for o in paid) == 3  # three free drones leave at once
+        no_overlaps(paid)
+        clock.advance(DAY)
+
+
+async def test_two_payments_one_free_drone(client, clock, monkeypatch):
+    card = await julia(client, clock, monkeypatch, 1)
+    for _ in range(20):
+        ids = await new_orders(2)
+        rs = await asyncio.gather(*(pay(client, i, {"cardId": card}) for i in ids))
+        assert [r.status_code for r in rs] == [200, 200] and {r.json()["drone"] for r in rs} == {"DX-01"}
+        first, second = sorted([await row(i) for i in ids], key=lambda o: o.departs_at)
+        assert first.departs_at == clock.value + HOLD and second.departs_at == end(first)
+        clock.advance(DAY)
+
+
+async def test_new_demo_account_waits_for_its_third_drone(client, clock):
+    clock.set(NOW)
+    async with session_factory() as s, s.begin():
+        await seed_catalog(s)
+    me = await demo(client)
+    orders = (await client.get("/api/orders")).json()
+    assert sorted(o["drone"] for o in orders if o["status"] == "in_progress") == ["DX-01", "DX-02"]
+    assert {o["drone"] for o in orders if o["status"] != "in_progress"} == {None}
+    shop, card = orders[0]["shopId"], (await client.get("/api/cards")).json()[0]["id"]
+    a, b = [(await create_with(client, None, shop)).json()["id"] for _ in range(2)]
+
+    r = await pay(client, a, {"cardId": card})
+    assert r.status_code == 200 and r.json()["drone"] == "DX-03"
+    first = await row(a)
+    assert first.departs_at == NOW + HOLD
+    clock.advance(60)
+    r = await pay(client, b, {"cardId": card})
+    assert r.status_code == 200 and r.json()["drone"] == "DX-03"
+    second = await row(b)
+    assert second.departs_at == end(first) > NOW + M + HOLD  # waits for DX-03 to come back
+    assert (await row(a)).departs_at == first.departs_at  # a new order never moves another one
+    track = (await client.get(f"/api/orders/{b}/tracking")).json()
+    assert track["drone"] == "DX-03" and track["status"] == "in_progress"
+    async with session_factory() as s:
+        uid = await s.scalar(select(User.id).where(User.email == me["email"]))
+        owners = set(await s.scalars(select(Drone.user_id).join(Order, Order.drone_id == Drone.id)
+                                     .where(Order.user_id == uid)))
+    assert owners == {uid}  # only its own fleet
+
+
+async def test_cancelling_a_waiting_order_frees_its_gap(client, clock, monkeypatch):
+    """A waiting order can be cancelled with a full refund 2 minutes after payment (card); the other orders keep
+    their times, and the next payment takes the gap."""
+    card = await julia(client, clock, monkeypatch, 1)
+    a, b, c = await new_orders(3)
+    [d] = await new_orders(1, duration_s=60)
+    for i in (a, b, c):
+        assert (await pay(client, i, {"cardId": card})).status_code == 200
+    before = {i: (await row(i)).departs_at for i in (a, b, c)}
+    assert before[b] == end(await row(a)) and before[c] == end(await row(b))
+
+    clock.advance(120)
+    r = await cancel(client, b)
+    assert r.status_code == 200 and r.json()["status"] == "cancelled"
+    refund = next(p for p in await mine(client) if p["orderId"] == b and p["kind"] == "refund")
+    payment = next(p for p in await mine(client) if p["orderId"] == b and p["kind"] == "payment")
+    assert refund["status"] == "success" and refund["amountUsd"] == payment["amountUsd"]
+    assert {i: (await row(i)).departs_at for i in (a, c)} == {a: before[a], c: before[c]}
+
+    assert (await pay(client, d, {"cardId": card})).status_code == 200
+    assert (await row(d)).departs_at == before[b]
+    assert {i: (await row(i)).departs_at for i in (a, c)} == {a: before[a], c: before[c]}
+
+
+async def test_fleet_without_drones_still_pays(client, clock, monkeypatch, caplog):
+    card = await julia(client, clock, monkeypatch, 0)
+    [o] = await new_orders(1)
+    with caplog.at_level(logging.WARNING, logger="app.fleet"):
+        r = await pay(client, o, {"cardId": card})
+    assert r.status_code == 200 and r.json()["drone"] is None
+    db = await row(o)
+    assert db.drone_id is None and db.departs_at == NOW + HOLD
+    assert any("no drones" in rec.getMessage() for rec in caplog.records)
+
+
+async def test_fleets_are_apart(client, clock, monkeypatch):
+    """A demo account never takes a shared drone, even with none of its own (made before the fleet); a registered
+    user never takes a demo account's drone."""
+    card = await julia(client, clock, monkeypatch, 1)
+    async with from_ip("10.9.1.1") as busy, from_ip("10.9.1.2") as old:
+        await demo(busy)  # has DX-03 free
+        me = await demo(old)
+        async with session_factory() as s, s.begin():
+            await s.execute(delete(Drone).where(Drone.user_id == select(User.id).where(User.email == me["email"])
+                                                .scalar_subquery()))
+        shop = (await old.get("/api/orders")).json()[0]["shopId"]
+        o = (await create_with(old, None, shop)).json()["id"]
+        r = await pay(old, o, {"cardId": (await old.get("/api/cards")).json()[0]["id"]})
+        assert r.status_code == 200 and r.json()["drone"] is None and (await row(o)).departs_at == NOW + HOLD
+
+    a, b = await new_orders(2)
+    for i in (a, b):
+        assert (await pay(client, i, {"cardId": card})).json()["drone"] == "DX-01"
+    assert (await row(b)).departs_at == end(await row(a))  # waits for the shared drone
+    async with session_factory() as s:
+        assert (await s.get(Drone, (await row(b)).drone_id)).user_id is None
+
+
+async def test_quote_says_how_long_until_takeoff(client, clock, monkeypatch):
+    card = await julia(client, clock, monkeypatch, 1)
+    shop = str((await row((await new_orders(1))[0])).shop_id)
+    quote = lambda: post(client, "/api/orders/quote", {"shopId": shop, "address": WORTH})  # noqa: E731
+    assert (await quote()).json()["takeoffInMinutes"] == 0  # a drone is free: the usual 30 s
+    [a] = await new_orders(1)
+    assert (await pay(client, a, {"cardId": card})).status_code == 200
+    q = (await quote()).json()
+    assert q["takeoffInMinutes"] == math.ceil((end(await row(a)) - NOW).total_seconds() / 60) > 1
+
+
+async def test_catalog_adds_missing_drones_and_never_deletes(monkeypatch):
+    for size, want in ((2, 2), (3, 3), (1, 3)):
+        monkeypatch.setattr(settings, "fleet_size", size)
+        async with session_factory() as s, s.begin():
+            await seed_catalog(s)
+        async with session_factory() as s:
+            codes = sorted(await s.scalars(select(Drone.code).where(Drone.user_id.is_(None))))
+        assert codes == [f"DX-{n:02}" for n in range(1, want + 1)]
+
+
+async def test_delete_account_with_delivered_orders(client, clock, monkeypatch):
+    monkeypatch.setattr(settings, "fleet_size", 1)
+    clock.set(NOW)
+    await register(client)
+    uid = await user_id()
+    card = (await send(client, "POST", "/api/cards", CARD)).json()["id"]
+    async with session_factory() as s, s.begin():
+        await seed_catalog(s)
+    [o] = await new_orders(1, email="julia@gmail.com")
+    assert (await pay(client, o, {"cardId": card})).json()["drone"] == "DX-01"
+    clock.advance(DAY)
+    assert (await delete_me(client)).status_code == 204
+    assert not any((await leftovers(uid)).values())
+    async with session_factory() as s:
+        assert await s.scalar(select(Drone.code)) == "DX-01"  # the shared drone stays
+
+
+async def test_migration_0014_with_flights_in_the_air(client, clock, monkeypatch):
+    card = await julia(client, clock, monkeypatch, 2)
+    ids = await new_orders(2)
+    for i in ids:
+        assert (await pay(client, i, {"cardId": card})).status_code == 200
+    clock.advance(60)  # both in the air
+    await engine.dispose()
+    for step, to in (("downgrade", "0013"), ("upgrade", "head")):
+        subprocess.run([sys.executable, "-m", "alembic", step, to], cwd=BACKEND, check=True)
+    await engine.dispose()
+    for i in ids:
+        o = (await client.get(f"/api/orders/{i}")).json()
+        assert (o["status"], o["drone"]) == ("in_progress", None)
+    async with session_factory() as s, s.begin():
+        await seed_catalog(s)  # production start: migrate, then the catalog with the fleet
+    [c] = await new_orders(1)
+    r = await pay(client, c, {"cardId": card})
+    assert r.json()["drone"] == "DX-01" and (await row(c)).departs_at == clock.value + HOLD
+
+
+async def test_demo_seeded_order_then_a_new_one_waits_minutes(client, clock):
+    """The Home "Pay" button pays the seeded FD554385773PW first: it flies its route's real time, not 3 h, so the next
+    order waits only minutes for DX-03."""
+    clock.set(NOW)
+    async with session_factory() as s, s.begin():
+        await seed_catalog(s)
+    await demo(client)
+    fd = next(o for o in (await client.get("/api/orders")).json() if o["trackingNumber"].startswith("FD"))
+    card = (await client.get("/api/cards")).json()[0]["id"]
+    r = await pay(client, fd["id"], {"cardId": card})
+    assert r.status_code == 200 and r.json()["drone"] == "DX-03"
+    quote = (await post(client, "/api/orders/quote", {"shopId": fd["shopId"], "address": WORTH})).json()
+    assert 0 < quote["takeoffInMinutes"] <= 15
+    new = (await create_with(client, None, fd["shopId"])).json()["id"]
+    assert (await pay(client, new, {"cardId": card})).json()["drone"] == "DX-03"
+    assert (await row(new)).departs_at - NOW <= timedelta(minutes=15)

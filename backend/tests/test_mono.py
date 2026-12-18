@@ -218,6 +218,7 @@ async def test_webhook_success_starts_flight_once(client, clock, fake, monkeypat
         assert (await webhook(client, fake, invoice(inv, "success", t))).status_code == 200
     again = await row(order_id)
     assert len(starts) == 1 and (again.paid_at, again.departs_at, again.events) == (first.paid_at, first.departs_at, first.events)
+    assert first.drone_id and again.drone_id == first.drone_id  # the same drone, the same takeoff
     [p] = await mine(client, "mono")
     assert (p["status"], p["cardLast4"]) == ("success", "1902")
     assert await redemptions() == 1
@@ -337,6 +338,23 @@ async def test_cancel_via_mono(client, clock, fake):
     for t in (24, 30):  # an older success and a later repeat change nothing
         await webhook(client, fake, invoice(inv, "success" if t == 24 else "reversed", t))
     assert await status(client, order_id) == "cancelled" and len(await mine(client, "mono")) == 2
+
+
+async def test_waiting_order_cancelled_2_min_after_payment(client, clock, fake, monkeypatch):
+    """The only drone is busy: the mono order waits, and is cancelled with a full refund 2 minutes after payment."""
+    monkeypatch.setattr(settings, "fleet_size", 1)
+    order_id, inv = await pending(client, clock, fake)
+    card = (await client.get("/api/cards")).json()[0]["id"]
+    busy = await new_order()
+    assert (await pay(client, busy, {"cardId": card})).json()["drone"] == "DX-01"
+    assert (await webhook(client, fake, invoice(inv, "success", 1))).status_code == 200
+    o = await row(order_id)
+    assert o.drone_id == (await row(busy)).drone_id and o.departs_at > DEP + timedelta(minutes=2)
+    clock.set(NOW + timedelta(minutes=2))
+    r = await cancel(client, order_id)
+    assert r.status_code == 200 and r.json()["status"] == "cancelling", r.text
+    refund, payment = await mine(client, "mono")
+    assert fake.cancels == [{"invoiceId": inv, "extRef": refund["id"]}] and refund["amountUah"] == payment["amountUah"]
 
 
 async def test_cancel_mono_error_keeps_order(client, clock, fake):
