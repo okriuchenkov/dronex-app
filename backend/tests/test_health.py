@@ -1,6 +1,12 @@
-async def test_health(client):
+async def test_health(client, monkeypatch):
+    monkeypatch.delenv("RENDER_GIT_COMMIT", raising=False)
     r = await client.get("/api/health")
-    assert r.status_code == 200 and r.json() == {"ok": True}
+    assert r.status_code == 200 and r.json() == {"ok": True, "commit": None}
+
+
+async def test_health_reports_the_deployed_commit(client, monkeypatch):
+    monkeypatch.setenv("RENDER_GIT_COMMIT", "2520130bb9a4c0de2520130bb9a4c0de25201300")
+    assert (await client.get("/api/health")).json() == {"ok": True, "commit": "2520130"}
 
 
 async def test_unknown_route_has_error_shape(client):

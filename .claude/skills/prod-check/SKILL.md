@@ -17,6 +17,10 @@ Run every check, even if an earlier one fails. Only if the API does not answer i
 2. **Production runs the latest main.** The newest `Production` entry of
    `gh api repos/okriuchenkov/dronex-app/deployments` has the same SHA as `git rev-parse origin/main`
    (run `git fetch` first). A mismatch means Vercel skipped the build. If main changed in the last few minutes, wait 2 minutes and check again before reporting a mismatch
+   **API runs the latest backend commit.** The `commit` in the answer of `GET <API>/api/health` equals the first
+   7 characters of `git log -1 --format=%H origin/main -- backend` (the newest commit on main that touches `backend/`).
+   A mismatch within a few minutes of a merge means the Render deploy is still running: wait and check again.
+   If it stays, look in the Render log for the last `start: <time> <step>` line: that step is where the start hangs.
 3. **CSP allows the WebSocket.** The `content-security-policy` header of `<SITE>` has
    `wss://dronex-api-naxe.onrender.com` in `connect-src`.
 4. **API is not open directly.** `GET <API>/api/orders` (straight to Render, without the site) → `403`.
