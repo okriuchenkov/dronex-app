@@ -52,7 +52,8 @@ export const PromoPage = ({ orderId }: { orderId?: string }) => {
         // not `disabled`: the card stays focusable, a tap or Enter says why it does not apply
         aria-disabled={off || undefined}
         onClick={() => (off ? setNote(`This promo is for ${p.shop} orders. Order ${order!.trackingNumber} is from ${order!.shop}.`) : apply(p))}
-        disabled={loading && !awaiting}
+        // inert while the orders refetch too: `awaiting` keeps the old list, a just-paid order would still be in it
+        disabled={loading}
       >
         <Image className={s.logo} src={p.logo} width={48} height={48} alt="" />
         <span className={s.info}>
@@ -60,7 +61,7 @@ export const PromoPage = ({ orderId }: { orderId?: string }) => {
           <span className={s.title}>{p.title}</span>
           <span className={s.dates}>{date(p.validFrom)} - {date(p.validTo)}</span>
         </span>
-        {!off && (p.used ? <span className={s.tag}>Used</span> : <span className={s.go}><Icon src="/icons/link.svg" size={22} /></span>)}
+        {!off && (p.used ? <span className={s.tag}>Used</span> : <span className={s.go} data-testid="promo-link"><Icon src="/icons/link.svg" size={22} /></span>)}
       </button>
     </li>
   );

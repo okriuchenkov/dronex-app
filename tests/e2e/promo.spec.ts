@@ -103,7 +103,7 @@ test('from the sheet of the older of two orders: its shop\'s promo pays that ord
   await expect(cards.nth(0)).toContainText('American Eagle');
   await expect(cards.nth(0)).not.toHaveAttribute('aria-disabled');
   for (const i of [1, 2]) await expect(cards.nth(i)).toHaveAttribute('aria-disabled', 'true');
-  await expect(page.locator('main [class*="__go"]')).toHaveCount(1);
+  await expect(page.getByTestId('promo-link')).toHaveCount(1);
   await shot(page, 'promo-for-order');
 
   // another shop's promo: no sheet, the reason in the status line; reachable from the keyboard
@@ -129,8 +129,13 @@ test('from the sheet of the older of two orders: its shop\'s promo pays that ord
   await shot(page, 'promo-for-order-payment');
   await sheet.getByRole('radio', { name: /Saved card/ }).check();
   await sheet.getByPlaceholder('Enter CVV').fill('123');
+  // the orders are refetched after the payment: until the answer the cards do not react (the old list still has the paid order)
+  const slow = '**/api/orders?status=awaiting_payment';
+  await page.route(slow, async (r) => { await new Promise((ok) => setTimeout(ok, 1500)); await r.continue(); });
   await sheet.locator('button[type=submit]').click();
   await expect(sheet).toBeHidden();
+  await expect(cards.nth(0)).toBeDisabled();
+  await page.unroute(slow);
 
   const paid = await (await page.request.get(`/api/orders/${older.id}`)).json();
   expect(paid.status).not.toBe('awaiting_payment');
@@ -201,7 +206,7 @@ test('an order id in the address that is not the user\'s unpaid order is ignored
     await expect(page.getByRole('link', { name: /Notifications/ })).toBeVisible();
     await expect(page.getByText('Promo for order')).toBeHidden();
     await expect(others(page)).toBeHidden();
-    await expect(page.locator('main [class*="__go"]')).toHaveCount(3);
+    await expect(page.getByTestId('promo-link')).toHaveCount(3);
   }
 
   await page.goto(`/promo?order=${bare.id}`);
