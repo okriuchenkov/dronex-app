@@ -169,6 +169,37 @@ Lock order, one rule for every path since [#208](https://github.com/okriuchenkov
 
 No open gaps remain in this section. [#211](https://github.com/okriuchenkov/dronex-app/issues/211) (PR #214, accessibility only): while the "order changed" banner shows, the payment form's buttons, links and inputs get `scroll-margin-top: 72px`, so on a 375x667 screen keyboard focus is never hidden under the sticky banner (WCAG 2.4.11). Covered by an e2e test at 375x667.
 
+### Drone fleet (M5d)
+
+Decision and its limits — [ADR 0004](../adr/0004-drone-fleet-fixed-slots.md); what was built — [handover M5d](../handover/m5d.md).
+
+| Threat | Mitigation | Code | Test |
+|---|---|---|---|
+| Two payments take the same drone at the same time | The payment locks the drone rows of its fleet (`ORDER BY id FOR UPDATE`) and only then, in its own statement, reads their busy intervals, so it sees what the payment before it committed. The drone and the takeoff time are written in the payment's transaction | `fleet.py` (`_drones`, `_slot`, `launch`) | `test_fleet.py::test_parallel_payments_never_share_a_drone` (10 payments on 3 drones, 20 rounds), `test_two_payments_one_free_drone`; both fail with `FOR UPDATE` removed |
+| The fleet makes a payment fail after mono took the money | `launch` never raises for the fleet's sake: with no drones the order leaves after the usual 30 s hold with no drone, and a warning is logged. A repeated success webhook changes nothing: the order is no longer `pending` | `fleet.py` (`launch`), `payments.py` (`apply_mono`) | `test_fleet.py::test_fleet_without_drones_still_pays`; `test_mono.py::test_webhook_success_starts_flight_once` (the same drone and takeoff after a second webhook) |
+| Another user's order moves a promised takeoff, or a demo account takes a shared drone | A takeoff time is changed only by `break_down`, only for paid orders of the broken drone, and never to an earlier time. A demo account uses only drones with its own `user_id`; registered users use only `user_id IS NULL` | `fleet.py` (`owner`, `break_down`) | `test_fleet.py::test_fleets_are_apart`, `test_breakdown_moves_a_waiting_order_to_a_free_drone`, `test_breakdown_with_no_free_drone_waits_for_the_repair` |
+| A registered user breaks drones of the shared fleet, or anyone breaks a foreign order's drone | `POST /api/orders/{id}/breakdown` is for demo accounts only (`403` `demo_only`), and a demo account has its own fleet. The order is found by `own()`: a foreign, unknown or malformed id gives the same `404`. `409` unless the order is paid, has a drone and has not taken off | `routers/orders.py` (`breakdown`) | `test_fleet.py::test_breakdown_endpoint` |
+| A cancel and a breakdown of the same order at the same moment | The order ends as cancelled with one refund, or it has a new slot, never both. `break_down` locks the drone's paid orders after the fleet and reads `now` after the locks; a cancel that committed first leaves the order not `paid`, so it is not moved. A breakdown that lost the race answers `409` and rolls back: the drone stays in service | `fleet.py` (`break_down`), `routers/orders.py` (`breakdown`, `cancel`) | `test_fleet.py::test_breakdown_racing_cancel` (25 parallel pairs a run; fails with the orders' `FOR UPDATE` removed) |
+| A waiting user cannot get the money back | The cancel window is `now < departs_at`, so it lasts until the fixed takeoff, not only 30 s | `routers/orders.py` (`cancel`) | `test_mono.py::test_waiting_order_cancelled_2_min_after_payment`, `test_fleet.py::test_cancelling_a_waiting_order_frees_its_gap` |
+| A moved order stays stale in an open tab | A moved order gets `version + 1`, which sends the M5c `order` WebSocket message to every tab of its user and to nobody else | `fleet.py` (`break_down`), `realtime.py` | `test_realtime.py::test_breakdown_tells_the_owner_once`. Gap: a change just before a socket's first tick is not announced ([#236](https://github.com/okriuchenkov/dronex-app/issues/236), pending) |
+| Deleting an account that has drones or flown orders | A registered user owns no drones; `orders.drone_id` is `ON DELETE SET NULL` and `drones.user_id` is `ON DELETE CASCADE`. `USER_FKS` covers `drones.user_id` | `models.py`, migration `0014` | `test_fleet.py::test_delete_account_with_delivered_orders`, `test_me.py::test_user_fks_are_the_database_ones` |
+
+**Lock order.** One rule on top of the M5c one (the `users` row first): **the order, then the fleet**.
+
+- A payment (`pay()`, and `payments.apply_mono` on `pending → success`) holds its order's row lock and then takes the fleet: `SELECT … FROM drones WHERE user_id IS NOT DISTINCT FROM :owner ORDER BY id FOR UPDATE`. The fixed `ORDER BY id` means two payments never wait on each other's drones in opposite order.
+- `break_down` takes the fleet, then the broken drone's `paid` orders that have not taken off. It never holds an order while it waits for the fleet: the endpoint reads the order without a lock. A payment holds an unpaid or pending order, which has no drone, so `break_down` never waits on it; there is no cycle.
+- `cancel()` and the refund webhooks (`apply_mono` on a paid or cancelling order) hold an order and never take the fleet, so there is no cycle with a breakdown either. A cancelled order frees its slot by its status alone.
+- `delete_me` is closed to demo accounts, and a registered user owns no drones, so the deletion (the user row, then the orders with `NOWAIT`) never touches a drone row.
+- The `selectin` load of `Order.drone` takes no `FOR UPDATE`: locking an order never locks its drone.
+
+**Shared-fleet abuse.** One registered user can occupy the shared fleet of 5 with many paid test orders, and every other registered user then waits. What limits it today:
+
+- Payment through mono: 10 new invoices an hour per user and 30 an hour per IP (`MONO_INVOICE`, `MONO_INVOICE_IP` in `routers/orders.py`), and each invoice has to be paid on mono's test page.
+- Payment by the demo card (`method: "card"`, no provider, nothing is charged): **no limit**. Creating orders (`POST /api/orders`) has no limit either. The only brakes are sign-up (10 accounts an hour per IP) and the 16 KB body limit.
+- Each paid order holds one drone for its flight time plus 60 s (a few minutes inside the service area), so N such orders push everybody's takeoff back by about N × that time / 5. A script that pays 100 orders with the demo card moves the shared fleet's next free slot by an hour or more. The same orders also grow the history that `fleet._slot` reads under the lock (the `# ponytail:` ceiling of ADR 0004).
+
+**This is not enough** for the shared fleet. It is accepted for now only because of what the harm is: no money moves (test mode), nobody's promised takeoff time changes, the waiting user can cancel with a full refund, and "Try demo" visitors (almost all traffic of the demo) are not affected, because each demo account has its own fleet. The fix, when wanted: a cap on a user's paid orders that have not been delivered (for example 3), checked in `not_payable` before any money moves, so that the rule "the fleet never fails a payment" still holds. It needs the owner's decision (section 7).
+
 ## 5. Secrets
 
 | Secret | Where it lives | Who sees it | How to change it |
@@ -253,6 +284,10 @@ Audit of 2026-12-15, nothing was updated (updates are made only with the owner's
 | 15 requests a minute for the whole service | Several visitors at once get "Too many questions right now" or, after retries, "busy" | Accepted for the demo; a paid tier raises it |
 | A password-reset confirm racing a deletion of the same account | The confirm locks its `password_resets` row, then the user; the deletion locks the user, then cascades into `password_resets`. If one person does both at the same instant, one request can get a `500`. Nothing is lost | Not worth an issue |
 | Hashed `attempts` rows of a deleted user stay for a day | The key is a sha256 and the cleanup removes it after a day | None |
+| One registered user fills the shared fleet | Demo-card payments and order creation have no limit per user; only mono invoices do (10 an hour per user). See "Drone fleet (M5d)", "Shared-fleet abuse" | Accepted for now: test mode, demo visitors have their own fleets, a waiting order can be cancelled. Fix: a cap on a user's paid, undelivered orders, by the owner's decision |
+| The demo cleanup deadlocks with a payment or a breakdown in the same old demo account | `cleanup.py` (at API startup, and `demo.purge_old` before each new demo) deletes a demo account older than a day; the cascade reaches its drones and orders in the database's own order. A payment in that account holds an order and waits for the fleet; a breakdown holds the fleet and waits for orders. In theory they deadlock; PostgreSQL aborts one side after `deadlock_timeout`. It needs a visitor acting in a demo account more than a day old at that very moment | Not worth an issue. A failed startup cleanup is logged and the startup goes on (`run_safely`); an aborted request is a `500` and nothing is half-written |
+| A mono cancel makes a breakdown wait while it holds the fleet lock | `cancel()` keeps the order's row lock while it calls mono (up to 10 s). A breakdown of that order's drone has already locked the fleet and waits for the order, so payments of the same fleet wait as well. Breakdowns exist only in demo accounts, so only that account's own 3 drones are held, never the shared fleet | Accepted. If breakdowns ever reach the shared fleet: `NOWAIT` on the orders in `break_down` |
+| A change just before a socket's first tick is not announced | `realtime.tick()` takes the first look after a connection as the baseline (about 0.2–3 s on a hard load or reconnect). A reload fixes it; no data or money is at risk | [#236](https://github.com/okriuchenkov/dronex-app/issues/236), pending |
 | No audit log | See "R" | Outside M4 (there is a transactions table) |
 | Dev dependencies with vulnerabilities | See section 6 | Update with the owner's consent |
 
@@ -273,6 +308,7 @@ Audit of 2026-12-15, nothing was updated (updates are made only with the owner's
   includes the `wss:` addresses of the API (the host comes from `API_URL`, `PUBLIC_WS_URL` must match). In production (2026-12-16): `/ws` without a pass,
   from a foreign `Origin` and with a reused pass → `403`; with a pass — 7 `tick` in 6 s. The limit of 20 connections per IP holds under a forged `X-Forwarded-For` (25 connections → 20 open; depends on Cloudflare in front of Render, section 7).
 - **M5c, account deletion and address change: done** (the section "Account deletion and address change (M5c)"; the production check — [`m5c.md`](../handover/m5c.md)).
+- **M5d, the drone fleet: done** (the section "Drone fleet (M5d)"; [ADR 0004](../adr/0004-drone-fleet-fixed-slots.md); the production check — [`m5d.md`](../handover/m5d.md)).
 - **M5, the read-only assistant: done** (section 4, "Assistant"; the Gemini key in section 5).
 - **M6, the agent's tools and RAG.** Prompt injection through user data (addresses, names, notes) and through
   tool results. The agent's tools — only on behalf of the current user and with the same `user_id` check
