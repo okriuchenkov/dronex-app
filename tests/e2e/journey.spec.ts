@@ -19,7 +19,7 @@ test('journey: register → card → order delivery → pay with promo → track
   await page.getByPlaceholder('E-mail').fill(email);
   await page.getByPlaceholder('Password').fill('e2e-password');
   await shot(page, 'journey-02-register');
-  await page.getByRole('button', { name: 'Next' }).click();
+  await page.getByRole('button', { name: 'Next', exact: true }).click();
   await expect(page).toHaveURL('/home');
   await expect(page.getByText('All paid')).toBeVisible(); // a new user: nothing yet
 
