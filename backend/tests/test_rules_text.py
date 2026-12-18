@@ -1,5 +1,6 @@
 """The delivery rules text (app/rules/delivery-rules.md) states the numbers the code uses: change one in the code
-without the text, or write a number into the text that is not listed here, and this fails."""
+without the text, or write a number into the text that is not listed here, and this fails. Only numbers written in
+digits are guarded: a number written as a word ("two", "half", "four digits") is not checked."""
 import re
 import uuid
 from datetime import timedelta

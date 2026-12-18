@@ -26,11 +26,11 @@ A Dronex drone can be delayed in the air for two reasons: a headwind that slows 
 
 ## Changing the address
 
-In Dronex you can change the delivery address only while the order is unpaid. The new address must be inside the delivery area, and the price, the tax and the flight time are counted again for it. The address cannot be changed while a payment for the order is in progress, and it cannot be changed after the order is paid. To send a paid order somewhere else, cancel it before the drone takes off, which gives a full refund, and create a new order with the right address. If the order changed in another window while you were looking at it, the app asks you to check the new price before going on.
+In Dronex you can change the delivery address only while the order is unpaid. The new address must be inside the delivery area, which is Lower Manhattan in New York, south of Houston Street, and the price, the tax and the flight time are counted again for it. The address cannot be changed while a payment for the order is in progress, and it cannot be changed after the order is paid. To send a paid order somewhere else, cancel it before the drone takes off, which gives a full refund, and create a new order with the right address. If the order changed in another window while you were looking at it, the app asks you to check the new price before going on.
 
 ## Cancelling and refunds
 
-A paid Dronex order can be cancelled until its drone takes off. That is 30 seconds after the payment when a drone is free, and later when the order waits for one. Cancelling in time always gives a full refund of what you paid. Once the drone has left, the order cannot be cancelled. If you paid with a saved card, the refund is instant. If you paid with plata by mono, Dronex asks mono to return the money, and the order shows as being cancelled until mono confirms. A promo used for a cancelled order is not given back. An order that is not paid cannot be cancelled: nothing was charged for it.
+A paid Dronex order can be cancelled until its drone takes off. That is 30 seconds after the payment when a drone is free, and later when the order waits for one. The refund for a cancelled order is the full amount you paid. Once the drone has left, the order cannot be cancelled. If you paid with a saved card, the refund is instant. If you paid with plata by mono, Dronex asks mono to return the money, and the order shows as being cancelled until mono answers. If mono cannot return the money, the order stays cancelled and its refund shows "Refund failed". A promo used for a cancelled order is not given back. An order that is not paid cannot be cancelled: nothing was charged for it.
 
 ## When a drone breaks down
 
@@ -42,7 +42,7 @@ You can delete your Dronex account in the profile after entering your current pa
 
 ## Demo accounts
 
-"Try demo" opens a Dronex demo account without sign-up. It is filled with sample orders and saved cards, so you can try every screen. A demo account is temporary: it is deleted with all its data 24 hours after it was created, and it cannot be deleted by hand. It has its own small fleet of drones, so other visitors do not affect your waiting times. Only a demo account can simulate a drone breakdown. The assistant in the chat is available in demo accounts, with a limit of 20 messages a day for each account.
+"Try demo" opens a Dronex demo account without sign-up. It is filled with sample orders and saved cards, so you can try every screen. A demo account is temporary: it is deleted with all its data after 24 hours, and it cannot be deleted by hand. It has its own small fleet of drones, so other visitors do not affect your waiting times. Only a demo account can simulate a drone breakdown. The assistant in the chat is available in demo accounts, with a limit of 20 messages a day for each account.
 
 ## What the assistant can and cannot do
 
