@@ -146,3 +146,14 @@ def test_command_exits_zero_offline():
     env = {**os.environ, "ASSISTANT_MODEL": "test", "GEMINI_API_KEY": ""}  # DATABASE_URL: the test DB (conftest)
     done = subprocess.run([sys.executable, "-m", "app.rules"], cwd=BACKEND, env=env, capture_output=True, text=True)
     assert done.returncode == 0, done.stderr[-500:]
+
+
+async def test_unchanged_index_never_imports_pydantic_ai(db, model):
+    """#253: on a Render wake-up the index is unchanged, and importing pydantic-ai is most of the step's time."""
+    await rules.index(db)  # every section gets a vector of the configured model
+    # pydantic_ai blocked: if the run needed it (a regression), it fails here instead of reaching Google.
+    code = ("import asyncio, sys; sys.modules['pydantic_ai'] = None; from app.rules import main; asyncio.run(main()); "
+            "assert not [m for m in sys.modules if m.startswith('pydantic_ai.')]")
+    env = {**os.environ, "ASSISTANT_MODEL": "google:gemini-test", "GEMINI_API_KEY": "not-a-key"}
+    done = subprocess.run([sys.executable, "-c", code], cwd=BACKEND, env=env, capture_output=True, text=True)
+    assert done.returncode == 0, done.stderr[-500:]
