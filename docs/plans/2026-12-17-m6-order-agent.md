@@ -71,7 +71,7 @@ Tasks 1, 2, 4 and 5 can run in parallel.
 
 - Gemini stays on the free tier, and in production the assistant stays open only to demo accounts (`assistant_demo_only`). Their data is generated, so nothing personal goes to Google.
 - Flash-Lite on the free tier allows 15 requests a minute and 500 a day for the whole service (AI Studio, 2026-12-17).
-- New Python packages, agreed with the owner: `langgraph`, `langgraph-checkpoint-postgres`, `psycopg[binary]`, `pgvector`; `mcp` only in the `dev` group. Nothing else.
+- New Python packages, agreed with the owner (sizes and versions approved on 2026-12-18): `langgraph`, `langgraph-checkpoint-postgres`, `psycopg[binary]`, `pgvector`; `mcp` only in the `dev` group. Nothing else.
 - `langgraph` brings `langsmith` with it. Set `LANGSMITH_TRACING=false` in code, next to the `PYDANTIC_AI_*` lines in `assistant.py`, so nothing is sent out.
 - The model never gets a user id and never chooses one. An order of another user is “not found”, as in M5.
 - Tests and e2e never call Google. They use the scripted model and pydantic-ai’s `TestEmbeddingModel`.
