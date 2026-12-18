@@ -16,7 +16,18 @@
 
 **Tech stack:** FastAPI, SQLAlchemy async, PostgreSQL 17 row locks, Alembic, Next 16, CSS Modules, Playwright.
 
-**Spec:** none. This plan is the whole description. The code was read at `9af167a` (`origin/main`, 2026-12-17).
+**Spec:** none. This plan is the whole description. The code was read at `9af167a` (`origin/main`, 2026-12-17) and checked again after M5c at `3a06e43` (2026-12-18).
+
+**What M5c changed for this plan** (checked at `3a06e43`):
+
+- The next free migration number is `0014`.
+- `pay()` now calls `same_version(order, body.version)` after taking the order's lock. `fleet.launch` goes after that check, in place of `flight.start`.
+- Lock order across the app: the users row first, then sessions, orders and anything else. Payments do not lock `users` explicitly; their inserts take KEY SHARE through the foreign key at commit.
+  - Account deletion (`routers/me.py`) locks the user, then the user's orders with `NOWAIT` (55P03 → 409). It never touches the drones of the shared fleet, and demo accounts cannot be deleted through it. So "order, then fleet" in a payment adds no new deadlock with deletion.
+  - `cleanup.py` deletes old demo accounts, and their drones go with them through `ON DELETE CASCADE`. That account has no payment in progress, so this does not conflict either.
+- `errors.user_gone` turns a foreign-key violation on a constraint that references `users` into 401. `USER_FKS` is built from `Base.metadata`, so `drones.user_id` is covered with no extra code. `test_user_fks_are_the_database_ones` must still pass.
+- The address of an unpaid order can change (`PATCH /api/orders/{id}/address`). The quote it shows comes from the same quote as the order screen, so `takeoffInMinutes` must appear in the address-change preview too (Task 1 and Task 4).
+- `src/api/realtime.ts` already passes `order` messages to the order's subscribers. `tracking.ts` still reacts only to `tick`, `event` and `stage`, so the Task 4 step about `order` messages stays.
 
 ## How it works
 
@@ -82,6 +93,7 @@ Tasks 1 and 2 can run in parallel.
 **Steps:**
 
 - [ ] Order screen, step 3: a line under the flight time when no drone is free now, for example “All drones are busy. Takeoff in about 4 min.” The wording must say that the time is fixed only at payment.
+- [ ] The same line in the address-change preview from M5c (`docs/design/m5c/`), when the new address's quote says no drone is free now.
 - [ ] Live map before takeoff, with a drone free at once: the countdown as today, plus the drone’s name, for example “DX-03”.
 - [ ] Live map while waiting: “All drones are busy. Yours leaves at 2:15 PM”, the countdown and “Cancel order”.
 - [ ] Live map after a breakdown: what happened, the drone’s name and the new takeoff time.
@@ -196,7 +208,7 @@ npm run test:e2e
 
 **Files:**
 
-- Modify: `src/components/LiveTrackingPage/LiveTrackingPage.tsx`, its CSS module, `src/components/TakeoffCountdown/TakeoffCountdown.tsx`, `src/components/OrderDeliveryPage/OrderDeliveryPage.tsx`, `src/app/(app)/home/page.tsx`, `src/api/tracking.ts`, `src/api/orders.ts`, `src/api/types.ts`, `src/api/index.ts`, `tests/e2e/tracking.spec.ts`, `tests/e2e/order-delivery.spec.ts`
+- Modify: `src/components/LiveTrackingPage/LiveTrackingPage.tsx`, its CSS module, `src/components/TakeoffCountdown/TakeoffCountdown.tsx`, `src/components/OrderDeliveryPage/OrderDeliveryPage.tsx`, `src/components/PaymentSheet/AddressChange.tsx`, `src/app/(app)/home/page.tsx`, `src/api/tracking.ts`, `src/api/orders.ts`, `src/api/types.ts`, `src/api/index.ts`, `tests/e2e/tracking.spec.ts`, `tests/e2e/order-delivery.spec.ts`
 
 **Steps:**
 
@@ -204,6 +216,7 @@ npm run test:e2e
 - [ ] `TakeoffCountdown`: the bar runs from the payment time to the takeoff time. Today it is fixed to 30 seconds and would stay empty for a long wait.
 - [ ] `tracking.ts`: an `order` message makes one full request. Today it is ignored, so a new takeoff time would not appear.
 - [ ] The waiting text appears when takeoff is more than 30 seconds after payment.
+- [ ] The order screen and the address-change preview (`src/components/PaymentSheet/AddressChange.tsx`) show the waiting line from `takeoffInMinutes`.
 - [ ] “Simulate a breakdown” is visible only to a demo account, only before takeoff.
 - [ ] After a breakdown compare the old and the new takeoff time and show the text from the mockup with `role="status"`.
 
