@@ -32,7 +32,7 @@ test('promos from the server; another shop\'s promo is not applied; a promo used
   // #242: a promo is for its own shop's orders: no sheet for another shop's promo, and the server refuses it too
   const sheet = page.getByRole('dialog', { name: 'Payment' });
   await page.getByRole('button', { name: /Samsung/ }).click();
-  await expect(page.getByRole('status')).toHaveText('No Samsung Service Center orders awaiting payment');
+  await expect(page.locator('main p[role=status]')).toHaveText('No Samsung Service Center orders awaiting payment');
   await expect(sheet).toBeHidden();
   await shot(page, 'promo-other-shop');
   const list: { id: string; shop: string }[] = await (await page.request.get('/api/promos')).json();
@@ -40,7 +40,7 @@ test('promos from the server; another shop\'s promo is not applied; a promo used
   expect([refused.status(), (await refused.json()).message]).toEqual([422, 'This promo is for another shop']);
 
   await page.getByRole('button', { name: /American Eagle/ }).click();
-  await expect(page.getByRole('status')).toHaveText('');
+  await expect(page.locator('main p[role=status]')).toHaveText('');
   await sheet.getByRole('radio', { name: /Saved card/ }).check();
   await expect(sheet.getByText(`**** ${card.last4}`)).toBeVisible();
   await expect(sheet.getByText('American Eagle -20% on delivery')).toBeVisible();
