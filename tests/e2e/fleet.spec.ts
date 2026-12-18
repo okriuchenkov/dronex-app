@@ -23,6 +23,10 @@ async function orderSummary(page: Page) {
 test('the second order waits for the drone: order screen, map, home, then takeoff', async ({ page }) => {
   test.slow();
   const { first, second } = await twoOrders(page);
+  // Both real flights are over about 2 s after the hold (FLIGHT_SCALE), which a loaded machine can spend opening the
+  // order screen: keep DX-03 busy for minutes for the quote. The second order's own takeoff is already fixed.
+  // Takeoff in 20 s, not 30: later than the hold after its payment would make the first order a waiting one on home.
+  planOrder(first.id, 20, 200);
 
   // order screen, step 3: the flight-time card says the drones are busy
   await orderSummary(page);
@@ -177,9 +181,10 @@ test('a breakdown with no other free drone: the order waits for the next free on
 
 test('the address-change preview says when no drone is free', async ({ page }) => {
   const { cardId } = await newDemo(page);
-  // takes DX-03 and keeps it for 30 s more than the scaled flight (about a second) would: without that the quote sees a busy
-  // fleet only within a second of the payment, and the list reload on the socket's first tick (#236) is enough to miss it
-  planOrder((await newOrder(page, { cardId })).id, 30, 30);
+  const first = await newOrder(page, { cardId }); // takes DX-03
+  // Its real flight here lasts about a second (FLIGHT_SCALE), less than the clicks below take on a loaded machine:
+  // keep DX-03 busy for minutes, as the other tests do.
+  planOrder(first.id, 30, 200);
   const unpaid = await newOrder(page);
   await page.goto('/home');
   await page.getByRole('button', { name: `Pay ${unpaid.trackingNumber}` }).click();
