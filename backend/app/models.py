@@ -2,9 +2,10 @@ import uuid
 from datetime import date, datetime
 from decimal import Decimal
 
-from sqlalchemy import (BigInteger, CheckConstraint, Date, DateTime, ForeignKey, Index, Integer, Numeric, String,
-                        UniqueConstraint, false, text)
-from sqlalchemy.dialects.postgresql import JSONB, UUID
+from pgvector.sqlalchemy import Vector
+from sqlalchemy import (BigInteger, CheckConstraint, Computed, Date, DateTime, ForeignKey, Index, Integer, Numeric,
+                        String, UniqueConstraint, false, text)
+from sqlalchemy.dialects.postgresql import JSONB, TSVECTOR, UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app import clock
@@ -189,3 +190,15 @@ class AssistantMessage(Base):  # app/routers/assistant.py: one row per question 
     model: Mapped[str | None] = mapped_column(String, nullable=True)
     error: Mapped[str | None] = mapped_column(String, nullable=True)
     messages: Mapped[list | None] = mapped_column(JSONB, nullable=True)  # the turn's pydantic-ai messages, for replay
+
+
+class RuleChunk(Base):  # app/rules: one "##" section of delivery-rules.md
+    __tablename__ = "rule_chunks"
+    heading: Mapped[str] = mapped_column(String, primary_key=True)
+    text: Mapped[str] = mapped_column(String)
+    text_hash: Mapped[str] = mapped_column(String)  # sha256 of text: a changed section is embedded again
+    # model and embedding are set together; NULL = not embedded (no key, or Google failed), found by full text only
+    model: Mapped[str | None] = mapped_column(String, nullable=True)  # settings.rules_embedding_model of the vector
+    embedding: Mapped[list[float] | None] = mapped_column(Vector(768), nullable=True)
+    tsv: Mapped[str] = mapped_column(TSVECTOR,
+                                     Computed("to_tsvector('english', heading || ' ' || text)", persisted=True))
