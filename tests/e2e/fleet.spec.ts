@@ -86,6 +86,7 @@ test('an order from before the fleet shows no drone row', async ({ page }) => {
   await page.goto(`/track/${order.id}`);
   await expect(page.getByRole('timer')).toBeVisible();
   await expect(page.getByText('Your drone')).toBeHidden();
+  await page.unrouteAll({ behavior: 'ignoreErrors' }); // a request for the socket's first-tick `order` may still be in the route
 });
 
 test('a waiting order can be cancelled: full refund in the transactions', async ({ page }) => {
@@ -205,7 +206,11 @@ test('a long wait: hours and minutes, and exact hours', async ({ page }) => {
 });
 
 test('home: a long shop name wraps and the takeoff chip stays', async ({ page }) => {
-  const { second } = await twoOrders(page);
+  // The first order keeps DX-03 for minutes (the scaled flight is about a second): the second still waits when the list
+  // reloads on the socket's first tick, about a second after home opens.
+  const { cardId } = await newDemo(page);
+  planOrder((await newOrder(page, { cardId })).id, 30, 200);
+  const second = await newOrder(page, { cardId });
   await page.route('**/api/orders', async (route) => {
     const list: { id: string; shop: string }[] = await (await route.fetch()).json();
     await route.fulfill({ json: list.map((o) => (o.id === second.id ? { ...o, shop: 'American Eagle Outfitters Flagship Store on Fifth Avenue' } : o)) });
@@ -217,4 +222,5 @@ test('home: a long shop name wraps and the takeoff chip stays', async ({ page })
   await expect(card).toContainText('Waiting for a drone');
   await card.evaluate((e) => e.scrollIntoView({ block: 'start' }));
   await shot(page, 'fleet-home-waiting-long-name');
+  await page.unrouteAll({ behavior: 'ignoreErrors' }); // that reload may still be in the route
 });
