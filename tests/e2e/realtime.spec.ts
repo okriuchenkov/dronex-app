@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 
-import { DELIVERY_TIMEOUT, newCard, newOrder, setEvent, shot, signUp } from '../helpers';
+import { DELIVERY_TIMEOUT, newCard, newOrder, newDemo, setEvent, shot, signUp } from '../helpers';
 
 const paidOrder = async (page: Page) => {
   await signUp(page);
@@ -165,4 +165,20 @@ test('a delivered tick and a failing API: the notice never shows', async ({ page
   state.mode = 'mute';
   await page.waitForTimeout(9_000);
   await expect(page.getByRole('status').filter({ hasText: noticeText })).toBeHidden();
+});
+
+// #236: a new socket's first tick names every order of the user. The lists refetch once for the whole burst, not once per message.
+test('home after the socket connects: the first-tick burst of `order` messages refetches each list once', async ({ page }) => {
+  const { cardId } = await newDemo(page);
+  await newOrder(page, { cardId });
+  await newOrder(page); // unpaid: in the burst too
+  let frames = 0;
+  const after = new Map<string, number>(); // GET /api/orders… requests made after the first `order` frame, by URL
+  page.on('websocket', (ws) => ws.on('framereceived', (f) => /"type":\s*"order"/.test(String(f.payload)) && frames++));
+  page.on('request', (r) => frames && r.method() === 'GET' && /\/api\/orders(\?|$)/.test(r.url()) && after.set(r.url(), (after.get(r.url()) ?? 0) + 1));
+  await page.goto('/home');
+  await expect.poll(() => frames, { timeout: 15_000 }).toBeGreaterThanOrEqual(3);
+  await page.waitForTimeout(2_000);
+  expect(after.size).toBeGreaterThan(0);
+  expect(Math.max(...after.values())).toBe(1);
 });

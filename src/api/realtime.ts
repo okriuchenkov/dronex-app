@@ -18,6 +18,16 @@ export const isOpen = () => ws?.readyState === WebSocket.OPEN;
 const wanted = () => orders.size > 0 || deliveredCbs.size > 0;
 const subscribeMsg = (id: string) => JSON.stringify({ type: 'subscribe', orderId: id });
 
+// Lists (history, home) refetch once for a burst of messages: a new socket's first tick names every order of the user,
+// each in its own frame (its own task, so a microtask would not merge them).
+let pending: ReturnType<typeof setTimeout> | undefined;
+function refetchLists() {
+  pending ??= setTimeout(() => {
+    pending = undefined;
+    invalidate();
+  }, 50);
+}
+
 function retry() {
   clearTimeout(timer);
   if (!wanted()) return;
@@ -44,7 +54,7 @@ async function connect() {
       }
       if (m.type === 'delivered') deliveredCbs.forEach((cb) => cb(m));
       else orders.get(m.orderId)?.forEach((cb) => cb(m));
-      if (m.type === 'delivered' || m.type === 'order') invalidate(); // lists (history, home) refetch
+      if (m.type === 'delivered' || m.type === 'order') refetchLists();
     };
     sock.onclose = () => {
       if (ws === sock) ws = undefined;

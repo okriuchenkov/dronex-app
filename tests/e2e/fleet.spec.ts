@@ -176,7 +176,9 @@ test('a breakdown with no other free drone: the order waits for the next free on
 
 test('the address-change preview says when no drone is free', async ({ page }) => {
   const { cardId } = await newDemo(page);
-  await newOrder(page, { cardId }); // takes DX-03
+  // takes DX-03 and keeps it for 30 s more than the scaled flight (about a second) would: without that the quote sees a busy
+  // fleet only within a second of the payment, and the list reload on the socket's first tick (#236) is enough to miss it
+  planOrder((await newOrder(page, { cardId })).id, 30, 30);
   const unpaid = await newOrder(page);
   await page.goto('/home');
   await page.getByRole('button', { name: `Pay ${unpaid.trackingNumber}` }).click();
