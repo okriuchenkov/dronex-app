@@ -5,7 +5,7 @@ from decimal import Decimal
 from sqlalchemy import (BigInteger, CheckConstraint, Date, DateTime, ForeignKey, Index, Integer, Numeric, String,
                         UniqueConstraint, false, text)
 from sqlalchemy.dialects.postgresql import JSONB, UUID
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app import clock
 from app.db import Base
@@ -79,6 +79,15 @@ class Promo(Base):
     __table_args__ = (UniqueConstraint("shop_id", "title"),)
 
 
+class Drone(Base):  # app/fleet.py: busy or free follows from its paid orders, nothing stores it
+    __tablename__ = "drones"
+    __table_args__ = (UniqueConstraint("user_id", "code", postgresql_nulls_not_distinct=True),)
+    id: Mapped[uuid.UUID] = _id()
+    code: Mapped[str] = mapped_column(String)  # "DX-01"
+    user_id: Mapped[uuid.UUID | None] = _fk("users.id", nullable=True)  # null: the shared fleet; else a demo account's
+    unavailable_until: Mapped[datetime | None] = _ts(nullable=True)  # null: in service
+
+
 class Order(Base):
     __tablename__ = "orders"
     __table_args__ = (CheckConstraint("payment_status in ('unpaid','pending','paid','cancelling','cancelled')"),
@@ -106,6 +115,10 @@ class Order(Base):
     departs_at: Mapped[datetime | None] = _ts(nullable=True)
     delay_s: Mapped[int] = mapped_column(Integer, default=0, server_default="0")  # sum of the plan's event delays
     events: Mapped[list] = mapped_column(JSONB, default=list, server_default=text("'[]'::jsonb"))
+    drone_id: Mapped[uuid.UUID | None] = mapped_column(  # app/fleet.py, at payment; orders paid before M5d have none
+        UUID(as_uuid=True), ForeignKey("drones.id", ondelete="SET NULL"), nullable=True, index=True)
+    # Read-only (fleet.launch sets drone_id and drone both): a writable one would reorder the flush's INSERTs
+    drone: Mapped[Drone | None] = relationship(lazy="selectin", viewonly=True)
 
 
 class Card(Base):

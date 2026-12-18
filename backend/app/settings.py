@@ -14,6 +14,7 @@ class Settings(BaseSettings):
     database_url: str
     demo_password: str = ""
     flight_scale: float = 1.0
+    fleet_size: int = 5  # drones of the shared fleet; seed_catalog adds missing ones and never deletes any
     session_cookie_secure: bool = False
     smtp_host: str = "localhost"
     smtp_port: int = 1025

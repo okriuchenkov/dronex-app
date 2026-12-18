@@ -66,7 +66,8 @@ async def list_orders(ctx: RunContext[Deps], status: orders.Status | None = None
 async def get_order_tracking(ctx: RunContext[Deps], order: str) -> dict:
     """One order's flight: stage, progress, planned ETA (without delays), current ETA, the delays that have happened
     (kind "wind" = headwind, "hold" = the drone waited in place; each with the seconds it added), departure time and
-    minutes left. `eta` minus `plannedEta` is exactly the sum of `delays`: with no delays the parcel is on time.
+    minutes left, and the drone's code (null for old orders). `eta` minus `plannedEta` is exactly the sum of `delays`:
+    with no delays the parcel is on time.
     `order` is a tracking number or an order id."""
     row = await _find(ctx, order)
     if not row:
@@ -77,7 +78,8 @@ async def get_order_tracking(ctx: RunContext[Deps], order: str) -> dict:
         return out
     st = flight.state(o, d.now)
     return out | {
-        "stage": st.stage, "progressPercent": round(st.progress * 100), "departsAt": _time(d, o.departs_at),
+        "stage": st.stage, "drone": o.drone and o.drone.code, "progressPercent": round(st.progress * 100),
+        "departsAt": _time(d, o.departs_at),
         "plannedEta": _time(d, o.departs_at + timedelta(seconds=o.duration_s)), "eta": _time(d, st.eta),
         "minutesLeft": max(0, math.ceil((st.eta - d.now).total_seconds() / 60)),
         "delays": [{"kind": e["kind"], "at": _time(d, e["at"]), "addedSeconds": e["delayS"]} for e in st.events]}
@@ -108,9 +110,9 @@ async def list_promos(ctx: RunContext[Deps]) -> dict:
 
 
 async def cancellation_status(ctx: RunContext[Deps], order: str) -> dict:
-    """Whether the order can be cancelled now. The rule: a paid order can be cancelled with a full refund for 30 s
-    after payment, until the drone takes off. Gives the seconds left, or why not ("departed", "not_paid",
-    "cancelled", "delivered"). The assistant never cancels: the user does it on the order screen.
+    """Whether the order can be cancelled now. The rule: a paid order can be cancelled with a full refund until the
+    drone takes off (30 s after payment, or later when it waits for a free drone). Gives the seconds left, or why not
+    ("departed", "not_paid", "cancelled", "delivered"). The assistant never cancels: the user does it on the order screen.
     `order` is a tracking number or an order id."""
     row = await _find(ctx, order)
     if not row:

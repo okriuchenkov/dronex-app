@@ -11,10 +11,10 @@ from datetime import timedelta
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app import clock, flight, payments
+from app import clock, fleet, flight, payments
 from app.auth import hasher
 from app.db import session_factory, engine
-from app.models import Card, Order, Payment, Promo, Shop, User
+from app.models import Card, Drone, Order, Payment, Promo, Shop, User
 from app.geo import build_route
 from app.seed_data import ADDRESS, CARDS, ORDERS, PAST_SHOPS, PROMOS, SHOPS
 from app.settings import settings
@@ -27,8 +27,13 @@ FLIGHT_S = 3 * 3600
 PROFILE = {"name": "Julia Mayer", "city": "New York City", "avatar_url": "/avatar.png"}
 
 
+def drones(n: int, user_id=None) -> list[Drone]:
+    return [Drone(code=f"DX-{i:02}", user_id=user_id) for i in range(1, n + 1)]
+
+
 async def seed_catalog(s: AsyncSession) -> dict[str, Shop]:
-    """Shops and promos, upserted by name; other shops stay. Returns them by name."""
+    """Shops and promos, upserted by name; other shops stay. The shared fleet: missing drones are added, none deleted
+    (orders keep theirs). Returns the shops by name."""
     now = clock.now()
     shops = {}
     for name, (category, address, lng, lat) in SHOPS.items():
@@ -43,6 +48,8 @@ async def seed_catalog(s: AsyncSession) -> dict[str, Shop]:
         promo.discount_percent, promo.logo = percent, logo
         promo.valid_from, promo.valid_to = (now - timedelta(days=1)).date(), (now + timedelta(days=30)).date()
         s.add(promo)
+    have = set(await s.scalars(select(Drone.code).where(Drone.user_id.is_(None))))
+    s.add_all(d for d in drones(settings.fleet_size) if d.code not in have)
     return shops
 
 
@@ -68,6 +75,8 @@ async def fill_demo(s: AsyncSession, user: User, shops: dict[str, Shop], *, uniq
     for brand, last4, exp, default in CARDS:
         s.add(Card(user_id=user.id, brand=brand, last4=last4, holder=user.name, exp=exp, is_default=default))
 
+    if user.is_demo:  # its own fleet: the two parcels in the air take DX-01 and DX-02, DX-03 is free
+        s.add_all(drones(3, user.id))
     label, lng, lat = ADDRESS
     specs = []  # (tracking, shop, amount, taxes, created_at, paid_at, duration_s)
     for i, (track, shop, amount, taxes) in enumerate(ORDERS):
@@ -91,7 +100,10 @@ async def fill_demo(s: AsyncSession, user: User, shops: dict[str, Shop], *, uniq
                   route=build_route((sh.lng, sh.lat), (lng, lat)), duration_s=dur, created_at=created)
         s.add(o)
         if paid:  # paid back then: the flight plan as a real payment writes it (the id seeds its events)
-            flight.start(o, paid)
+            if user.is_demo and i < 3:  # in the air; Julia's seeded orders take no drone of the shared fleet
+                await fleet.launch(s, o, paid)
+            else:
+                flight.start(o, paid)
             if i == 1 and unique_tracking:  # the assistant's demo: the first parcel in the air already met a headwind
                 o.events, o.delay_s = [{"at": 0.01, "kind": "wind", "delayS": 90}], 90  # 1% of 3 h: 108 s in
             ends.append(o.departs_at + timedelta(seconds=o.duration_s + o.delay_s))

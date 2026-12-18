@@ -819,6 +819,8 @@ export interface components {
             paidAt?: string | null;
             /** Eta */
             eta?: string | null;
+            /** Drone */
+            drone?: string | null;
             /** Address */
             address: string;
             /** Amount */
@@ -915,6 +917,8 @@ export interface components {
             total: number;
             /** Etaminutes */
             etaMinutes: number;
+            /** Takeoffinminutes */
+            takeoffInMinutes: number;
         };
         /** RegisterIn */
         RegisterIn: {
@@ -1016,6 +1020,8 @@ export interface components {
              * Format: date-time
              */
             departsAt: string;
+            /** Drone */
+            drone: string | null;
             /**
              * Status
              * @enum {string}
