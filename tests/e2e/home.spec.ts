@@ -67,6 +67,9 @@ test.describe('fresh user', () => {
     await signUp(page);
     card = await newCard(page);
     order = await newOrder(page);
+    // These tests are about the payment request: the first-tick refetch (#236) of the cards and the order, about a second
+    // after home opens, would show a change made "in another tab" before the click that is meant to meet it.
+    await silentSocket(page);
     await page.goto('/home');
   });
 
