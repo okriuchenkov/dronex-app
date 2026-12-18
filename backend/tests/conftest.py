@@ -14,6 +14,7 @@ from sqlalchemy.engine import make_url
 
 from app.envfile import env_path
 
+CHECKPOINT_TABLES = ["checkpoints", "checkpoint_blobs", "checkpoint_writes"]  # LangGraph's own, not in Base.metadata
 BACKEND = Path(__file__).resolve().parent.parent
 # Parallel worktrees share one Postgres but each gets its own database.
 TEST_DB = f"dronex_test_{hashlib.md5(str(BACKEND.parent).encode()).hexdigest()[:8]}"
@@ -40,13 +41,14 @@ def _database():
 
     asyncio.run(recreate())
     subprocess.run([sys.executable, "-m", "alembic", "upgrade", "head"], cwd=BACKEND, check=True)
+    subprocess.run([sys.executable, "-m", "app.assistant_actions"], cwd=BACKEND, check=True)  # checkpoint tables
 
 
 @pytest.fixture(autouse=True)
 async def _clean_tables():
     assert engine.url.database == TEST_DB, f"tests must run on {TEST_DB}, got {engine.url.database}"
     yield
-    tables = ", ".join(f'"{t.name}"' for t in Base.metadata.sorted_tables)
+    tables = ", ".join([f'"{t.name}"' for t in Base.metadata.sorted_tables] + CHECKPOINT_TABLES)
     if tables:
         async with engine.begin() as conn:
             await conn.exec_driver_sql(f"TRUNCATE {tables} RESTART IDENTITY CASCADE")

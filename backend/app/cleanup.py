@@ -3,7 +3,7 @@ from datetime import datetime, timedelta
 
 from sqlalchemy import Delete, delete
 
-from app import clock
+from app import assistant_actions, clock
 from app.db import session_factory
 from app.models import Attempt, AuthSession, PasswordReset, RealtimeTicket, User
 
@@ -17,7 +17,8 @@ def old_demo_users(now: datetime) -> Delete:
 
 
 async def run() -> dict[str, int]:
-    """Delete expired sessions and reset links, attempts and demo users older than a day. Live rows stay."""
+    """Delete expired sessions and reset links, attempts and demo users older than a day, and
+    LangGraph threads with no live action. Live rows stay."""
     now = clock.now()
     stmts = {
         "auth_sessions": delete(AuthSession).where(AuthSession.expires_at < now),
@@ -30,6 +31,7 @@ async def run() -> dict[str, int]:
     async with session_factory() as s:
         removed = {t: (await s.execute(q)).rowcount for t, q in stmts.items()}
         await s.commit()
+    removed["assistant_threads"] = await assistant_actions.sweep()  # after the users: a deleted account's threads go too
     log.info("cleanup removed %s", removed)
     return removed
 

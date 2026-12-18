@@ -2,7 +2,7 @@
 
 Run from backend/ (`uv run --directory backend python ../tests/e2e/e2e_db.py url|setup`):
   url   — print its DATABASE_URL for the API process (base URL from the backend settings, only the name swapped);
-  setup — drop and create it, `alembic upgrade head`, seed the demo (DEMO_PASSWORD from the environment);
+  setup — drop and create it, `alembic upgrade head`, the checkpoint tables, seed the demo (DEMO_PASSWORD from the environment);
   event <order-id> <at> <wind|hold> <delay-s> — give the order one flight event (the generator draws none at a tiny FLIGHT_SCALE);
   plan <order-id> <departs-in-s> <flight-s> — set the paid order's takeoff (from now, may be negative) and flight time, no events
     (a breakdown can only move an order when the fleet's busy times are minutes apart, but flights here last under a second);
@@ -46,6 +46,7 @@ elif sys.argv[1:] == ["setup"]:
     asyncio.run(admin(DROP, f'CREATE DATABASE "{NAME}"'))
     env = {**os.environ, "DATABASE_URL": url}
     subprocess.run([sys.executable, "-m", "alembic", "upgrade", "head"], cwd=BACKEND, env=env, check=True)
+    subprocess.run([sys.executable, "-m", "app.assistant_actions"], cwd=BACKEND, env=env, check=True)  # checkpoint tables
     subprocess.run([sys.executable, "-m", "app.seed"], cwd=BACKEND, env=env, check=True)
 elif sys.argv[1:2] == ["event"] and len(sys.argv) == 6:
     _, oid, at, kind, delay = sys.argv[1:]

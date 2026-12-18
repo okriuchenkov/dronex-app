@@ -32,7 +32,7 @@ async def test_cleanup_removes_only_old(clock):
         ])
         await s.commit()
     assert await cleanup.run() == {"auth_sessions": 1, "password_resets": 1, "attempts": 1, "demo_users": 0,
-                                   "realtime_tickets": 1}
+                                   "realtime_tickets": 1, "assistant_threads": 0}
     async with session_factory() as s:
         assert [r.token_hash for r in await s.scalars(select(AuthSession))] == ["live"]
         assert [r.token_hash for r in await s.scalars(select(PasswordReset))] == ["live"]

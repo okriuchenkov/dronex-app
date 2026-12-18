@@ -192,6 +192,23 @@ class AssistantMessage(Base):  # app/routers/assistant.py: one row per question 
     messages: Mapped[list | None] = mapped_column(JSONB, nullable=True)  # the turn's pydantic-ai messages, for replay
 
 
+class AssistantAction(Base):  # app/assistant_actions.py: what the assistant proposed; only the button runs it
+    __tablename__ = "assistant_actions"
+    __table_args__ = (CheckConstraint("kind in ('change_address','cancel')"),
+                      CheckConstraint("status in ('pending','running','done','declined','expired','failed')"))
+    id: Mapped[uuid.UUID] = _id()  # also the id of its LangGraph thread
+    user_id: Mapped[uuid.UUID] = _fk("users.id", index=True)
+    kind: Mapped[str] = mapped_column(String)
+    # change_address: {order, version, address: {label, lng, lat}}; cancel: {orders: [id]}
+    payload: Mapped[dict] = mapped_column(JSONB)
+    card: Mapped[dict] = mapped_column(JSONB)  # what the user sees, written by the server at the proposal
+    status: Mapped[str] = mapped_column(String, default="pending", server_default="pending")
+    result: Mapped[list | None] = mapped_column(JSONB, nullable=True)  # a line per order: {order_id, ok, text, amount}
+    created_at: Mapped[datetime] = _ts(default=lambda: clock.now())
+    # pending: the button works until then (5 minutes); running: after it the run is taken for dead (2 minutes)
+    expires_at: Mapped[datetime] = _ts()
+
+
 class RuleChunk(Base):  # app/rules: one "##" section of delivery-rules.md
     __tablename__ = "rule_chunks"
     heading: Mapped[str] = mapped_column(String, primary_key=True)
