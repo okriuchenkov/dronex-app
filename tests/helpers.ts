@@ -17,7 +17,9 @@ export async function shot(page: Page, name: string): Promise<void> {
     // Fresh Image objects share the browser cache; the page DOM stays untouched (no hydration mismatch).
     await Promise.all([...urls].map((src) => Object.assign(new Image(), { src }).decode().catch(() => {})));
   });
-  await page.screenshot({ path: `test-results/screens/${name}-${project}.png`, fullPage: true, animations: 'disabled' });
+  // caret: 'initial' - the default 'hide' writes style="caret-color: transparent" into inputs; a shot taken before hydration then causes a
+  // hydration mismatch, and the dev-tools issue badge (aria-label "Open Next.js Dev Tools") appears and collides with getByRole('button', { name: 'Next' }).
+  await page.screenshot({ path: `test-results/screens/${name}-${project}.png`, fullPage: true, animations: 'disabled', caret: 'initial' });
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   expect(overflow).toBeLessThanOrEqual(0);
 }

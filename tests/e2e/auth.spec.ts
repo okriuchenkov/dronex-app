@@ -16,7 +16,7 @@ test('onboarding: logo, Get started → /sign, Sign up → /register', async ({ 
 
 test('sign in as demo: Next disabled until filled, password toggle, then /home with orders', async ({ page }) => {
   await page.goto('/sign');
-  const next = page.getByRole('button', { name: 'Next' });
+  const next = page.getByRole('button', { name: 'Next', exact: true });
   const email = page.getByPlaceholder('E-mail');
   const password = page.getByPlaceholder('Password');
   await expect(next).toBeDisabled();
@@ -46,7 +46,7 @@ test('sign in with a wrong password: one message at the form, stays on /sign', a
   await page.goto('/sign');
   await page.getByPlaceholder('E-mail').fill(email);
   await page.getByPlaceholder('Password').fill('wrong-password');
-  await page.getByRole('button', { name: 'Next' }).click();
+  await page.getByRole('button', { name: 'Next', exact: true }).click();
   await expect(page.locator('form').getByRole('alert')).toHaveText('Wrong e-mail or password');
   await expect(page).toHaveURL('/sign');
 });
@@ -59,7 +59,7 @@ test('sign in: after 5 wrong passwords the 6th try is refused by the attempt lim
   await page.getByPlaceholder('Password').fill('wrong-password');
   for (const status of [401, 401, 401, 401, 401, 429]) {
     const answer = page.waitForResponse((r) => r.url().endsWith('/api/auth/login'));
-    await page.getByRole('button', { name: 'Next' }).click();
+    await page.getByRole('button', { name: 'Next', exact: true }).click();
     expect((await answer).status()).toBe(status);
   }
   await expect(page.locator('form').getByRole('alert')).toHaveText('Too many attempts. Try again in 15 minutes.');
@@ -73,7 +73,7 @@ test('register: API field error shown at the field, then /home with the empty st
   await expect(page.getByRole('heading', { name: 'Create account' })).toBeVisible();
   await expect(page.getByPlaceholder('Password')).toHaveAttribute('autocomplete', 'new-password');
   await shot(page, 'create-account');
-  const next = page.getByRole('button', { name: 'Next' });
+  const next = page.getByRole('button', { name: 'Next', exact: true });
   await page.getByPlaceholder('Name').fill('Julia');
   await page.getByPlaceholder('E-mail').fill(`e2e-${crypto.randomUUID()}@example.com`);
   await expect(next).toBeDisabled();
