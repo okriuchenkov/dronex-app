@@ -633,6 +633,11 @@ async def test_invoice_rate_limit(client, clock, fake):
     assert r.status_code == 429 and "Retry-After" in r.headers
     assert (await pay_mono(client, first)).status_code == 200  # the live invoice is still given back
     assert len(fake.created) == 10
+    card = (await client.get("/api/cards")).json()[0]["id"]
+    for o in [orders[10]] + [await new_order() for _ in range(9)]:  # the card limit is its own counter
+        assert (await pay(client, o, {"cardId": card})).status_code == 200
+    assert (await pay(client, await new_order(), {"cardId": card})).json()["code"] == "demo_card"
+    assert (await pay_mono(client, await new_order())).json()["code"] == "mono_invoice"
 
 
 def test_mono_call_never_leaks(monkeypatch):
