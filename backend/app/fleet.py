@@ -1,7 +1,7 @@
 """The drone fleet: at payment an order gets the drone that can leave earliest and a takeoff time nothing moves later.
 Nothing stores "free": a drone is busy from the takeoff of each of its paid orders until arrival plus the turnaround.
 Registered users share one fleet (drones.user_id null); a demo account has its own. Locks: the order (the caller's),
-then the fleet's drones by id."""
+then the fleet's drones by id; a breakdown takes the fleet, then the broken drone's paid orders."""
 import logging
 import math
 import uuid
@@ -16,6 +16,7 @@ from app.settings import settings
 
 log = logging.getLogger(__name__)
 TURNAROUND_S = 60  # after arrival: the way back and a battery change
+REPAIR_S = 5 * 60  # a drone that broke down on the ground is back in service after this
 
 
 def turnaround() -> timedelta:
@@ -31,14 +32,18 @@ def first_slot(busy: list[tuple[datetime, datetime]], earliest: datetime, length
     return earliest
 
 
+async def _drones(db: AsyncSession, owner: uuid.UUID | None, lock: bool) -> list[Drone]:
+    q = select(Drone).where(Drone.user_id.is_not_distinct_from(owner)).order_by(Drone.id)
+    if lock:
+        q = q.with_for_update().execution_options(populate_existing=True)
+    return list(await db.scalars(q))
+
+
 async def _slot(db: AsyncSession, owner: uuid.UUID | None, now: datetime, length: timedelta,
                 lock: bool) -> tuple[datetime, Drone] | None:
     """(takeoff, drone) for a flight of `length` paid at `now` in `owner`'s fleet (None: the shared one); None when
     the fleet has no drones. lock: hold the fleet till commit, so no other payment takes the same slot."""
-    q = select(Drone).where(Drone.user_id.is_not_distinct_from(owner)).order_by(Drone.id)
-    if lock:
-        q = q.with_for_update().execution_options(populate_existing=True)
-    drones = (await db.scalars(q)).all()
+    drones = await _drones(db, owner, lock)
     if not drones:
         return None
     # After the lock, in its own statement: it sees what the payment that held the lock before has committed.
@@ -82,3 +87,26 @@ async def takeoff_in_minutes(db: AsyncSession, user, duration_s: int, now: datet
     if not slot or slot[0] <= now + timedelta(seconds=flight.HOLD_S):
         return 0
     return math.ceil((slot[0] - now).total_seconds() / 60)
+
+
+async def break_down(db: AsyncSession, drone: Drone, now: datetime) -> None:
+    """The drone breaks down on the ground at `now`: out of service for REPAIR_S. Its paid orders that have not taken
+    off move, in the order of their takeoff times, to the earliest slot of the fleet (another drone, or this one after
+    the repair), never before their old takeoff; a flight in the air is untouched. A moved order's version goes up
+    (the WebSocket `order` message). The caller commits.
+    Locks: the fleet, then those orders, never an order first: launch holds an unpaid order and waits for the fleet,
+    cancel holds a paid order and never takes the fleet, so neither can wait on this while holding what it waits for."""
+    await _drones(db, drone.user_id, lock=True)
+    drone.unavailable_until = now + timedelta(seconds=REPAIR_S * settings.flight_scale)
+    # Locked after the fleet: a cancel that held one of them has committed, and its order is no longer paid here.
+    moving = list(await db.scalars(
+        select(Order).where(Order.drone_id == drone.id, Order.payment_status == "paid", Order.departs_at > now)
+        .order_by(Order.departs_at).with_for_update().execution_options(populate_existing=True)))
+    for o in moving:
+        o.drone_id = None  # off the busy intervals while the new slots are chosen (flushed before _slot's query)
+    for o in moving:
+        length = timedelta(seconds=o.duration_s + o.delay_s) + turnaround()
+        # `now` such that the earliest takeoff is the old one
+        o.departs_at, o.drone = await _slot(db, drone.user_id, o.departs_at - timedelta(seconds=flight.HOLD_S),
+                                            length, lock=False)
+        o.drone_id, o.version = o.drone.id, o.version + 1

@@ -327,3 +327,16 @@ async def test_order_created_after_connecting_sends_no_order_message(client, clo
         await create_with(client, None, await a_shop())
         msgs = [conn.receive_json() for _ in range(40)]
     assert [m for m in msgs if m["type"] == "order"] == []
+
+
+async def test_breakdown_tells_the_owner_once(client, clock, ws):
+    """A moved order (a breakdown before takeoff) raises its version: the owner's tab gets one `order` message."""
+    from test_fleet import breakdown, demo_with_waiting_order
+    o, orders = await demo_with_waiting_order(client, clock)
+    beat = next(x["id"] for x in orders if x["status"] == "in_progress")  # in flight: ticks mark time
+    with connect(ws, await ticket(client)) as conn:
+        conn.send_json({"type": "subscribe", "orderId": beat})
+        until(conn, lambda m: m["type"] == "tick")  # the first look is done: the order is in the snapshot
+        assert (await breakdown(client, o)).status_code == 200
+        msgs = [conn.receive_json() for _ in range(40)]
+    assert [m for m in msgs if m["type"] == "order"] == [{"type": "order", "orderId": o, "status": "in_progress"}]
