@@ -36,7 +36,10 @@ export const LiveTrackingPage = ({ orderId }: { orderId: string }) => {
   const [notice, setNotice] = useState<Notice>();
   const [breaking, setBreaking] = useState(false);
   const [breakError, setBreakError] = useState(false);
-  const [again, setAgain] = useState(0); // bumped after a breakdown: a new subscription asks for the order at once
+  // Bumped after our own breakdown: a new subscription asks for the order at once. The `order` message is not enough: the server's
+  // first look after a socket connects is its baseline, so a breakdown made before it (the page has just opened) sends none,
+  // and the ticks that follow keep the poll off: the old takeoff time would stay until the drone leaves.
+  const [again, setAgain] = useState(0);
   const [stale, setStale] = useState(false); // no tick and no answer for a while
   const [open, setOpen] = useState(false);
   const [asking, setAsking] = useState(false); // «Cancel this order?» is open
@@ -49,7 +52,7 @@ export const LiveTrackingPage = ({ orderId }: { orderId: string }) => {
 
   // The takeoff time moved on the open map (a breakdown, here or in another tab): say why. State derived from the update, set in render.
   if (update && update !== seen) {
-    if (seen?.drone && seen.departsAt !== update.departsAt) setNotice({ was: seen.departsAt, from: seen.drone, to: update.drone, at: update.departsAt });
+    if (seen?.drone && (seen.departsAt !== update.departsAt || seen.drone !== update.drone)) setNotice({ was: seen.departsAt, from: seen.drone, to: update.drone, at: update.departsAt });
     setSeen(update);
   }
 
@@ -111,7 +114,7 @@ export const LiveTrackingPage = ({ orderId }: { orderId: string }) => {
     setBreakError(false);
     try {
       await simulateBreakdown(orderId);
-      setAgain((n) => n + 1); // the `order` message says so too, but not to a socket that connected after the change
+      setAgain((n) => n + 1);
     } catch (e) {
       // 409: cancelled or taken off meanwhile: show what it really is now (a takeoff hides this box by itself)
       const now = e instanceof ApiError && e.status === 409 ? await getOrder(orderId).catch(() => undefined) : undefined;
@@ -152,7 +155,7 @@ export const LiveTrackingPage = ({ orderId }: { orderId: string }) => {
             <span>
               <b>Drone {notice.from} had a problem</b>
               {notice.to && notice.to !== notice.from
-                ? `We moved your order to ${notice.to}. New takeoff: ${time(notice.at)} (was ${time(notice.was)}).`
+                ? `We moved your order to ${notice.to}. New takeoff: ${time(notice.at)}${time(notice.was) === time(notice.at) ? '' : ` (was ${time(notice.was)})`}.`
                 : `Your order will leave with the next free drone at ${time(notice.at)}.`}
             </span>
           </div>

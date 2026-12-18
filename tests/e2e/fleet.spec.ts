@@ -12,16 +12,20 @@ async function twoOrders(page: Page) {
   return { cardId, first, second };
 }
 
-test('the second order waits for the drone: order screen, map, home, then takeoff', async ({ page }) => {
-  test.slow();
-  const { first, second } = await twoOrders(page);
-
-  // order screen, step 3: the flight-time card says the drones are busy
+async function orderSummary(page: Page) {
   await page.goto('/order');
   await page.getByRole('button', { name: /American Eagle/ }).click();
   await page.getByPlaceholder('Enter delivery address').fill('worth');
   await page.getByRole('button', { name: /34 Worth St/ }).click();
   await expect(page.getByRole('heading', { name: 'Order summary' })).toBeVisible();
+}
+
+test('the second order waits for the drone: order screen, map, home, then takeoff', async ({ page }) => {
+  test.slow();
+  const { first, second } = await twoOrders(page);
+
+  // order screen, step 3: the flight-time card says the drones are busy
+  await orderSummary(page);
   const line = page.getByRole('status').filter({ hasText: 'All drones are busy.' });
   await expect(line).toContainText(/Takeoff in about \d+ min\./);
   await expect(line).toContainText('This time is an estimate. It is fixed only when you pay.');
@@ -41,6 +45,7 @@ test('the second order waits for the drone: order screen, map, home, then takeof
   await expect(card).toContainText(/Leaves \d{1,2}:\d\d [AP]M/);
   await expect(card).toContainText('Waiting for a drone');
   await expect(page.getByRole('article').filter({ hasText: first.trackingNumber })).not.toContainText('Waiting for a drone');
+  await card.evaluate((e) => e.scrollIntoView({ block: 'start' })); // the floating tab bar must not cover it
   await shot(page, 'fleet-home-waiting');
 
   // it takes off: the countdown, the demo box and the waiting line are gone, the drone's name stays
@@ -105,16 +110,16 @@ test('a failed breakdown request shows the error, nothing else changes', async (
 });
 
 // A breakdown on the open map: the takeoff time moves, the notice appears (not stored: a reload clears it).
-// planOrder: the first order flies for a minute from 40 s on, the second is planned to leave inside that flight (a plan only
+// planOrder: the first order flies for 200 s from 40 s on, the second is planned to leave inside that flight (a plan only
 // a breakdown could produce): the re-slot puts it behind the first one, or on another drone that is free earlier.
 async function breakdownSetup(page: Page, secondDroneFreeIn?: number) {
   const { first, second } = await twoOrders(page);
   if (secondDroneFreeIn !== undefined) {
     const seeded: { id: string; drone?: string }[] = await (await page.request.get('/api/orders')).json();
-    planOrder(seeded.find((o) => o.drone === 'DX-02')!.id, secondDroneFreeIn - 55, 55); // lands in `secondDroneFreeIn` s
+    planOrder(seeded.find((o) => o.drone === 'DX-02')!.id, -10, secondDroneFreeIn + 10); // in the air, lands in `secondDroneFreeIn` s
   }
-  planOrder(first.id, 40, 60);
-  planOrder(second.id, 41, 10); // inside the first flight: after the breakdown it goes behind it (100 s) or to another drone
+  planOrder(first.id, 40, 200);
+  planOrder(second.id, 41, 10); // inside the first flight: after the breakdown it goes behind it (240 s) or to another drone
   await page.goto(`/track/${second.id}`);
   await expect(page.getByText('Your drone')).toBeVisible();
   await expect(page.getByRole('status').filter({ hasText: 'had a problem' })).toBeHidden();
@@ -122,7 +127,7 @@ async function breakdownSetup(page: Page, secondDroneFreeIn?: number) {
 }
 
 test('a breakdown moves the order to another drone: notice on the open map, gone after a reload', async ({ page }) => {
-  const second = await breakdownSetup(page, 60);
+  const second = await breakdownSetup(page, 150); // over a minute after the old takeoff: the two clock times differ
   await page.getByText('Simulate a breakdown').click();
   const notice = page.getByRole('status').filter({ hasText: 'had a problem' });
   await expect(notice).toContainText('Drone DX-03 had a problem');
@@ -133,6 +138,17 @@ test('a breakdown moves the order to another drone: notice on the open map, gone
   await expect(page.getByText('Your drone')).toBeVisible();
   await expect(page.getByText('had a problem')).toBeHidden();
   expect(second.id).toBeTruthy();
+});
+
+test('a breakdown moves the order to another drone at the same time: the notice and the drone row say so', async ({ page }) => {
+  await breakdownSetup(page, 30); // DX-02 is free before the order's old takeoff: it leaves at the same time
+  await page.getByText('Simulate a breakdown').click();
+  const notice = page.getByRole('status').filter({ hasText: 'had a problem' });
+  await expect(notice).toContainText('Drone DX-03 had a problem');
+  await expect(notice).toContainText(/We moved your order to DX-02\. New takeoff: \d{1,2}:\d\d [AP]M\.$/);
+  await expect(notice).not.toContainText('was');
+  await expect(page.getByText('DX-02', { exact: true })).toBeVisible();
+  await shot(page, 'fleet-breakdown-same-time');
 });
 
 test('a breakdown with no other free drone: the order waits for the next free one', async ({ page }) => {
@@ -158,4 +174,31 @@ test('the address-change preview says when no drone is free', async ({ page }) =
   const line = change.getByRole('status').filter({ hasText: 'All drones are busy.' });
   await expect(line).toContainText(/Takeoff in about \d+ min\./);
   await shot(page, 'fleet-address-waiting');
+});
+
+test('a long wait: hours and minutes, and exact hours', async ({ page }) => {
+  const { first } = await twoOrders(page);
+  // DX-03 is busy for about 65 min / 60 min from now (the plan is a few seconds old when the quote is asked)
+  planOrder(first.id, 30, 3870);
+  await orderSummary(page);
+  await expect(page.getByRole('status').filter({ hasText: 'All drones are busy.' })).toContainText('Takeoff in about 1 h 5 min.');
+  await shot(page, 'fleet-order-waiting-long');
+  planOrder(first.id, 30, 3540);
+  await orderSummary(page);
+  await expect(page.getByRole('status').filter({ hasText: 'All drones are busy.' })).toContainText(/Takeoff in about 1 h\./);
+});
+
+test('home: a long shop name wraps and the takeoff chip stays', async ({ page }) => {
+  const { second } = await twoOrders(page);
+  await page.route('**/api/orders', async (route) => {
+    const list: { id: string; shop: string }[] = await (await route.fetch()).json();
+    await route.fulfill({ json: list.map((o) => (o.id === second.id ? { ...o, shop: 'American Eagle Outfitters Flagship Store on Fifth Avenue' } : o)) });
+  });
+  await page.goto('/home');
+  const card = page.getByRole('article').filter({ hasText: second.trackingNumber });
+  await expect(card).toContainText('Flagship Store');
+  await expect(card).toContainText(/Leaves \d{1,2}:\d\d [AP]M/);
+  await expect(card).toContainText('Waiting for a drone');
+  await card.evaluate((e) => e.scrollIntoView({ block: 'start' }));
+  await shot(page, 'fleet-home-waiting-long-name');
 });

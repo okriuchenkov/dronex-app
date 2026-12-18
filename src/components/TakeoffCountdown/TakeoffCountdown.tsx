@@ -2,9 +2,10 @@
 
 import { useEffect, useState } from 'react';
 
+import { HOLD_MS } from '@/lib/flight';
+
 import s from './TakeoffCountdown.module.css';
 
-const HOLD_MS = 30_000; // backend flight.HOLD_S: paid → departs when a drone is free
 const time = (ms: number) => new Date(ms).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
 
 // «Takeoff in 0:24» with a bar from the payment to the takeoff; gone after the departure. A takeoff later than the usual hold
