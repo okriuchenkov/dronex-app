@@ -696,15 +696,29 @@ async def test_parallel_cancels_call_mono_once(client, clock, fake):
         assert await s.scalar(select(func.count()).select_from(Payment).where(Payment.kind == "refund")) == 1
 
 
+async def test_promo_of_another_shop_no_invoice(client, clock, fake):
+    """#242: refused before mono is asked for anything; the order stays unpaid and payable."""
+    order_id, _ = await setup(client, clock)  # an American Eagle order
+    r = await pay_mono(client, order_id, promoId=await promo_id(shop="Samsung Service Center"))
+    assert r.status_code == 422, r.text
+    assert r.json() == {"message": "This promo is for another shop", "field": "promoId", "code": None}
+    assert fake.calls == [] and fake.created == []
+    o = await row(order_id)
+    assert (o.payment_status, o.discount, o.promo_id) == ("unpaid", 0, None) and await redemptions() == 0
+    async with session_factory() as s:
+        assert await s.scalar(select(func.count()).select_from(Payment).where(Payment.order_id == o.id)) == 0
+    assert (await pay_mono(client, order_id, promoId=await promo_id())).status_code == 200 and len(fake.created) == 1
+
+
 async def test_order_rate_gives_the_invoice_amount(client, clock, fake):
     """The sheet shows ₴ computed in the browser from the order (amount, taxes, promo %) and `uahPerUsd`, in integer
     cents with the discount rounded half up like the server's Decimal; those kopiyky must be the ones mono is asked for,
     ties included (DXL 5 % on $11.30 is exactly half a cent: $0.565)."""
     clock.set(NOW)
     await setup(client, clock)
-    for amount, taxes, promo, percent in [(10, 2.35, None, 0), (22, 2.84, ("-20% on delivery", "Samsung Service Center"), 20),
+    for amount, taxes, promo, percent in [(10, 2.35, None, 0), (22, 2.84, ("-20% on delivery", "American Eagle"), 20),
                                           (11.30, 1.00, ("-5% on delivery", "DXL"), 5)]:
-        order_id = await new_order(amount=amount, taxes=taxes)
+        order_id = await new_order(amount=amount, taxes=taxes, shop=promo[1] if promo else "DXL")  # the promo's shop
         o = (await client.get(f"/api/orders/{order_id}")).json()
         assert o["uahPerUsd"] == "41.5"
         ac = round(o["amount"] * 100)

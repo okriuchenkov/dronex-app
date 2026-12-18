@@ -33,16 +33,16 @@ async def setup(client, clock):
     return order["id"], card
 
 
-async def promo_id(title="-20% on delivery", shop="Samsung Service Center"):
+async def promo_id(title="-20% on delivery", shop="American Eagle"):  # the shop of Julia's unpaid order
     async with session_factory() as s:
         return str(await s.scalar(select(Promo.id).join(Shop).where(Shop.name == shop, Promo.title == title)))
 
 
-async def new_order(amount=22, taxes=2.84, email=DEMO_EMAIL):
+async def new_order(amount=22, taxes=2.84, shop="DXL", email=DEMO_EMAIL):
     """Another unpaid order (the demo's by default)."""
     async with session_factory() as s:
         user = await s.scalar(select(User).where(User.email == email))
-        shop = await s.scalar(select(Shop).where(Shop.name == "DXL"))
+        shop = await s.scalar(select(Shop).where(Shop.name == shop))
         o = Order(user_id=user.id, shop_id=shop.id, tracking_number=f"T{uuid.uuid4().hex[:10]}", address="a",
                   lng=0, lat=0, amount=amount, taxes=taxes, discount=0, route=[[0, 0], [1, 1]], duration_s=600)
         s.add(o)
@@ -118,10 +118,25 @@ async def test_promo_once_per_user(client, clock):
     order_id, card = await setup(client, clock)
     promo = await promo_id()
     assert (await pay(client, order_id, {"cardId": card, "promoId": promo})).status_code == 200
-    other = await new_order()
+    other = await new_order(shop="American Eagle")  # the promo's shop
     r = await pay(client, other, {"cardId": card, "promoId": promo})
     assert r.status_code == 409 and r.json() == {"message": "Promo already used", "field": "promoId", "code": None}
     assert (await row(other)).paid_at is None and await redemptions() == 1
+
+
+async def test_promo_of_another_shop_is_refused(client, clock):
+    """#242: a promo is for its own shop's orders; nothing is held, redeemed or paid."""
+    order_id, card = await setup(client, clock)  # an American Eagle order
+    r = await pay(client, order_id, {"cardId": card, "promoId": await promo_id(shop="Samsung Service Center")})
+    assert r.status_code == 422, r.text
+    assert r.json() == {"message": "This promo is for another shop", "field": "promoId", "code": None}
+    db = await row(order_id)
+    assert (db.payment_status, db.paid_at, db.discount, db.promo_id, db.drone_id) == ("unpaid", None, 0, None, None)
+    async with session_factory() as s:
+        assert await s.scalar(select(func.count()).select_from(Payment).where(Payment.order_id == db.id)) == 0
+    assert await redemptions() == 0
+    # the shop's own promo still works, and the refused one is still free for its own shop
+    assert (await pay(client, order_id, {"cardId": card, "promoId": await promo_id()})).json()["discount"] == 4.40
 
 
 async def test_promo_not_found_or_out_of_date(client, clock):
@@ -208,7 +223,7 @@ async def test_two_concurrent_payments_one_wins(client, clock):
 
 async def test_one_promo_on_two_orders_concurrently(client, clock):
     a, card = await setup(client, clock)
-    b = await new_order()
+    b = await new_order(shop="American Eagle")
     promo = await promo_id()
     rs = await asyncio.gather(pay(client, a, {"cardId": card, "promoId": promo}),
                               pay(client, b, {"cardId": card, "promoId": promo}))

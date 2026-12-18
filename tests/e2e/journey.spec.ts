@@ -59,7 +59,7 @@ test('journey: register → card → order delivery → pay with promo → track
   const sheet = page.getByRole('dialog', { name: 'Payment' });
   await sheet.getByRole('link', { name: 'Promocode' }).click();
   await expect(page).toHaveURL('/promo');
-  await page.getByRole('button', { name: /Samsung/ }).click();
+  await page.getByRole('button', { name: /American Eagle/ }).click(); // the order's shop: a promo is for its own shop's orders
   await sheet.getByRole('radio', { name: /Saved card/ }).check();
   await expect(sheet.getByText('**** 4444')).toBeVisible();
   await expect(sheet.getByText('Discount:')).toBeVisible();
