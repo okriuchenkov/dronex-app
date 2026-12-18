@@ -1,0 +1,17 @@
+.wait {
+  display: block;
+  margin: 0 0 14px;
+  padding: 0 4px;
+  font-size: 14px;
+  line-height: 1.4;
+}
+
+.wait b { display: block; font-size: 15px; }
+.wait span { color: var(--color-text-secondary); }
+
+/* inside the flight-time card: under a divider */
+.inCard {
+  margin: 2px 0 0;
+  padding: 10px 0 0;
+  border-top: 1px solid var(--color-border);
+}

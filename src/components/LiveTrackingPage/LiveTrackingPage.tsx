@@ -4,7 +4,7 @@ import { useEffect, useState, useSyncExternalStore } from 'react';
 
 import Link from 'next/link';
 
-import { ApiError, cancelOrder, getOrder, subscribeTracking, useApi, type OrderStatus, type Stage, type TrackingUpdate } from '@/api';
+import { ApiError, cancelOrder, getMe, getOrder, simulateBreakdown, subscribeTracking, useApi, type OrderStatus, type Stage, type TrackingUpdate } from '@/api';
 import { getTheme, subscribeTheme } from '@/lib/theme';
 
 import { AppHeader } from '../AppHeader/AppHeader';
@@ -25,9 +25,21 @@ const order: Stage[] = ['delivered', 'arriving', 'sent', 'accepted']; // newest 
 // Times only: a re-opened delivered order must not show its (old) date.
 const time = (iso: string) => new Date(iso).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
 
+// «Yours leaves at 2:15 PM» after a breakdown: the same drone after its repair, or another one. Not stored: a reload clears it.
+interface Notice { was: string; from: string; to: string | null; at: string }
+
 export const LiveTrackingPage = ({ orderId }: { orderId: string }) => {
   const { data: found, error } = useApi(() => getOrder(orderId), [orderId]);
+  const { data: me } = useApi(getMe, []);
   const [update, setUpdate] = useState<TrackingUpdate>();
+  const [seen, setSeen] = useState<TrackingUpdate>();
+  const [notice, setNotice] = useState<Notice>();
+  const [breaking, setBreaking] = useState(false);
+  const [breakError, setBreakError] = useState(false);
+  // Bumped after our own breakdown: a new subscription asks for the order at once. The `order` message is not enough: the server's
+  // first look after a socket connects is its baseline, so a breakdown made before it (the page has just opened) sends none,
+  // and the ticks that follow keep the poll off: the old takeoff time would stay until the drone leaves.
+  const [again, setAgain] = useState(0);
   const [stale, setStale] = useState(false); // no tick and no answer for a while
   const [open, setOpen] = useState(false);
   const [asking, setAsking] = useState(false); // «Cancel this order?» is open
@@ -36,7 +48,13 @@ export const LiveTrackingPage = ({ orderId }: { orderId: string }) => {
   const [cancelled, setCancelled] = useState<OrderStatus>(); // the answer of our own cancel
   const theme = useSyncExternalStore(subscribeTheme, getTheme, () => 'dark' as const);
 
-  useEffect(() => subscribeTracking(orderId, setUpdate, setStale), [orderId]);
+  useEffect(() => subscribeTracking(orderId, setUpdate, setStale), [orderId, again]);
+
+  // The takeoff time moved on the open map (a breakdown, here or in another tab): say why. State derived from the update, set in render.
+  if (update && update !== seen) {
+    if (seen?.drone && (seen.departsAt !== update.departsAt || seen.drone !== update.drone)) setNotice({ was: seen.departsAt, from: seen.drone, to: update.drone, at: update.departsAt });
+    setSeen(update);
+  }
 
   if (error) {
     return (
@@ -91,6 +109,21 @@ export const LiveTrackingPage = ({ orderId }: { orderId: string }) => {
     setCancelling(false);
   }
 
+  async function breakDown() {
+    setBreaking(true);
+    setBreakError(false);
+    try {
+      await simulateBreakdown(orderId);
+      setAgain((n) => n + 1);
+    } catch (e) {
+      // 409: cancelled or taken off meanwhile: show what it really is now (a takeoff hides this box by itself)
+      const now = e instanceof ApiError && e.status === 409 ? await getOrder(orderId).catch(() => undefined) : undefined;
+      if (now && (now.status === 'cancelling' || now.status === 'cancelled')) setCancelled(now.status);
+      else if (!(e instanceof ApiError && e.status === 409)) setBreakError(true);
+    }
+    setBreaking(false);
+  }
+
   return (
     <div className={s.page}>
       <TrackingMap route={update.route} position={update.position} theme={theme} />
@@ -106,6 +139,7 @@ export const LiveTrackingPage = ({ orderId }: { orderId: string }) => {
           <span className={s.etaLabel}>Estimated time</span>
           <span className={s.etaTime}>{time(update.eta)}</span>
         </div>
+        {update.drone && <div className={s.drone}><span>Your drone</span><b>{update.drone}</b></div>}
         {stale && <p role="status" className={s.stale}>No live updates. Trying again…</p>}
         {update.events.length > 0 && (
           <ul className={s.events} aria-label="Flight events">
@@ -115,7 +149,18 @@ export const LiveTrackingPage = ({ orderId }: { orderId: string }) => {
             )).reverse()}
           </ul>
         )}
-        {canCancel && <TakeoffCountdown departsAt={update.departsAt} />}
+        {notice && (
+          <div className={s.notice} role="status">
+            <Icon src="/icons/alert.svg" size={22} />
+            <span>
+              <b>Drone {notice.from} had a problem</b>
+              {notice.to && notice.to !== notice.from
+                ? `We moved your order to ${notice.to}. New takeoff: ${time(notice.at)}${time(notice.was) === time(notice.at) ? '' : ` (was ${time(notice.was)})`}.`
+                : `Your order will leave with the next free drone at ${time(notice.at)}.`}
+            </span>
+          </div>
+        )}
+        {canCancel && <TakeoffCountdown paidAt={update.stages.find((x) => x.stage === 'accepted')?.at ?? update.departsAt} departsAt={update.departsAt} />}
         <ul className={`${s.steps} ${open ? s.open : ''}`}>
           {order.map((stage) => {
             const at = update.stages.find((x) => x.stage === stage)?.at;
@@ -138,6 +183,14 @@ export const LiveTrackingPage = ({ orderId }: { orderId: string }) => {
             <Button variant="danger" onClick={() => setAsking(true)}>Cancel order</Button>
             <p className={s.help}>Need another address? Cancel for a full refund and order again.</p>
           </>
+        )}
+        {canCancel && me?.isDemo && (
+          <div className={s.demo}>
+            <span className={s.tag}>DEMO</span>
+            <span className={s.demoText}>Demo account only. Breaks the drone assigned to this order.</span>
+            <button type="button" className={s.sim} onClick={breakDown} disabled={breaking}>Simulate a breakdown</button>
+            {breakError && <p role="alert" className={s.demoError}>Couldn&apos;t simulate a breakdown. Try again.</p>}
+          </div>
         )}
       </section>
       <ConfirmDialog

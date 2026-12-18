@@ -26,9 +26,10 @@ interface ParcelCardProps {
   action: keyof typeof actionIcon;
   onAction: () => void;
   disabled?: boolean;
+  note?: string; // a muted second line, e.g. "Waiting for a drone"
 }
 
-export const ParcelCard = ({ category, shop, trackingNumber, meta, metaKind, action, onAction, disabled }: ParcelCardProps) => (
+export const ParcelCard = ({ category, shop, trackingNumber, meta, metaKind, action, onAction, disabled, note }: ParcelCardProps) => (
   <article className={s.card}>
     <span className={s.category}>
       <Image src={categoryIcon[category]} width={28} height={30} alt="" />
@@ -39,6 +40,7 @@ export const ParcelCard = ({ category, shop, trackingNumber, meta, metaKind, act
         <span className={s.number}>{trackingNumber}</span>
         <span className={metaKind === 'time' ? s.time : s.date}>{meta}</span>
       </p>
+      {note && <p className={s.note}>{note}</p>}
     </div>
     <button
       type="button"
