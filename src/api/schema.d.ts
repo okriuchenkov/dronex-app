@@ -842,6 +842,8 @@ export interface components {
             eta?: string | null;
             /** Drone */
             drone?: string | null;
+            /** Departsat */
+            departsAt?: string | null;
             /** Address */
             address: string;
             /** Amount */

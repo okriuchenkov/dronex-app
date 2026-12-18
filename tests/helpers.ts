@@ -94,3 +94,17 @@ export async function readMail(to: string): Promise<{ subject: string; text: str
 export function setEvent(orderId: string, at: number, kind: 'wind' | 'hold', delayS: number): void {
   execFileSync('uv', ['run', '--quiet', '--directory', 'backend', 'python', '../tests/e2e/e2e_db.py', 'event', orderId, String(at), kind, String(delayS)]);
 }
+
+// A fresh demo account (signed in): its own fleet of three drones, two of them in the air for hours, DX-03 free.
+export async function newDemo(page: Page): Promise<{ cardId: string }> {
+  const r = await page.request.post('/api/auth/demo');
+  expect(r.status()).toBe(201);
+  const [card] = await (await page.request.get('/api/cards')).json();
+  return { cardId: card.id };
+}
+
+// Moves a paid order's takeoff (seconds from now) and sets its flight time in the e2e database: a breakdown moves an order only when
+// the fleet's busy times are far apart, and a scaled flight lasts under a second (see e2e_db.py).
+export function planOrder(orderId: string, departsInS: number, flightS: number): void {
+  execFileSync('uv', ['run', '--quiet', '--directory', 'backend', 'python', '../tests/e2e/e2e_db.py', 'plan', orderId, String(departsInS), String(flightS)]);
+}

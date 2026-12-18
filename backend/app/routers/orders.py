@@ -53,6 +53,7 @@ class OrderOut(Api):
     paid_at: datetime | None = None
     eta: datetime | None = None
     drone: str | None = None  # the drone's code once paid; none for orders paid before the fleet
+    departs_at: datetime | None = None  # takeoff time once paid
     address: str
     amount: float
     taxes: float
@@ -67,7 +68,8 @@ def out(o: Order, shop: Shop) -> OrderOut:
     return OrderOut(
         id=str(o.id), tracking_number=o.tracking_number, shop=shop.name, shop_id=str(shop.id),
         category=shop.category, status=orders.status(o, now), created_at=o.created_at, paid_at=o.paid_at,
-        eta=orders.eta(o, now), drone=o.drone and o.drone.code, address=o.address, amount=o.amount, taxes=o.taxes,
+        eta=orders.eta(o, now), drone=o.drone and o.drone.code,
+        departs_at=o.departs_at if o.payment_status == "paid" else None, address=o.address, amount=o.amount, taxes=o.taxes,
         discount=o.discount, version=o.version, eta_minutes=max(1, math.ceil(o.duration_s / 60)),
         uah_per_usd=str(payments.uah_rate()))
 

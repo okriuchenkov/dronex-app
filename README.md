@@ -6,7 +6,7 @@ Mobile web app for tracking parcels delivered by drones: sign-up and login, trac
 
 **Live demo:** https://dronex-app.vercel.app. Press the "Try demo" button (the first visit after idle can take up to a minute while the free-tier API wakes up).
 
-**Stack:** Next.js 16 (App Router) + React 19 + TypeScript, CSS Modules; FastAPI + SQLAlchemy 2 async + Alembic + PostgreSQL 17; WebSocket for real-time tracking; pydantic-ai + Gemini for the assistant (tool calling, structured output, SSE streaming); Playwright e2e and pytest.
+**Stack:** Next.js 16 (App Router) + React 19 + TypeScript, CSS Modules; FastAPI + SQLAlchemy 2 async + Alembic + PostgreSQL 17 (pgvector); WebSocket for real-time tracking; pydantic-ai + Gemini for the assistant (tool calling, structured output, SSE streaming); Playwright e2e and pytest.
 
 **How it is built:** by a team of role-based Claude Code agents (task planner, developer, reviewer, QA, designer) working from specs and plans kept in `docs/`, with tasks tracked on a GitHub Project board.
 
@@ -46,7 +46,7 @@ You need Docker, Node ≥ 20.9 and [uv](https://docs.astral.sh/uv/).
 
 ```bash
 cp backend/.env.example backend/.env   # fill in the values (DB password, DATABASE_URL, DEMO_PASSWORD)
-docker compose up -d                   # PostgreSQL 17, Mailpit and the API on :8000 (migrations and demo data on startup)
+docker compose up -d                   # PostgreSQL 17 with pgvector, Mailpit and the API on :8000 (migrations and demo data on startup)
 npm ci
 npm run dev                            # http://localhost:3000
 ```

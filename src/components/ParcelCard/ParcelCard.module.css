@@ -84,3 +84,5 @@
   outline: 2px solid var(--color-link);
   outline-offset: 8px;
 }
+
+.note { margin: 4px 0 0; color: var(--color-text-secondary); font-size: 14px; }

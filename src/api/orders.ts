@@ -23,6 +23,9 @@ export const payWithMono = (id: string, version: number, promoId?: string) =>
 export const changeAddress = (id: string, address: AddressSuggestion, version: number) =>
   api<Order>('PATCH', `/orders/${encodeURIComponent(id)}/address`, { address, version });
 
+// Demo accounts only: the order's drone breaks down before takeoff. The new takeoff time arrives as an `order` message.
+export const simulateBreakdown = (id: string) => api<unknown>('POST', `/orders/${encodeURIComponent(id)}/breakdown`);
+
 export const cancelOrder = (id: string) => api<Order>('POST', `/orders/${encodeURIComponent(id)}/cancel`);
 
 // Asks the server to check a pending mono payment with mono (it does so only after a pause); changes nothing for the cache.

@@ -5,6 +5,7 @@ import { ApiError, changeAddress, quoteDelivery, useApi, type AddressSuggestion,
 import { AddressField } from '../AddressField/AddressField';
 import { Button } from '../Button/Button';
 import { Spinner } from '../Spinner/Spinner';
+import { WaitingLine } from '../WaitingLine/WaitingLine';
 
 import s from './PaymentSheet.module.css';
 
@@ -54,13 +55,16 @@ export const AddressChange = ({ order, busy, setBusy, onSaved, onChanged, onKeep
         onEdit={() => { setError(undefined); setPicked(undefined); }}
       />
       {picked && !zoneError && (price ? (
-        <dl className={s.cmp}>
-          <div className={s.head}><span /><span>Now</span><span>New</span></div>
-          <div><dt>Delivery</dt><dd>{usd(old.amount)}</dd><dd>{usd(price.amount)}</dd></div>
-          <div><dt>Taxes</dt><dd>{usd(old.taxes)}</dd><dd>{usd(price.taxes)}</dd></div>
-          <div><dt>Flight time</dt><dd>{min(order.etaMinutes)}</dd><dd>{min(price.etaMinutes)}</dd></div>
-          <div><dt>Total</dt><dd>{usd(old.total)}</dd><dd>{usd(price.total)}</dd></div>
-        </dl>
+        <>
+          <dl className={s.cmp}>
+            <div className={s.head}><span /><span>Now</span><span>New</span></div>
+            <div><dt>Delivery</dt><dd>{usd(old.amount)}</dd><dd>{usd(price.amount)}</dd></div>
+            <div><dt>Taxes</dt><dd>{usd(old.taxes)}</dd><dd>{usd(price.taxes)}</dd></div>
+            <div><dt>Flight time</dt><dd>{min(order.etaMinutes)}</dd><dd>{min(price.etaMinutes)}</dd></div>
+            <div><dt>Total</dt><dd>{usd(old.total)}</dd><dd>{usd(price.total)}</dd></div>
+          </dl>
+          {price.takeoffInMinutes > 0 && <WaitingLine minutes={price.takeoffInMinutes} />}
+        </>
       ) : next.loading ? <Spinner /> : null)}
       {otherError && <p role="alert" className={s.error}>{otherError}</p>}
       <div className={s.actions}>

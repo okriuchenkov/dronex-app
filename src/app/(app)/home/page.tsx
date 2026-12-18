@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 
 import { listOrders, matchesQuery, useApi, type Order } from '@/api';
+import { HOLD_MS } from '@/lib/flight';
 import { AppHeader } from '@/components/AppHeader/AppHeader';
 import { Icon } from '@/components/Icon/Icon';
 import { EmptyState } from '@/components/EmptyState/EmptyState';
@@ -24,6 +25,8 @@ const sections = [
 ] as const;
 
 const date = (iso: string) => new Date(iso).toLocaleDateString('en-US', { month: '2-digit', day: '2-digit', year: 'numeric' });
+// Paid, and the drone leaves later than the usual hold: every drone was busy.
+const waiting = (o: Order) => !!(o.paidAt && o.departsAt && Date.parse(o.departsAt) > Date.now() && Date.parse(o.departsAt) - Date.parse(o.paidAt) > HOLD_MS);
 const time = (iso: string) => new Date(iso).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
 
 export default function Home() {
@@ -59,7 +62,8 @@ export default function Home() {
                   category={o.category}
                   shop={o.shop}
                   trackingNumber={o.trackingNumber}
-                  meta={status === 'in_progress' ? time(o.eta ?? o.createdAt) : date(o.createdAt)}
+                  meta={status === 'in_progress' ? (waiting(o) ? `Leaves ${time(o.departsAt!)}` : time(o.eta ?? o.createdAt)) : date(o.createdAt)}
+                  note={status === 'in_progress' && waiting(o) ? 'Waiting for a drone' : undefined}
                   metaKind={status === 'in_progress' ? 'time' : 'date'}
                   action={action}
                   // while the list reloads (e.g. right after a payment) a paid order may still show Pay
