@@ -185,13 +185,12 @@ async def breakdown(order_id: str, user: CurrentUser, db: SessionDep) -> Trackin
     if not user.is_demo:
         raise ApiError(403, "Only a demo account can simulate a breakdown", code="demo_only")
     order = await own(db, order_id, user)  # no lock: break_down takes the fleet's lock before any order's
-    now = clock.now()
-    if order.payment_status != "paid" or not order.drone or now >= order.departs_at:
+    if order.payment_status != "paid" or not order.drone or order not in await fleet.break_down(db, order.drone):
+        # not waiting on that drone once the locks were taken (a cancel came first, it took off): nothing changes
+        await db.rollback()
         raise ApiError(409, "Only the drone of an order that has not taken off can break down")
-    await fleet.break_down(db, order.drone, now)
     await db.commit()
-    await db.refresh(order)  # a cancel that came first left it out of the move: show what it is now
-    return track(order)
+    return track(order)  # fresh: break_down locked it with populate_existing
 
 
 CARD_DATA = {"cvv", "cvc", "number", "cardnumber", "pan", "securitycode"}
