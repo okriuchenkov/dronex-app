@@ -17,7 +17,10 @@ export const NotificationsPage = () => {
   const { data: notices } = useApi(listNotices, []);
   const [clearFailed, setClearFailed] = useState(false);
 
-  // Opening the screen reads everything; the list on screen keeps its unread dots until the next visit.
+  // Opening the screen reads everything; the list on screen keeps its unread dots until the next visit: the ids unread on the
+  // first load are kept, a refetch (any change, a WebSocket `order` message) finds them read. State set in render.
+  const [unread, setUnread] = useState<Set<string>>();
+  if (notices && !unread) setUnread(new Set(notices.filter((n) => !n.read).map((n) => n.id)));
   useEffect(() => { if (notices?.some((n) => !n.read)) markNoticesRead().catch(() => {}); }, [notices]);
 
   return (
@@ -36,7 +39,7 @@ export const NotificationsPage = () => {
           <ul className={s.list}>
             {notices.map((n) => (
               <li key={n.id} className={s.card}>
-                {!n.read && <span className={s.dot} aria-label="Unread" role="img" />}
+                {(!n.read || unread?.has(n.id)) && <span className={s.dot} aria-label="Unread" role="img" />}
                 <span className={s.icon}><Icon src="/arrow_icon.svg" size={24} /></span>
                 <div className={s.info}>
                   <p className={s.name}>{n.title}</p>

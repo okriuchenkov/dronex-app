@@ -1,9 +1,10 @@
 import { expect, test } from '@playwright/test';
 
-import { DELIVERY_TIMEOUT, loginAs, newCard, newOrder, shot, signUp } from '../helpers';
+import { DELIVERY_TIMEOUT, loginAs, newCard, newDemo, newOrder, shot, signUp, silentSocket } from '../helpers';
 
 test('bell leads to notifications; opening reads them (Julia: the request is stubbed, her data is only read)', async ({ page }) => {
   await loginAs(page);
+  await silentSocket(page); // the read is stubbed, so the first-tick refetch (#236) would find the notice unread and read it again
   let reads = 0;
   await page.route('**/api/notices/read', (route) => (reads++, route.fulfill({ status: 204 })));
   await page.goto('/home');
@@ -20,6 +21,19 @@ test('bell leads to notifications; opening reads them (Julia: the request is stu
   expect((await cards.first().locator('p').first().boundingBox())!.height).toBeLessThan(25);
   await expect.poll(() => reads).toBe(1);
   await shot(page, 'notifications');
+});
+
+// #236: the socket's first tick refetches the list about a second after the screen opens, by then everything is read.
+test('the unread dot stays while the screen is open, with an open order too', async ({ page }) => {
+  await newDemo(page); // Julia's data: the newest notice unread, an order awaiting payment and two in flight
+  let frames = 0;
+  page.on('websocket', (ws) => ws.on('framereceived', (f) => /"type":\s*"order"/.test(String(f.payload)) && frames++));
+  await page.goto('/notifications');
+  const dot = page.getByRole('img', { name: 'Unread' });
+  await expect(dot).toHaveCount(1);
+  await expect.poll(() => frames, { timeout: 15_000 }).toBeGreaterThan(0);
+  await page.waitForTimeout(2_000);
+  await expect(dot).toHaveCount(1);
 });
 
 test('a delivered order notifies; opening the screen zeroes the badge; Clear all empties the list', async ({ page }) => {

@@ -68,6 +68,7 @@ async function connect() {
 function release() {
   if (wanted()) return;
   clearTimeout(timer);
+  clearTimeout(pending);
   failures = 0;
   const sock = ws;
   ws = undefined;

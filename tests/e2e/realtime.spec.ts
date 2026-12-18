@@ -180,5 +180,5 @@ test('home after the socket connects: the first-tick burst of `order` messages r
   await expect.poll(() => frames, { timeout: 15_000 }).toBeGreaterThanOrEqual(3);
   await page.waitForTimeout(2_000);
   expect(after.size).toBeGreaterThan(0);
-  expect(Math.max(...after.values())).toBe(1);
+  expect(Math.max(...after.values())).toBeLessThanOrEqual(2); // one per burst; two if its frames came over 50 ms apart
 });
