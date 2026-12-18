@@ -8,11 +8,12 @@ interface BottomSheetProps {
   open: boolean;
   onClose: () => void;
   title?: string;
+  sub?: ReactNode; // a muted line under the title
   children: ReactNode;
 }
 
 // Native <dialog>: showModal() gives focus trap, focus restore, Esc (cancel) and ::backdrop.
-export const BottomSheet = ({ open, onClose, title, children }: BottomSheetProps) => {
+export const BottomSheet = ({ open, onClose, title, sub, children }: BottomSheetProps) => {
   const titleId = useId();
   const ref = useRef<HTMLDialogElement>(null);
 
@@ -38,6 +39,7 @@ export const BottomSheet = ({ open, onClose, title, children }: BottomSheetProps
         <div className={s.content}>
           <span className={s.handle} aria-hidden="true" />
           {title && <h2 id={titleId} className={s.title}>{title}</h2>}
+          {sub && <p className={s.sub}>{sub}</p>}
           {children}
         </div>
       )}

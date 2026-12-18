@@ -24,21 +24,23 @@ interface PaymentSheetProps {
 
 const usd = (n: number) => `$${Number.isInteger(n) ? n : n.toFixed(2)}`;
 
-type FormProps = Omit<PaymentSheetProps, 'open' | 'onClose'> & { busy: boolean; setBusy: (b: boolean) => void; editing: boolean; setEditing: (e: boolean) => void };
+type FormProps = Omit<PaymentSheetProps, 'open'> & { busy: boolean; setBusy: (b: boolean) => void; editing: boolean; setEditing: (e: boolean) => void };
 
 export const PaymentSheet = ({ open, onClose, ...props }: PaymentSheetProps) => {
   const [busy, setBusy] = useState(false);
   const [editing, setEditing] = useState(false); // the address step replaces the payment form
   // No closing mid-payment: Esc/backdrop + reopen would be a second way to pay twice.
+  const close = () => !busy && onClose();
+  const { trackingNumber, shop } = props.order;
   return (
-    <BottomSheet open={open} onClose={() => !busy && onClose()} title={editing ? 'Delivery address' : 'Payment'}>
+    <BottomSheet open={open} onClose={close} title={editing ? 'Delivery address' : 'Payment'} sub={!editing && <><b>{trackingNumber}</b> · {shop}</>}>
       {/* rendered only while open: the CVV lives in this form's state and is dropped on close */}
-      <PaymentForm {...props} busy={busy} setBusy={setBusy} editing={editing} setEditing={setEditing} />
+      <PaymentForm {...props} onClose={close} busy={busy} setBusy={setBusy} editing={editing} setEditing={setEditing} />
     </BottomSheet>
   );
 };
 
-const PaymentForm = ({ order: first, promo, onPaid, busy, setBusy, editing, setEditing }: FormProps) => {
+const PaymentForm = ({ order: first, promo, onPaid, onClose, busy, setBusy, editing, setEditing }: FormProps) => {
   // The order as the server has it: the list's copy may be old. A newer version (another tab, or our 409) shows the banner;
   // our own save moves `order` forward first, so the answer to the refetch is not newer than it.
   const [order, setOrder] = useState(first);
@@ -157,7 +159,8 @@ const PaymentForm = ({ order: first, promo, onPaid, busy, setBusy, editing, setE
         )}
       </fieldset>
 
-      <Link href="/promo" className={s.promo}>
+      {/* the promo screen applies the promo to this order (#246); the sheet closes, also when it already is that screen */}
+      <Link href={`/promo?order=${order.id}`} className={s.promo} onClick={onClose}>
         <span className={promo ? undefined : s.placeholder}>{promo ? `${promo.shop} ${promo.title}` : 'Promocode'}</span>
         <span className={s.go}><Icon src="/arrow_icon.svg" size={14} /></span>
       </Link>

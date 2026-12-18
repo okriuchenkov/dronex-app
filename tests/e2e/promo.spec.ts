@@ -82,7 +82,7 @@ test('from the sheet of the older of two orders: its shop\'s promo pays that ord
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await signUp(page);
-  const card = await newCard(page);
+  await newCard(page);
   const older = await newOrder(page);
   const newer = await newOrder(page); // same shop (American Eagle), newer: the old screen would have picked it
   await page.goto('/home');
