@@ -76,6 +76,14 @@ async def search(db: AsyncSession, question: str) -> list[RuleChunk]:
     """At most LIMIT sections that answer the question, the best first; [] when the rules do not cover it."""
     if not question.strip():
         return []
+    # The request to Google goes first: no query of this function keeps a transaction open while it waits.
+    vector = None
+    if embedder := _embedder():
+        try:
+            async with asyncio.timeout(10):
+                vector = list((await embedder.embed_query(question)).embeddings[0])
+        except Exception as e:  # the chat goes on with full text
+            _failed(e)
     # ponytail: websearch_to_tsquery wants every word of the question in one section, so full text alone (no
     # vectors) misses loosely worded questions. If that matters: OR the words and add a rank floor.
     query = func.websearch_to_tsquery("english", question)
@@ -83,19 +91,13 @@ async def search(db: AsyncSession, question: str) -> list[RuleChunk]:
                                 .order_by(func.ts_rank(RuleChunk.tsv, query).desc(), RuleChunk.heading)
                                 .limit(POOL))).all()
     by_vector = []
-    if embedder := _embedder():
-        try:
-            async with asyncio.timeout(10):
-                vector = list((await embedder.embed_query(question)).embeddings[0])
-        except Exception as e:  # the chat goes on with full text
-            _failed(e)
-        else:
-            distance = RuleChunk.embedding.cosine_distance(vector)
-            # Vectors of another model live in another space: only the current model's rows are compared.
-            by_vector = (await db.execute(
-                select(RuleChunk, distance)
-                .where(RuleChunk.model == settings.rules_embedding_model, RuleChunk.embedding.is_not(None))
-                .order_by(distance, RuleChunk.heading).limit(POOL))).all()
+    if vector:
+        distance = RuleChunk.embedding.cosine_distance(vector)
+        # Vectors of another model live in another space: only the current model's rows are compared.
+        by_vector = (await db.execute(
+            select(RuleChunk, distance)
+            .where(RuleChunk.model == settings.rules_embedding_model, RuleChunk.embedding.is_not(None))
+            .order_by(distance, RuleChunk.heading).limit(POOL))).all()
     score, found = defaultdict(float), {}
     for rank, (chunk, distance) in enumerate(by_vector):
         score[chunk.heading] += 1 / (RRF_K + rank)
