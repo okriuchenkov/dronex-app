@@ -167,9 +167,7 @@ What stays after a deletion:
 
 Lock order, one rule for every path since [#208](https://github.com/okriuchenkov/dronex-app/issues/208) (PR #213): the `users` row first, then `sessions`. The realtime ticket takes `FOR KEY SHARE` on `users`, then `FOR SHARE` on its session; `start_session` (login, sign-up, demo, reset confirm) takes `FOR KEY SHARE` on `users` before it touches `sessions`; the deletion and the e-mail change take `users FOR UPDATE`, then sessions. An insert that references `users.id` and finishes after the deletion commit breaks a foreign key; `user_gone` in `errors.py` (constraints matched by name, `USER_FKS` derived from `Base.metadata`) turns that into `401` "Sign in again", and other integrity errors stay a logged `500`. An account deleted in the middle of an assistant turn ends the stream with an `error` event and no traceback. Tests: `test_me.py::test_inserts_for_an_account_deleted_mid_request_are_401`, `test_user_fks_are_the_database_ones`; `test_boundaries.py::test_unhandled_error_is_500_json_without_details`; `test_assistant_api.py::test_account_deleted_mid_turn_ends_with_error_event`; `test_ticket_racing_deletion_is_200_or_401_never_500`, `test_login_racing_deletion_is_200_or_401_never_500`.
 
-Known open gaps (also in section 7):
-
-- [#211](https://github.com/okriuchenkov/dronex-app/issues/211): on a 375x667 screen the sticky "order changed" banner can cover the focus ring of "Change address" (WCAG 2.4.11). Accessibility only.
+No open gaps remain in this section. [#211](https://github.com/okriuchenkov/dronex-app/issues/211) (PR #214, accessibility only): while the "order changed" banner shows, the payment form's buttons, links and inputs get `scroll-margin-top: 72px`, so on a 375x667 screen keyboard focus is never hidden under the sticky banner (WCAG 2.4.11). Covered by an e2e test at 375x667.
 
 ## 5. Secrets
 

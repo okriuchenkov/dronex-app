@@ -67,16 +67,22 @@ is not paid yet. The plain buttons come first; the M6 agent will call the same s
   `test_boundaries.py::test_unhandled_error_is_500_json_without_details`,
   `test_assistant_api.py::test_account_deleted_mid_turn_ends_with_error_event`, `test_ticket_racing_deletion_is_200_or_401_never_500`,
   `test_login_racing_deletion_is_200_or_401_never_500`.
+- **#211 fixed (PR #214).** While the "order changed" banner shows, the payment form's buttons, links and inputs get
+  `scroll-margin-top: 72px`, so on a 375x667 screen keyboard focus is never hidden under the sticky banner. The new e2e test
+  runs at 375x667.
+- **Red CI on `main`, `c83f45a` (#210) to `95de758`.** The cause was a test race, not a product bug: `page.screenshot()` defaults
+  to `caret: 'hide'`, which wrote `caret-color: transparent` into the inputs before React hydrated. That made a hydration
+  mismatch, the Next.js dev-tools badge appeared, and `getByRole('button', {name: 'Next'})` matched it too. The fix: `shot()`
+  passes `caret: 'initial'` and the "Next" locators use `exact: true`. Lesson: in e2e, role names that could collide with the
+  dev overlay must be exact.
 
 ## 5. Open ends
 
-Fixed after the first merge: [#208](https://github.com/okriuchenkov/dronex-app/issues/208), PR #213 (`72485b5`). Described in section 4.
+No open issues are left. Fixed after the first merge: [#208](https://github.com/okriuchenkov/dronex-app/issues/208), PR #213 (`72485b5`), and [#211](https://github.com/okriuchenkov/dronex-app/issues/211), PR #214 (`95de758`). Both are described in section 4.
 
 - A password-reset confirm locks its `password_resets` row, then the user; a deletion locks the user, then cascades into
   `password_resets`. If one person confirms a reset and deletes the account at the same instant, one request can get a `500`.
   Nothing is lost, so it has no issue.
-- [#211](https://github.com/okriuchenkov/dronex-app/issues/211): at 375x667 the sticky banner can cover the focus ring of
-  "Change address" (WCAG 2.4.11). Fix: `scroll-margin-top` on the form's focusable children while the banner shows.
 - No e2e for a deletion that races a payment: the backend test `test_delete_races_card_payment` covers it.
 - What stays after a deletion: hashed `attempts` rows for a day, and mono's own records of the test-mode invoices.
 
