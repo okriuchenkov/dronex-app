@@ -93,7 +93,7 @@ async def break_down(db: AsyncSession, drone: Drone, now: datetime) -> None:
     """The drone breaks down on the ground at `now`: out of service for REPAIR_S. Its paid orders that have not taken
     off move, in the order of their takeoff times, to the earliest slot of the fleet (another drone, or this one after
     the repair), never before their old takeoff; a flight in the air is untouched. A moved order's version goes up
-    (the WebSocket `order` message). The caller commits.
+    (the WebSocket `order` message); one that keeps its drone and time does not. The caller commits.
     Locks: the fleet, then those orders, never an order first: launch holds an unpaid order and waits for the fleet,
     cancel holds a paid order and never takes the fleet, so neither can wait on this while holding what it waits for."""
     await _drones(db, drone.user_id, lock=True)
@@ -105,8 +105,11 @@ async def break_down(db: AsyncSession, drone: Drone, now: datetime) -> None:
     for o in moving:
         o.drone_id = None  # off the busy intervals while the new slots are chosen (flushed before _slot's query)
     for o in moving:
+        old = o.departs_at
         length = timedelta(seconds=o.duration_s + o.delay_s) + turnaround()
         # `now` such that the earliest takeoff is the old one
-        o.departs_at, o.drone = await _slot(db, drone.user_id, o.departs_at - timedelta(seconds=flight.HOLD_S),
-                                            length, lock=False)
-        o.drone_id, o.version = o.drone.id, o.version + 1
+        o.departs_at, o.drone = await _slot(db, drone.user_id, old - timedelta(seconds=flight.HOLD_S), length,
+                                            lock=False)
+        o.drone_id = o.drone.id
+        if (o.drone_id, o.departs_at) != (drone.id, old):  # the repair may end before its takeoff: then it stays
+            o.version += 1

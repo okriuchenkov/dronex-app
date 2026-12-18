@@ -281,7 +281,7 @@ async def test_breakdown_moves_a_waiting_order_to_a_free_drone(client, clock, mo
     """The waiting order keeps its takeoff time on a drone that is free; the flight in the air and the other drones'
     orders keep theirs."""
     card = await julia(client, clock, monkeypatch, 3)
-    ids = await new_orders(4)
+    ids = await new_orders(4, duration_s=60)  # all land well before the broken drone's repair ends
     for i in ids:
         assert (await pay(client, i, {"cardId": card})).status_code == 200
     *first, d = ids
@@ -293,14 +293,28 @@ async def test_breakdown_moves_a_waiting_order_to_a_free_drone(client, clock, mo
     clock.advance(60)  # p and r are in the air
     await break_at(d, clock.value)
     after = {i: await row(i) for i in ids}
-    assert (after[d].drone_id, after[d].departs_at, after[d].version) == (
-        before[q].drone_id, before[d].departs_at, before[d].version + 1)
+    # q's drone is free by then; r's may be too (random delays, lower code wins): another drone, the same time
+    assert after[d].drone_id != before[p].drone_id
+    assert (after[d].departs_at, after[d].version) == (before[d].departs_at, before[d].version + 1)
     for i in (p, q, r):
         assert (after[i].drone_id, after[i].departs_at, after[i].version) == (
             before[i].drone_id, before[i].departs_at, before[i].version)
     no_overlaps([o for o in after.values() if o.payment_status == "paid"])
     async with session_factory() as s:
         assert (await s.get(Drone, before[p].drone_id)).unavailable_until == repaired(clock.value)
+
+
+async def test_breakdown_ending_before_the_takeoff_keeps_the_order(client, clock, monkeypatch):
+    """The repair ends before the waiting order leaves: it keeps its drone and time, and its version (no message)."""
+    card = await julia(client, clock, monkeypatch, 1)
+    a, b = await new_orders(2)  # 10 min flights: b leaves after a lands, long after the 5 min repair
+    for i in (a, b):
+        assert (await pay(client, i, {"cardId": card})).status_code == 200
+    clock.advance(60)
+    before = await row(b)
+    await break_at(b, clock.value)
+    after = await row(b)
+    assert (after.drone_id, after.departs_at, after.version) == (before.drone_id, before.departs_at, before.version)
 
 
 async def test_breakdown_with_no_free_drone_waits_for_the_repair(client, clock, monkeypatch):
