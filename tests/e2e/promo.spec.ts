@@ -10,7 +10,7 @@ test('promos from the server; another shop\'s promo is not applied; a promo used
   await signUp(page);
   const card = await newCard(page);
   await newOrder(page);
-  const order = await newOrder(page); // the newest: the promo screen applies a promo to it (both are American Eagle orders)
+  const order = await newOrder(page); // both are American Eagle orders: the promo screen asks which one (#246)
   await page.goto('/home');
 
   await page.getByRole('link', { name: 'Promo' }).click();
@@ -41,6 +41,7 @@ test('promos from the server; another shop\'s promo is not applied; a promo used
 
   await page.getByRole('button', { name: /American Eagle/ }).click();
   await expect(page.locator('main p[role=status]')).toHaveText('');
+  await page.getByRole('dialog', { name: 'Choose an order' }).getByRole('button', { name: new RegExp(order.trackingNumber) }).click();
   await sheet.getByRole('radio', { name: /Saved card/ }).check();
   await expect(sheet.getByText(`**** ${card.last4}`)).toBeVisible();
   await expect(sheet.getByText('American Eagle -20% on delivery')).toBeVisible();
@@ -63,13 +64,155 @@ test('promos from the server; another shop\'s promo is not applied; a promo used
   expect(errors).toEqual([]);
 });
 
-test('Promocode in the home payment sheet leads to /promo', async ({ page }) => {
+test('Promocode in the home payment sheet leads to /promo with the order', async ({ page }) => {
   await loginAs(page);
   await page.goto('/home');
   await page.getByRole('button', { name: 'Pay FD554385773PW' }).click();
   await page.getByRole('dialog', { name: 'Payment' }).getByRole('link', { name: 'Promocode' }).click();
-  await expect(page).toHaveURL('/promo');
+  await expect(page).toHaveURL(`/promo?order=${await demoOrderId(page, 'FD554385773PW')}`);
   await expect(page.getByRole('heading', { name: 'Promos' })).toBeVisible();
+  await expect(page.getByRole('main')).toContainText('Promo for orderFD554385773PW · American Eagle');
+});
+
+const status = (page: Page) => page.locator('main p[role=status]');
+const others = (page: Page) => page.getByRole('heading', { name: 'Not for this order' });
+
+// #246: the promo goes to the order whose sheet the user came from, not to the newest order of the shop.
+test('from the sheet of the older of two orders: its shop\'s promo pays that order; another shop\'s promo opens nothing and says why; Back reopens the sheet', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await signUp(page);
+  await newCard(page);
+  const older = await newOrder(page);
+  const newer = await newOrder(page); // same shop (American Eagle), newer: the old screen would have picked it
+  await page.goto('/home');
+  await page.getByRole('button', { name: `Pay ${older.trackingNumber}` }).click();
+  const sheet = page.getByRole('dialog', { name: 'Payment' });
+  await expect(sheet).toContainText(`${older.trackingNumber} · American Eagle`); // the order line under "Payment"
+  await shot(page, 'payment-order-line');
+  await sheet.getByRole('link', { name: 'Promocode' }).click();
+  await expect(page).toHaveURL(`/promo?order=${older.id}`);
+  await expect(sheet).toBeHidden();
+
+  await expect(page.getByRole('main')).toContainText(`Promo for order${older.trackingNumber} · American Eagle`);
+  await expect(page.getByRole('link', { name: /Notifications/ })).toHaveCount(0); // Back instead of the bell
+  await expect(others(page)).toBeVisible();
+  // the order's shop first, with the link mark; the others below, without it, focusable and marked as unavailable
+  const cards = page.getByRole('main').getByRole('button');
+  await expect(cards).toHaveCount(3);
+  await expect(cards.nth(0)).toContainText('American Eagle');
+  await expect(cards.nth(0)).not.toHaveAttribute('aria-disabled');
+  for (const i of [1, 2]) await expect(cards.nth(i)).toHaveAttribute('aria-disabled', 'true');
+  await expect(page.getByTestId('promo-link')).toHaveCount(1);
+  await shot(page, 'promo-for-order');
+
+  // another shop's promo: no sheet, the reason in the status line; reachable from the keyboard
+  await cards.nth(1).focus();
+  await page.keyboard.press('Enter');
+  await expect(status(page)).toHaveText(`This promo is for DXL orders. Order ${older.trackingNumber} is from American Eagle.`);
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await shot(page, 'promo-not-for-order');
+
+  // Back: the same order's sheet, without a promo
+  await page.getByRole('button', { name: 'Back' }).click();
+  await expect(sheet).toContainText(older.trackingNumber);
+  await expect(sheet.getByRole('link', { name: 'Promocode' })).toBeVisible();
+  await expect(sheet.getByText('Discount:')).toBeHidden();
+  await page.keyboard.press('Escape');
+  await expect(sheet).toBeHidden();
+
+  await cards.nth(0).click();
+  await expect(status(page)).toHaveText('');
+  await expect(sheet).toContainText(`${older.trackingNumber} · American Eagle`);
+  await expect(sheet.getByText('American Eagle -20% on delivery')).toBeVisible();
+  await expect(sheet.getByText('Discount:')).toBeVisible();
+  await shot(page, 'promo-for-order-payment');
+  await sheet.getByRole('radio', { name: /Saved card/ }).check();
+  await sheet.getByPlaceholder('Enter CVV').fill('123');
+  // the orders are refetched after the payment: until the answer the cards do not react (the old list still has the paid order)
+  const slow = '**/api/orders?status=awaiting_payment';
+  await page.route(slow, async (r) => { await new Promise((ok) => setTimeout(ok, 1500)); await r.continue(); });
+  await sheet.locator('button[type=submit]').click();
+  await expect(sheet).toBeHidden();
+  await expect(cards.nth(0)).toBeDisabled();
+  await page.unroute(slow);
+
+  const paid = await (await page.request.get(`/api/orders/${older.id}`)).json();
+  expect(paid.status).not.toBe('awaiting_payment');
+  expect(paid.discount).toBeGreaterThan(0);
+  expect((await (await page.request.get(`/api/orders/${newer.id}`)).json()).status).toBe('awaiting_payment');
+
+  // the order is paid: its id in the address is no longer a hint, the screen is the tab-bar one; the spent promo is tagged
+  await expect(page.getByRole('link', { name: /Notifications/ })).toBeVisible();
+  await expect(others(page)).toBeHidden();
+  await expect(cards.nth(0)).toContainText('Used');
+  await shot(page, 'promo-used');
+  await cards.nth(0).click();
+  await expect(status(page)).toHaveText('Promo already used');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
+test('from the tab bar: one unpaid order of the shop opens its sheet, two ask which order', async ({ page }) => {
+  await signUp(page);
+  const older = await newOrder(page);
+  const newer = await newOrder(page);
+  const dxl = await newOrder(page, undefined, 'DXL');
+  await page.goto('/promo');
+  const sheet = page.getByRole('dialog', { name: 'Payment' });
+  const choice = page.getByRole('dialog', { name: 'Choose an order' });
+
+  await page.getByRole('button', { name: /DXL/ }).click();
+  await expect(sheet).toContainText(`${dxl.trackingNumber} · DXL`);
+  await expect(sheet.getByText('DXL -5% on delivery')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(sheet).toBeHidden();
+
+  await page.getByRole('button', { name: /American Eagle/ }).click();
+  await expect(choice).toContainText('American Eagle -20% on delivery');
+  await expect(sheet).toBeHidden();
+  const usd = (o: { amount: number; taxes: number }) => `$${(o.amount + o.taxes).toFixed(2)}`;
+  const rows = choice.getByRole('button');
+  await expect(rows).toHaveCount(2); // newest first, the total before the discount
+  await expect(rows.nth(0)).toHaveAccessibleName(`${newer.trackingNumber}, American Eagle, ${usd(newer)}`);
+  await expect(rows.nth(1)).toHaveAccessibleName(`${older.trackingNumber}, American Eagle, ${usd(older)}`);
+  await shot(page, 'promo-choose-order');
+  await page.keyboard.press('Tab'); // rows are reachable from the keyboard inside the dialog
+  await expect(rows.nth(0).or(rows.nth(1)).and(page.locator(':focus'))).toHaveCount(1);
+
+  // closing applies nothing
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+
+  await page.getByRole('button', { name: /American Eagle/ }).click();
+  await rows.nth(1).click();
+  await expect(choice).toBeHidden();
+  await expect(sheet).toContainText(`${older.trackingNumber} · American Eagle`);
+  await expect(sheet.getByText('American Eagle -20% on delivery')).toBeVisible();
+  await expect(sheet.getByText('Discount:')).toBeVisible();
+});
+
+test('an order id in the address that is not the user\'s unpaid order is ignored; a shop without a promo says so', async ({ page }) => {
+  await signUp(page);
+  const card = await newCard(page);
+  const paid = await newOrder(page, { cardId: card.id });
+  const shops: { name: string }[] = await (await page.request.get('/api/shops')).json();
+  const promos: { shop: string }[] = await (await page.request.get('/api/promos')).json();
+  const bare = await newOrder(page, undefined, shops.find((s) => !promos.some((p) => p.shop === s.name))!.name);
+
+  for (const id of [paid.id, '00000000-0000-0000-0000-000000000000', 'nonsense']) {
+    await page.goto(`/promo?order=${id}`);
+    await expect(page.getByRole('main').getByRole('button')).toHaveCount(3);
+    await expect(page.getByRole('link', { name: /Notifications/ })).toBeVisible();
+    await expect(page.getByText('Promo for order')).toBeHidden();
+    await expect(others(page)).toBeHidden();
+    await expect(page.getByTestId('promo-link')).toHaveCount(3);
+  }
+
+  await page.goto(`/promo?order=${bare.id}`);
+  await expect(page.getByText(`No promos for ${bare.shop} right now.`)).toBeVisible();
+  await expect(page.getByRole('main').locator('[aria-disabled=true]')).toHaveCount(3);
+  await shot(page, 'promo-none-for-shop');
 });
 
 // Pays the shared demo order: the 'demo-writes' project runs it once, after every test that reads the demo.
