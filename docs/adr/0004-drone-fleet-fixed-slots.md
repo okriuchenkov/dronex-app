@@ -76,5 +76,6 @@ query stays as it is until the history is large enough to measure.
   goes to the log.
 - The race tests use real separate sessions: `test_fleet.py::test_parallel_payments_never_share_a_drone`,
   `test_two_payments_one_free_drone`, `test_breakdown_racing_cancel`.
-- One user can fill the shared fleet with paid test orders: see the threat model, "Drone fleet (M5d)".
+- Paid test orders of one user take slots of the shared fleet. Payments are limited per user and per IP (#241): see the
+  threat model, "Drone fleet (M5d)", "Shared-fleet abuse".
 - Results — [`docs/handover/m5d.md`](../handover/m5d.md).

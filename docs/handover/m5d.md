@@ -1,7 +1,7 @@
 # Handover: milestone M5d (drone fleet)
 
-State as of 2026-12-18: all the M5d code is in `main` (`09ae715`). Open ends are in section 6; the production check
-(section 7) is not made yet. Plan: [`docs/plans/2026-12-17-m5d-drone-fleet.md`](../plans/2026-12-17-m5d-drone-fleet.md),
+State as of 2026-12-18: all the M5d code is in `main` (`09ae715`; the later fixes of section 6 up to `1d83c3a`). Open ends are in section 6; the
+production check (section 7) is not made yet. Plan: [`docs/plans/2026-12-17-m5d-drone-fleet.md`](../plans/2026-12-17-m5d-drone-fleet.md),
 decision: [ADR 0004](../adr/0004-drone-fleet-fixed-slots.md), threat model:
 [`docs/security/threat-model.md`](../security/threat-model.md) ("Drone fleet (M5d)"), mockups and texts:
 [`docs/design/m5d/`](../design/m5d/notes.md), previous milestone: [`m5c.md`](m5c.md).
@@ -102,18 +102,23 @@ exact takeoff time and the drone's name.
   `FLIGHT_SCALE` a flight lasts under a second, and a breakdown can move an order only when busy times are minutes
   apart. e2e also runs with `FLEET_SIZE=50`, so parallel tests of registered users do not wait for each other.
 
-## 6. Open ends
+## 6. Later fixes and open ends
 
-- **[#236](https://github.com/okriuchenkov/dronex-app/issues/236), the realtime first-tick gap: pending, not merged yet.**
-  `realtime.tick()` takes the first look after a connection as the baseline, so a change committed between the page's
-  last request and that look is never announced (about 0.2–3 s on a hard load or a reconnect). #224 works around it only
-  for the user's own breakdown click: `LiveTrackingPage.tsx` re-subscribes (`again`). A breakdown or cancel from another
-  tab, a mono webhook or an address change in that window is seen only after a reload. No data or money is at risk. The
-  fix in #236: an `order` message for each of the user's orders on a connection's first tick, and `again` removed.
-- **No limit on paid orders per user.** One registered user can fill the shared fleet with demo-card orders: the threat
-  model, "Drone fleet (M5d)", and section 7 there. It needs the owner's decision.
+| Issue | PR | Result |
+|---|---|---|
+| [#236](https://github.com/okriuchenkov/dronex-app/issues/236) | #240 (`1d83c3a`) | **The realtime first-tick gap is fixed.** `realtime.tick()` took the first look after a connection as the baseline, so a change committed just before it (about 0.2–3 s on a hard load or reconnect) was never announced. Now every connection gets, on its first tick, one `order` message for each of the user's orders (`Conn.greeted`, per connection, not per user). The client merges the list refetches with a 50 ms debounce (`src/api/realtime.ts`), and the `again` re-subscribe of #224 is removed from `LiveTrackingPage.tsx`. What remains: one extra list refetch per connect |
+| [#241](https://github.com/okriuchenkov/dronex-app/issues/241) | #243 (`2520130`) | **Demo-card payments are limited** like mono invoices: 10 an hour per user and 30 an hour per IP (`DEMO_CARD`, `DEMO_CARD_IP`). The limit is checked before the order's row lock, and refused requests count, as on the mono path. Found while writing the threat model for this task; owner's decision 2026-12-18. It closes the "one user fills the shared fleet" gap for the demo |
+| #248 | #251 (`35c4b6a`) | `GET /api/health` returns `commit` (the first 7 characters of `RENDER_GIT_COMMIT`, `null` outside Render), and `start-prod.sh` prints a `start: <UTC> <step>` line before `migrate`, `catalog`, `rules` and `serve`. Why: on 2026-12-18 the API hung after a deploy and the log could not show where |
+| none | #250 (`f9e68f9`) | The Render MCP server is connected so the coordinator can read deploys, logs and metrics. It is read-only: the tools that change things and both environment-variable tools (listing returns secret values) are denied in `.claude/settings.json` |
+| #253 | #254 (`7d0d720`) | **A faster start.** The image has precompiled bytecode (`UV_COMPILE_BYTECODE=1`, `compileall`), and the rules step imports pydantic-ai only when the index changed. First cold start after the deploy (2026-12-18 19:07 UTC): about 55 s → about 37 s; migrate 21 → 10 s, catalog 8 → 8 s, rules 26 → 6 s. A regular wake-up was not measured (Render's free tier had an open incident) |
+| none | #257 (`03120c3`) | **The agent test rule** (owner's decision 2026-12-18): agents run only the e2e specs that cover their change, and the full suite runs in CI, which stays the merge gate. The full suite locally only when the change touches something every spec uses. Follow-ups, both open: [#258](https://github.com/okriuchenkov/dronex-app/issues/258) (one theme except screenshot tests, e2e against a production build, measured first) and [#259](https://github.com/okriuchenkov/dronex-app/issues/259) (CI shards, blocked by #258) |
+
+**Open ends:**
+
+- The shared fleet can still be slowed down from many accounts on many IPs; the next step would be a cap on a user's paid, undelivered orders (the threat model, "Shared-fleet abuse").
 - The two residual lock risks (the demo cleanup against a payment in the same old demo account; a mono cancel that makes
   a breakdown wait while it holds the fleet lock) are in the threat model, section 7.
+- #258 and #259 (test speed) are open.
 - Not in this milestone (the plan): urgent orders that overtake, a breakdown in the air, a parcel not packed in time,
   several parcels on one drone, a receipt code at the door, an admin screen for the fleet.
 
