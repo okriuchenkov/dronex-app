@@ -1,5 +1,7 @@
 """The delivery rules (delivery-rules.md) as a search index. `python -m app.rules` stores one row per "##" section
 and embeds the sections that changed; `search` merges the nearest sections with the full text matches."""
+from __future__ import annotations
+
 import asyncio
 import functools
 import hashlib
@@ -7,14 +9,17 @@ import logging
 import re
 from collections import defaultdict
 from pathlib import Path
+from typing import TYPE_CHECKING
 
-from pydantic_ai import Embedder
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db import session_factory
 from app.models import RuleChunk
 from app.settings import settings
+
+if TYPE_CHECKING:
+    from pydantic_ai import Embedder
 
 log = logging.getLogger(__name__)
 PATH = Path(__file__).with_name("delivery-rules.md")
@@ -25,6 +30,8 @@ RRF_K = 60  # reciprocal rank fusion: the usual constant
 
 @functools.cache
 def _google(name: str, key: str) -> Embedder:
+    # Imported here: pydantic-ai is large, and a start with an unchanged index never needs it (#253).
+    from pydantic_ai import Embedder
     from pydantic_ai.embeddings.google import GoogleEmbeddingModel
     from pydantic_ai.providers.google import GoogleProvider
     return Embedder(GoogleEmbeddingModel(name.removeprefix("google:"), provider=GoogleProvider(api_key=key)),
@@ -48,7 +55,7 @@ async def index(db: AsyncSession) -> None:
     rows = {r.heading: r for r in await db.scalars(select(RuleChunk))}
     for heading in rows.keys() - sections.keys():
         await db.delete(rows[heading])
-    name, embedder, stale = settings.rules_embedding_model, _embedder(), []
+    name, stale = settings.rules_embedding_model, []
     for heading, text in sections.items():
         digest = hashlib.sha256(text.encode()).hexdigest()
         row = rows.get(heading)
@@ -56,10 +63,11 @@ async def index(db: AsyncSession) -> None:
             db.add(row := RuleChunk(heading=heading))
         if row.text_hash != digest:
             row.text, row.text_hash, row.embedding, row.model = text, digest, None, None
-        if embedder and (row.embedding is None or row.model != name):
+        if row.embedding is None or row.model != name:
             stale.append(row)
     await db.commit()  # the text is searchable whatever happens to the embedding request
-    if not stale:
+    # Only now the embedder: with every vector in place, pydantic-ai is never imported.
+    if not stale or not (embedder := _embedder()):
         return
     try:
         async with asyncio.timeout(30):  # Google that does not answer must not hold the API start
