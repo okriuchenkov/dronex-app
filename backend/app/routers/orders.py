@@ -169,9 +169,28 @@ async def tracking(order_id: str, user: CurrentUser, db: SessionDep) -> Tracking
         raise ApiError(404, "Order not found")
     if o.payment_status != "paid":
         raise ApiError(409, "Order is not paid yet")
+    return track(o)
+
+
+def track(o: Order) -> TrackingOut:
     now = clock.now()
     return TrackingOut(order_id=str(o.id), route=o.route, departs_at=o.departs_at, drone=o.drone and o.drone.code,
                        status=orders.status(o, now), **asdict(flight.state(o, now)))
+
+
+@router.post("/{order_id}/breakdown")
+async def breakdown(order_id: str, user: CurrentUser, db: SessionDep) -> TrackingOut:
+    """Demo accounts only ("Simulate a breakdown"): the order's drone breaks down before takeoff and its waiting
+    orders move (fleet.break_down). The answer is the order's tracking: its drone and takeoff time now."""
+    if not user.is_demo:
+        raise ApiError(403, "Only a demo account can simulate a breakdown", code="demo_only")
+    order = await own(db, order_id, user)  # no lock: break_down takes the fleet's lock before any order's
+    if order.payment_status != "paid" or not order.drone or order not in await fleet.break_down(db, order.drone):
+        # not waiting on that drone once the locks were taken (a cancel came first, it took off): nothing changes
+        await db.rollback()
+        raise ApiError(409, "Only the drone of an order that has not taken off can break down")
+    await db.commit()
+    return track(order)  # fresh: break_down locked it with populate_existing
 
 
 CARD_DATA = {"cvv", "cvc", "number", "cardnumber", "pan", "securitycode"}

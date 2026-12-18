@@ -5,7 +5,7 @@ import math
 import subprocess
 import sys
 import uuid
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 from sqlalchemy import delete, select
 
@@ -259,3 +259,166 @@ async def test_demo_seeded_order_then_a_new_one_waits_minutes(client, clock):
     new = (await create_with(client, None, fd["shopId"])).json()["id"]
     assert (await pay(client, new, {"cardId": card})).json()["drone"] == "DX-03"
     assert (await row(new)).departs_at - NOW <= timedelta(minutes=15)
+
+
+def repaired(at):
+    return at + timedelta(seconds=fleet.REPAIR_S * settings.flight_scale)
+
+
+def breakdown(client, order_id):
+    return client.post(f"/api/orders/{order_id}/breakdown")
+
+
+async def break_at(order_id):
+    """fleet.break_down on the order's drone, in a session of its own (it works for any fleet, the shared one too)."""
+    async with session_factory() as s:
+        o = await s.get(Order, uuid.UUID(order_id))
+        await fleet.break_down(s, o.drone)
+        await s.commit()
+
+
+async def out_until(drone_id):
+    async with session_factory() as s:
+        return (await s.get(Drone, drone_id)).unavailable_until
+
+
+async def test_breakdown_moves_a_waiting_order_to_a_free_drone(client, clock, monkeypatch):
+    """The waiting order keeps its takeoff time on a drone that is free; the flights in the air and the waiting
+    order of another drone keep theirs."""
+    card = await julia(client, clock, monkeypatch, 3)
+    ids = await new_orders(5, duration_s=60)  # all land well before the broken drone's repair ends
+    for i in ids:
+        assert (await pay(client, i, {"cardId": card})).status_code == 200
+    *first, d, e = ids  # d and e wait for two of the three drones
+    drone = {i: (await row(i)).drone_id for i in ids}
+    [p] = [i for i in first if drone[i] == drone[d]]
+    [s_] = [i for i in first if drone[i] == drone[e]]
+    [q] = [i for i in first if i not in (p, s_)]
+    assert drone[d] != drone[e] and (await row(d)).departs_at == end(await row(p)) > clock.value + HOLD
+    assert (await cancel(client, q)).status_code == 200  # q's drone is free from now on
+    before = {i: await row(i) for i in ids}
+    clock.advance(60)  # p and s_ are in the air, e still waits for s_'s drone
+    await break_at(d)
+    after = {i: await row(i) for i in ids}
+    assert (after[d].drone_id, after[d].departs_at, after[d].version) == (
+        before[q].drone_id, before[d].departs_at, before[d].version + 1)
+    for i in (p, q, s_, e):
+        assert (after[i].drone_id, after[i].departs_at, after[i].version) == (
+            before[i].drone_id, before[i].departs_at, before[i].version)
+    no_overlaps([o for o in after.values() if o.payment_status == "paid"])
+    assert await out_until(drone[d]) == repaired(clock.value)
+
+
+async def test_breakdown_ending_before_the_takeoff_keeps_the_order(client, clock, monkeypatch):
+    """The repair ends before the waiting order leaves and a lower-code drone is free at that time too: the order
+    stays on its drone with its time and version (no message)."""
+    card = await julia(client, clock, monkeypatch, 2)
+    async with session_factory() as s, s.begin():
+        dx01 = await s.scalar(select(Drone).where(Drone.code == "DX-01", Drone.user_id.is_(None)))
+        dx01.unavailable_until = NOW + timedelta(days=1)  # out of service: both orders take DX-02
+    a, b = await new_orders(2)  # 10 min flights: b leaves after a lands, long after the 5 min repair
+    for i in (a, b):
+        assert (await pay(client, i, {"cardId": card})).json()["drone"] == "DX-02"
+    async with session_factory() as s, s.begin():
+        (await s.get(Drone, dx01.id)).unavailable_until = None  # back: free when b leaves
+    clock.advance(60)
+    before = await row(b)
+    await break_at(b)
+    after = await row(b)
+    assert (after.drone_id, after.departs_at, after.version) == (before.drone_id, before.departs_at, before.version)
+
+
+async def test_breakdown_with_no_free_drone_waits_for_the_repair(client, clock, monkeypatch):
+    """Both waiting orders of the only drone move, in their old order, without overlapping; the tracking shows it."""
+    card = await julia(client, clock, monkeypatch, 1)
+    a, b = await new_orders(2)
+    for i in (a, b):
+        assert (await pay(client, i, {"cardId": card})).status_code == 200
+    old = {i: await row(i) for i in (a, b)}
+    await break_at(a)
+    new = {i: await row(i) for i in (a, b)}
+    assert new[a].departs_at == repaired(NOW) > old[a].departs_at
+    assert new[b].departs_at == end(new[a]) > old[b].departs_at
+    assert [new[i].version for i in (a, b)] == [old[i].version + 1 for i in (a, b)]
+    no_overlaps(list(new.values()))
+    track = (await client.get(f"/api/orders/{a}/tracking")).json()
+    assert datetime.fromisoformat(track["departsAt"]) == repaired(NOW) and track["drone"] == "DX-01"
+
+
+async def demo_with_waiting_order(client, clock):
+    """A new demo account at NOW with one new order paid: it waits on DX-03 (DX-01 and DX-02 are in the air)."""
+    clock.set(NOW)
+    async with session_factory() as s, s.begin():
+        await seed_catalog(s)
+    await demo(client)
+    orders = (await client.get("/api/orders")).json()
+    card = (await client.get("/api/cards")).json()[0]["id"]
+    o = (await create_with(client, None, orders[0]["shopId"])).json()["id"]
+    assert (await pay(client, o, {"cardId": card})).json()["drone"] == "DX-03"
+    return o, orders
+
+
+async def test_breakdown_endpoint(client, clock):
+    o, orders = await demo_with_waiting_order(client, clock)
+    r = await breakdown(client, o)
+    assert r.status_code == 200, r.text
+    assert (r.json()["drone"], datetime.fromisoformat(r.json()["departsAt"])) == ("DX-03", repaired(NOW))
+    assert r.json()["status"] == "in_progress"
+    assert (await client.get(f"/api/orders/{o}/tracking")).json()["departsAt"] == r.json()["departsAt"]
+
+    in_air = next(x["id"] for x in orders if x["status"] == "in_progress")
+    unpaid = next(x["id"] for x in orders if x["status"] == "awaiting_payment")
+    no_drone = next(x["id"] for x in orders if x["status"] == "delivered")
+    for i in (in_air, unpaid, no_drone):
+        assert (await breakdown(client, i)).status_code == 409
+    assert await out_until((await row(in_air)).drone_id) is None  # a 409 breaks nothing
+    clock.set(repaired(NOW))  # o took off
+    assert (await breakdown(client, o)).status_code == 409
+
+    async with from_ip("10.9.3.1") as other:
+        await demo(other)
+        assert (await breakdown(other, o)).status_code == 404  # another demo account's order
+    async with from_ip("10.9.3.2") as registered:
+        await signed_in(registered)
+        mine = (await registered.get("/api/orders")).json()[0]["id"]
+        r = await breakdown(registered, mine)
+        assert r.status_code == 403 and r.json()["code"] == "demo_only"
+
+    clock.advance(4 * 3600)  # all three are back: a breakdown moves the order to another drone, same takeoff
+    x = (await create_with(client, None, orders[0]["shopId"])).json()["id"]
+    paid = (await pay(client, x, {"cardId": (await client.get("/api/cards")).json()[0]["id"]})).json()
+    r = (await breakdown(client, x)).json()
+    assert (paid["drone"], r["drone"]) == ("DX-01", "DX-02")
+    assert datetime.fromisoformat(r["departsAt"]) == clock.value + HOLD
+
+
+async def later(seconds, req):
+    await asyncio.sleep(seconds)
+    return await req
+
+
+async def test_breakdown_racing_cancel(client, clock):
+    """Review Focus 4: a cancel and a breakdown at once on one waiting order. The cancel always wins its refund (a
+    breakdown only delays), exactly one; a move, if any, came before the cancel and the cancel saw it: a cancelled
+    order is never moved. One of the two starts 0-16 ms later, in turn, so all orders happen: the breakdown answers
+    409 and changes nothing when the cancel was first."""
+    o, orders = await demo_with_waiting_order(client, clock)
+    card = (await client.get("/api/cards")).json()[0]["id"]
+    for run in range(25):
+        if run:
+            clock.advance(3600)
+            o = (await create_with(client, None, orders[0]["shopId"])).json()["id"]
+            assert (await pay(client, o, {"cardId": card})).status_code == 200
+        before, out = await row(o), await out_until((await row(o)).drone_id)
+        wait = (run % 5 * 0.004, 0) if run % 2 else (0, run % 5 * 0.004)
+        c, b = await asyncio.gather(later(wait[0], cancel(client, o)), later(wait[1], breakdown(client, o)))
+        after = await row(o)
+        refunds = [p for p in await mine(client) if p["orderId"] == o and p["kind"] == "refund"]
+        assert c.status_code == 200 and after.payment_status == "cancelled" and len(refunds) == 1, c.text
+        assert b.status_code in (200, 409), b.text
+        assert c.json()["version"] == after.version  # the cancel acted on the final order
+        moved = after.version == before.version + 1
+        assert moved or (after.version, after.departs_at) == (before.version, before.departs_at)
+        assert (b.status_code == 200) == moved
+        if b.status_code == 409:
+            assert await out_until(before.drone_id) == out  # the drone stays in service
