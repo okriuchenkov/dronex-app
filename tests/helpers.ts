@@ -51,8 +51,10 @@ export async function newCard(page: Page): Promise<{ id: string; last4: string }
 
 export interface TestOrder { id: string; trackingNumber: string; shop: string; amount: number; taxes: number }
 
-export async function newOrder(page: Page, pay?: { cardId: string; promoId?: string }): Promise<TestOrder> {
-  const [shop] = await (await page.request.get('/api/shops')).json();
+// `shopName`: the order's shop (a promo works only on its own shop's orders); the first shop (American Eagle) otherwise.
+export async function newOrder(page: Page, pay?: { cardId: string; promoId?: string }, shopName?: string): Promise<TestOrder> {
+  const shops: { id: string; name: string }[] = await (await page.request.get('/api/shops')).json();
+  const shop = shops.find((s) => s.name === shopName) ?? shops[0];
   const [address] = await (await page.request.get('/api/addresses/suggest')).json();
   const r = await page.request.post('/api/orders', { data: { shopId: shop.id, address } });
   expect(r.status()).toBe(201);

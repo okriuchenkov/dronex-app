@@ -4,13 +4,13 @@ import { demoOrderId, loginAs, newCard, newOrder, payBodies, shot, signUp } from
 
 const section = (page: Page, name: string) => page.locator('section', { has: page.getByRole('heading', { name }) });
 
-test('promos from the server; a promo used meanwhile is refused in words; a used promo is not offered again', async ({ page }) => {
+test('promos from the server; another shop\'s promo is not applied; a promo used meanwhile is refused in words; a used promo is not offered again', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await signUp(page);
   const card = await newCard(page);
   await newOrder(page);
-  const order = await newOrder(page); // the newest: the promo screen applies a promo to it
+  const order = await newOrder(page); // the newest: the promo screen applies a promo to it (both are American Eagle orders)
   await page.goto('/home');
 
   await page.getByRole('link', { name: 'Promo' }).click();
@@ -29,15 +29,25 @@ test('promos from the server; a promo used meanwhile is refused in words; a used
   for (const img of await page.locator('main img').all()) await expect.poll(() => img.evaluate((el: HTMLImageElement) => el.naturalWidth)).toBeGreaterThan(0);
   await shot(page, 'promo');
 
-  await page.getByRole('button', { name: /Samsung/ }).click();
+  // #242: a promo is for its own shop's orders: no sheet for another shop's promo, and the server refuses it too
   const sheet = page.getByRole('dialog', { name: 'Payment' });
+  await page.getByRole('button', { name: /Samsung/ }).click();
+  await expect(page.locator('main p[role=status]')).toHaveText('No Samsung Service Center orders awaiting payment');
+  await expect(sheet).toBeHidden();
+  await shot(page, 'promo-other-shop');
+  const list: { id: string; shop: string }[] = await (await page.request.get('/api/promos')).json();
+  const refused = await page.request.post(`/api/orders/${order.id}/pay`, { data: { cardId: card.id, promoId: list.find((p) => p.shop === 'Samsung Service Center')!.id } });
+  expect([refused.status(), (await refused.json()).message]).toEqual([422, 'This promo is for another shop']);
+
+  await page.getByRole('button', { name: /American Eagle/ }).click();
+  await expect(page.locator('main p[role=status]')).toHaveText('');
   await sheet.getByRole('radio', { name: /Saved card/ }).check();
   await expect(sheet.getByText(`**** ${card.last4}`)).toBeVisible();
-  await expect(sheet.getByText('Samsung Service Center -20% on delivery')).toBeVisible();
+  await expect(sheet.getByText('American Eagle -20% on delivery')).toBeVisible();
   await expect(sheet.getByText('Discount:')).toBeVisible();
 
   // the same promo spent on the other order in another tab: the server says no, the sheet says why
-  const promoId = (await (await page.request.get('/api/promos')).json()).find((p: { shop: string }) => p.shop === 'Samsung Service Center').id;
+  const promoId = list.find((p) => p.shop === 'American Eagle')!.id;
   const [first] = (await (await page.request.get('/api/orders')).json()).filter((o: { id: string }) => o.id !== order.id);
   expect((await page.request.post(`/api/orders/${first.id}/pay`, { data: { cardId: card.id, promoId } })).status()).toBe(200);
   await sheet.getByPlaceholder('Enter CVV').fill('123');
@@ -47,7 +57,7 @@ test('promos from the server; a promo used meanwhile is refused in words; a used
   await expect(sheet).toBeHidden();
 
   await page.reload();
-  await page.getByRole('button', { name: /Samsung/ }).click();
+  await page.getByRole('button', { name: /American Eagle/ }).click();
   await expect(page.getByText('Promo already used')).toBeVisible();
   await expect(sheet).toBeHidden();
   expect(errors).toEqual([]);

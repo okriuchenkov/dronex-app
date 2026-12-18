@@ -14,7 +14,7 @@ Dronex has two ways to pay for a delivery: a card saved in your profile, or plat
 
 ## Promos
 
-A Dronex promo gives a discount in percent on the delivery price. It never lowers the tax. You choose a promo when you pay, one promo per order, and only promos valid on that day can be used. Each promo can be used once per account. If you cancel an order that was paid with a promo, the promo is not given back. If a plata by mono payment fails or expires, the promo is free again and you can use it for the next payment. An unpaid order has no discount yet: changing its address counts the price again without one.
+A Dronex promo gives a discount in percent on the delivery price. It never lowers the tax. Each promo belongs to one shop and works only for orders from that shop: a promo of another shop is refused at payment and nothing is charged. You choose a promo when you pay, one promo per order, and only promos valid on that day can be used. Each promo can be used once per account. If you cancel an order that was paid with a promo, the promo is not given back. If a plata by mono payment fails or expires, the promo is free again and you can use it for the next payment. An unpaid order has no discount yet: changing its address counts the price again without one.
 
 ## Takeoff and waiting for a drone
 
