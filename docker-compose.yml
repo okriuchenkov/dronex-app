@@ -2,7 +2,8 @@ name: dronex
 
 services:
   db:
-    image: postgres:17
+    # PostgreSQL 17 with pgvector (M6 rules search). 0.8.x as on Neon; trixie, the base of postgres:17.
+    image: pgvector/pgvector:0.8.7-pg17-trixie
     env_file: backend/.env
     environment:
       POSTGRES_DB: dronex
