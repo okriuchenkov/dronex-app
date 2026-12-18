@@ -70,6 +70,11 @@ def ms(seconds: float) -> str:
     return f"{seconds * 1000:.0f}"
 
 
+def load() -> str:
+    """The computer's load average over 1 / 5 / 15 minutes: other work on it makes every number here worse."""
+    return " / ".join(f"{v:.1f}" for v in os.getloadavg())
+
+
 class Stats:
     first_error: tuple[str, str] | None = None  # (scenario, what) of the whole run
 
@@ -84,7 +89,7 @@ class Stats:
         late = " / ".join(ms(v) for v in (pct(self.late, 50), pct(self.late, 95), max(self.late))) if self.late else "—"
         n = len(self.times)
         return (f"| {self.label} | {count or n} | {f"{n / seconds:.0f}" if seconds else "—"} | {ms(pct(self.times, 50))} "
-                f"| {ms(pct(self.times, 95))} | {self.errors} | {self.db_max} | {late} |")
+                f"| {ms(pct(self.times, 95))} | {self.errors} | {self.db_max} | {late} | {os.getloadavg()[0]:.1f} |")
 
 
 class User:
@@ -252,9 +257,10 @@ async def run_config(pool: int, a: argparse.Namespace, env: dict) -> None:
         await c.close()
         watcher = asyncio.create_task(watch_db(dsn, name, current))
         print(f"\n### {f'Pool of {pool}' if pool else 'NullPool'} (PostgreSQL max_connections = {limit}; API log: {log.name})\n")
+        print(f"Load average at its start, 1 / 5 / 15 min: {load()}\n")
         print("| Scenario | Requests | Requests/s | p50, ms | p95, ms | Errors | DB connections (max) "
-              "| Tick lateness p50 / p95 / max, ms |")
-        print("|---|---|---|---|---|---|---|---|", flush=True)
+              "| Tick lateness p50 / p95 / max, ms | Load average, 1 min |")
+        print("|---|---|---|---|---|---|---|---|---|", flush=True)
 
         secret = env["PROXY_SECRET"]
         probe = User(base, secret, "10.9.9.9")
@@ -293,6 +299,7 @@ async def run_config(pool: int, a: argparse.Namespace, env: dict) -> None:
             print(st.row(None, f"{ticking} of {n} sockets ticking"), flush=True)
             await asyncio.sleep(1.5)  # the API drops the closed sockets
         await asyncio.gather(*(u.http.aclose() for u in users))
+        print(f"\nLoad average at its end, 1 / 5 / 15 min: {load()}")
     finally:
         if watcher:
             watcher.cancel()
@@ -327,7 +334,8 @@ def main() -> None:
           f"{' with local changes' if git('status', '--porcelain') else ''}.")
     print(f"Computer: {platform.platform()}, {os.cpu_count()} CPUs, Python {platform.python_version()}.")
     print(f"Settings: one uvicorn process on {a.host}, FLIGHT_SCALE=1, FLEET_SIZE=5, {a.seconds:g} s per step; "
-          "the client, the API and PostgreSQL share the computer.")
+          "the client, the API and PostgreSQL share the computer "
+          f"({os.cpu_count()} CPUs: a 1-minute load average well under that is a quiet computer).")
     try:
         for pool in a.pools:
             asyncio.run(run_config(pool, a, env))
