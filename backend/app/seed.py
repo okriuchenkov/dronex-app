@@ -15,7 +15,7 @@ from app import clock, fleet, flight, payments
 from app.auth import hasher
 from app.db import session_factory, engine
 from app.models import Card, Drone, Order, Payment, Promo, Shop, User
-from app.geo import build_route
+from app.geo import build_route, distance_km, flight_seconds
 from app.seed_data import ADDRESS, CARDS, ORDERS, PAST_SHOPS, PROMOS, SHOPS
 from app.settings import settings
 
@@ -80,8 +80,10 @@ async def fill_demo(s: AsyncSession, user: User, shops: dict[str, Shop], *, uniq
     label, lng, lat = ADDRESS
     specs = []  # (tracking, shop, amount, taxes, created_at, paid_at, duration_s)
     for i, (track, shop, amount, taxes) in enumerate(ORDERS):
-        if i == 0:
-            created, paid, dur = now - timedelta(minutes=30), None, FLIGHT_S
+        if i == 0:  # awaiting payment: its route's real flight, as a new order gets (3 h would hold a drone for 3 h)
+            sh = shops[shop]
+            dur = flight_seconds(distance_km((sh.lng, sh.lat), (lng, lat)), settings.flight_scale)
+            created, paid = now - timedelta(minutes=30), None
         elif i < 3:
             created, paid, dur = now - timedelta(minutes=20), now - timedelta(minutes=5), FLIGHT_S
         else:  # delivered 1-3 days ago after a 50 min flight

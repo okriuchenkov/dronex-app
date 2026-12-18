@@ -241,3 +241,21 @@ async def test_migration_0014_with_flights_in_the_air(client, clock, monkeypatch
     [c] = await new_orders(1)
     r = await pay(client, c, {"cardId": card})
     assert r.json()["drone"] == "DX-01" and (await row(c)).departs_at == clock.value + HOLD
+
+
+async def test_demo_seeded_order_then_a_new_one_waits_minutes(client, clock):
+    """The Home "Pay" button pays the seeded FD554385773PW first: it flies its route's real time, not 3 h, so the next
+    order waits only minutes for DX-03."""
+    clock.set(NOW)
+    async with session_factory() as s, s.begin():
+        await seed_catalog(s)
+    await demo(client)
+    fd = next(o for o in (await client.get("/api/orders")).json() if o["trackingNumber"].startswith("FD"))
+    card = (await client.get("/api/cards")).json()[0]["id"]
+    r = await pay(client, fd["id"], {"cardId": card})
+    assert r.status_code == 200 and r.json()["drone"] == "DX-03"
+    quote = (await post(client, "/api/orders/quote", {"shopId": fd["shopId"], "address": WORTH})).json()
+    assert 0 < quote["takeoffInMinutes"] <= 15
+    new = (await create_with(client, None, fd["shopId"])).json()["id"]
+    assert (await pay(client, new, {"cardId": card})).json()["drone"] == "DX-03"
+    assert (await row(new)).departs_at - NOW <= timedelta(minutes=15)

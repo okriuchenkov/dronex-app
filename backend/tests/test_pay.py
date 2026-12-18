@@ -9,7 +9,10 @@ from sqlalchemy import func, select
 from app import flight
 from app.db import session_factory
 from app.models import Order, Payment, Promo, PromoRedemption, Shop, User
+from app.geo import distance_km, flight_seconds
 from app.seed import DEMO_EMAIL
+from app.seed_data import ADDRESS, SHOPS
+from app.settings import settings
 
 from test_auth import post
 from test_cards import CARD, register
@@ -17,6 +20,8 @@ from test_orders import signed_in
 
 NOW = datetime(2026, 12, 15, 12, tzinfo=UTC)
 NO_ID = str(uuid.uuid4())
+_c, _a, _lng, _lat = SHOPS["American Eagle"]
+SEEDED_S = flight_seconds(distance_km((_lng, _lat), ADDRESS[1:]), settings.flight_scale)  # FD554385773PW's real flight
 
 
 async def setup(client, clock):
@@ -73,7 +78,7 @@ async def test_pay_starts_flight_and_ignores_client_fields(client, clock):
     assert o["status"] == "in_progress" and o["amount"] == 22 and o["discount"] == 0 and o["taxes"] == 2.84
     assert datetime.fromisoformat(o["paidAt"]) == NOW
     db = await row(order_id)
-    assert db.paid_at == NOW and db.duration_s == 3 * 3600 and db.promo_id is None
+    assert db.paid_at == NOW and db.duration_s == SEEDED_S and db.promo_id is None  # the client's durationS: ignored
     assert db.departs_at == NOW + timedelta(seconds=flight.HOLD_S) and (db.delay_s, db.events) == flight.plan(db.id, db.duration_s)
     assert datetime.fromisoformat(o["eta"]) == db.departs_at + timedelta(seconds=db.duration_s)  # no event yet
 

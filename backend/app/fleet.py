@@ -42,6 +42,9 @@ async def _slot(db: AsyncSession, owner: uuid.UUID | None, now: datetime, length
     if not drones:
         return None
     # After the lock, in its own statement: it sees what the payment that held the lock before has committed.
+    # ponytail: the delivered_at filter is not indexable, so this reads every paid order the fleet ever flew (via
+    # ix_orders_drone_id) under the shared lock; it grows with each paid order. Upgrade: an index on
+    # (drone_id, departs_at) plus departs_at > now - the longest flight, once the history is large.
     busy = {d.id: [] for d in drones}
     for drone_id, start, seconds in await db.execute(
             select(Order.drone_id, Order.departs_at, Order.duration_s + Order.delay_s)
