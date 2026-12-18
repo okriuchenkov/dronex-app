@@ -30,6 +30,13 @@ model without the network. Decision — [ADR 0003](docs/adr/0003-assistant-pydan
 on the move; the demo account cannot). The address of an unpaid order can be changed: the server prices it again, and a tab that still shows
 the old price cannot pay it (the order `version`). Summary — [`docs/handover/m5c.md`](docs/handover/m5c.md).
 
+**Drone fleet (M5d).** Drones are a limited resource: registered users share a fleet of 5, each demo account has its own 3, two of them
+already in the air. At payment the server locks the fleet, picks the drone that can leave earliest and fixes the takeoff time; no other
+order moves it later. When all drones are busy the order waits, the screens show the drone's name and the takeoff time, and the order can
+be cancelled with a full refund until takeoff. In the demo, "Simulate a breakdown" breaks the order's drone before takeoff and moves the
+order to the next free slot. Decision — [ADR 0004](docs/adr/0004-drone-fleet-fixed-slots.md), summary —
+[`docs/handover/m5d.md`](docs/handover/m5d.md).
+
 ```
 Browser ──/api/*──▶ Next.js (proxy.ts) ──▶ FastAPI ──▶ PostgreSQL
  (same address,        :3000                 :8000        :5432
