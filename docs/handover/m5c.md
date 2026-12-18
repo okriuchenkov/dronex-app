@@ -1,6 +1,6 @@
 # Handover: milestone M5c (account deletion and address change)
 
-State as of 2026-12-17: all the M5c code is in `main` (`c83f45a`). Open ends are in section 5. Plan:
+State as of 2026-12-18: all the M5c code is in `main` (`95de758`). Open ends are in section 5. Plan:
 [`docs/plans/2026-12-17-m5c-account-address.md`](../plans/2026-12-17-m5c-account-address.md), threat model:
 [`docs/security/threat-model.md`](../security/threat-model.md) ("Account deletion and address change (M5c)"), previous
 milestone: [`m5.md`](m5.md).
@@ -88,7 +88,7 @@ No open issues are left. Fixed after the first merge: [#208](https://github.com/
 
 ## 6. Production check
 
-Production ran `c83f45a`; checked on 2026-12-17.
+The production check below was made on 2026-12-17, when production ran `c83f45a`.
 
 **The `prod-check` skill, all passed:** the site and `/api/health` answer 200; the production SHA equals `origin/main`; the
 CSP `connect-src` allows the `wss:` API; the API without the site gives `403`; a forged mono webhook gives `400`; "Try demo"
@@ -109,3 +109,6 @@ account; WebSocket: no ticket `403`, a foreign `Origin` `403`, 6 `tick` in 6 s, 
 **Account deletion:** deleting a demo account gives `403` `demo_account`. The owner checked a real account by hand on
 2026-12-17: they registered a throwaway account and deleted it through Edit Profile, "Delete account", with the password.
 They landed on the sign-in screen, and the old login no longer works, so the account is gone.
+
+**Later fixes.** #213 (`72485b5`, backend) was deployed to Render and confirmed by the owner. #214 (`95de758`) changed only
+CSS and tests, so it reached production through Vercel's automatic deploy; it has no backend change.
