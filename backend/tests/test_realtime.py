@@ -209,8 +209,8 @@ async def test_tick_event_and_delivered(client, clock, ws):
         stage = next(m for m in done if m["type"] == "stage")
         assert stage["stage"] == "delivered" and ts(stage["at"]) == t0 + timedelta(seconds=160)
         assert {m["type"] for m in done} == {"stage", "delivered"}
-        # a tab that did not subscribe still hears about the delivery
-        assert until(other, lambda m: m["orderId"] == oid) == {
+        # a tab that did not subscribe still hears about the delivery (after its first-tick `order` greeting)
+        assert until(other, lambda m: m["orderId"] == oid and m["type"] != "order") == {
             "type": "delivered", "orderId": oid, "trackingNumber": "R0000"}
 
 
@@ -340,3 +340,28 @@ async def test_breakdown_tells_the_owner_once(client, clock, ws):
         assert (await breakdown(client, o)).status_code == 200
         msgs = [conn.receive_json() for _ in range(40)]
     assert [m for m in msgs if m["type"] == "order"] == [{"type": "order", "orderId": o, "status": "in_progress"}]
+
+
+def order_ids(msgs) -> list[str]:
+    return [m["orderId"] for m in msgs if m["type"] == "order"]
+
+
+async def test_first_tick_announces_every_order_to_a_new_connection_once(client, clock, ws):
+    """#236: the first look is the baseline, so a change made just before it (here: before connecting, the same thing
+    for the server) had no message. Every connection is told about each order once, on its own first tick."""
+    clock.set(c.now())
+    await signed_in(client)
+    beat, oid = await add_orders(2, start=c.now(), duration_s=1000, tag="G")  # beat is in flight: ticks mark time
+    async with session_factory() as s:
+        await s.execute(update(Order).where(Order.tracking_number == "G0001").values(payment_status="cancelled"))
+        await s.commit()
+    with connect(ws, await ticket(client)) as tab1:
+        tab1.send_json({"type": "subscribe", "orderId": beat})
+        first = [tab1.receive_json() for _ in range(40)]
+        ids = order_ids(first)
+        assert {beat, oid} <= set(ids) and len(ids) == len(set(ids))
+        assert next(m for m in first if m.get("orderId") == oid)["status"] == "cancelled"
+        with connect(ws, await ticket(client)) as tab2:  # a later tab of the same user: greeted too, tab1 is not again
+            tab2.send_json({"type": "subscribe", "orderId": beat})
+            assert sorted(order_ids(tab2.receive_json() for _ in range(40))) == sorted(ids)
+            assert order_ids(tab1.receive_json() for _ in range(80)) == []

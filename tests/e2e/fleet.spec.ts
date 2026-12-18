@@ -151,6 +151,20 @@ test('a breakdown moves the order to another drone at the same time: the notice 
   await shot(page, 'fleet-breakdown-same-time');
 });
 
+// #236: the socket's first look is the server's baseline, so a change made just before it (another tab, a webhook) used to be
+// announced by nobody. Now every connection's first tick names each order and the page asks once.
+test('a breakdown from elsewhere right after the map opens: the new drone and time show without a reload', async ({ page }) => {
+  const second = await breakdownSetup(page, 150);
+  const polled: string[] = [];
+  page.on('request', (r) => /\/tracking$/.test(r.url()) && polled.push(r.url()));
+  expect((await page.request.post(`/api/orders/${second.id}/breakdown`)).status()).toBe(200);
+  const notice = page.getByRole('status').filter({ hasText: 'had a problem' });
+  await expect(notice).toContainText(/We moved your order to DX-02\. New takeoff: \d{1,2}:\d\d [AP]M \(was \d{1,2}:\d\d [AP]M\)\./);
+  await expect(page.getByText('DX-02', { exact: true })).toBeVisible();
+  await page.waitForTimeout(3_000); // later ticks ask for nothing more
+  expect(polled.length).toBeLessThanOrEqual(2); // the first-tick `order` and the breakdown's own, or one for both
+});
+
 test('a breakdown with no other free drone: the order waits for the next free one', async ({ page }) => {
   await breakdownSetup(page);
   await page.getByText('Simulate a breakdown').click();
