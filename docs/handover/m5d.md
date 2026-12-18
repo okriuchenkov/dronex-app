@@ -1,7 +1,7 @@
 # Handover: milestone M5d (drone fleet)
 
 State as of 2026-12-18: all the M5d code is in `main` (`09ae715`; the later fixes of section 6 up to `1d83c3a`). Open ends are in section 6; the
-production check (section 7) is not made yet. Plan: [`docs/plans/2026-12-17-m5d-drone-fleet.md`](../plans/2026-12-17-m5d-drone-fleet.md),
+production check (section 7) passed on `1d83c3a`. Plan: [`docs/plans/2026-12-17-m5d-drone-fleet.md`](../plans/2026-12-17-m5d-drone-fleet.md),
 decision: [ADR 0004](../adr/0004-drone-fleet-fixed-slots.md), threat model:
 [`docs/security/threat-model.md`](../security/threat-model.md) ("Drone fleet (M5d)"), mockups and texts:
 [`docs/design/m5d/`](../design/m5d/notes.md), previous milestone: [`m5c.md`](m5c.md).
@@ -124,6 +124,23 @@ exact takeoff time and the drone's name.
 
 ## 7. Production check
 
-_To be filled in by the coordinator after the deploy._ The plan asks for: the `prod-check` skill; then, in a new demo
-account, two orders in a row (the second one waits), a breakdown, and a cancel while waiting. List what was checked and
-what was not.
+Made on 2026-12-18, when production ran `1d83c3a` (site, API `/api/health` `commit` and `origin/main` agree).
+
+**The `prod-check` skill, all passed:** site and `/api/health` 200; Vercel's production SHA, the API's `commit` and
+`origin/main` are `1d83c3a`; the CSP `connect-src` allows the `wss:` API; the API without the site gives `403`; a forged mono
+webhook gives `400`; "Try demo" gives `201`, 24 orders, each with `uahPerUsd`, drones DX-01, DX-02 and none; WebSocket: no
+ticket `403`, a foreign `Origin` `403`, 5 `tick` in 6 s, a reused ticket `403`.
+
+**Demo-account scenario** (one demo account, demo card, through the site's `/api`):
+
+| Step | Answer |
+|---|---|
+| Pay order A with the demo card | `200`, DX-03, takeoff 20:22:34 UTC, 4 min |
+| Pay order B right after | `200`, DX-03, takeoff 20:27:31 UTC: queued behind A on the same drone |
+| Pay A again | `409`, nothing charged |
+| Breakdown of B's drone (B waiting) | `200`: DX-03 is out for the 5 min repair, no other drone is free earlier, so B stays on DX-03 at 20:32:03 (the repair's end), never before its old takeoff |
+| Cancel B while it waits | `200`, `cancelled`; a `refund` `success` for its payment |
+| Cancel B again | `409` |
+
+Not checked: a regular Render wake-up time (a Render free-tier incident on 2026-12-18 kept the service from waking), and the
+screens of this scenario in a browser (the e2e screenshots cover them).

@@ -17,8 +17,9 @@ Run every check, even if an earlier one fails. Only if the API does not answer i
 2. **Production runs the latest main.** The newest `Production` entry of
    `gh api repos/okriuchenkov/dronex-app/deployments` has the same SHA as `git rev-parse origin/main`
    (run `git fetch` first). A mismatch means Vercel skipped the build. If main changed in the last few minutes, wait 2 minutes and check again before reporting a mismatch
-   **API runs the latest backend commit.** The `commit` in the answer of `GET <API>/api/health` equals the first
-   7 characters of `git log -1 --format=%H origin/main -- backend` (the newest commit on main that touches `backend/`).
+   **API runs the latest backend commit.** With `<commit>` from the answer of `GET <API>/api/health`,
+   `git diff --quiet <commit> origin/main -- backend` exits `0`: no change to `backend/` on main is missing from the deployed
+   commit (a docs-only head of main or a manual redeploy of an older commit is not a mismatch).
    A mismatch within a few minutes of a merge means the Render deploy is still running: wait and check again.
    If it stays, look in the Render log for the last `start: <time> <step>` line: that step is where the start hangs.
 3. **CSP allows the WebSocket.** The `content-security-policy` header of `<SITE>` has
