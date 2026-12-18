@@ -270,7 +270,8 @@ async def test_card_rate_limit_per_user(client, clock):
     assert (await pay(client, orders[10], {"cardId": card})).status_code == 200
 
 
-async def test_card_rate_limit_per_ip(client, clock):
+async def test_card_rate_limit_per_ip(client, clock, monkeypatch):
+    monkeypatch.setattr(settings, "rate_limit_ip_factor", 1)  # whatever the environment says
     await setup(client, clock)  # the seed: shops
     for i in range(4):  # 3 users × 10 payments fill the IP's 30; no user is over their own 10
         email = f"u{i}@x.io"
