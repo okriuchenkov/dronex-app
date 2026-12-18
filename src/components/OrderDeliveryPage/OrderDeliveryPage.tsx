@@ -10,6 +10,7 @@ import { AppHeader } from '../AppHeader/AppHeader';
 import { Button } from '../Button/Button';
 import { Icon } from '../Icon/Icon';
 import { Spinner } from '../Spinner/Spinner';
+import { WaitingLine } from '../WaitingLine/WaitingLine';
 import s from './OrderDeliveryPage.module.css';
 import { Problem } from './Problem';
 
@@ -134,12 +135,15 @@ export const OrderDeliveryPage = () => {
               </dl>
             )}
             {quote.data && (
-              <div className={s.card}>
-                <span className={s.disc} data-theme="dark"><Icon src="/icons/drone.svg" size={24} /></span>
-                <span className={s.grow}>
-                  <span className={s.name}>{eta(quote.data.etaMinutes)}</span>
-                  <span className={s.sub}>Estimated flight time</span>
-                </span>
+              <div className={`${s.card} ${s.col}`}>
+                <div className={s.top}>
+                  <span className={s.disc} data-theme="dark"><Icon src="/icons/drone.svg" size={24} /></span>
+                  <span className={s.grow}>
+                    <span className={s.name}>{eta(quote.data.etaMinutes)}</span>
+                    <span className={s.sub}>Estimated flight time</span>
+                  </span>
+                </div>
+                {quote.data.takeoffInMinutes > 0 && <WaitingLine minutes={quote.data.takeoffInMinutes} inCard />}
               </div>
             )}
             {createError && <Problem title={createError.message} onRetry={confirm} />}

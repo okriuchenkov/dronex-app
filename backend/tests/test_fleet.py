@@ -392,6 +392,23 @@ async def test_breakdown_endpoint(client, clock):
     assert datetime.fromisoformat(r["departsAt"]) == clock.value + HOLD
 
 
+async def test_breakdown_endpoint_keeps_an_order_that_leaves_after_the_repair(client, clock, monkeypatch):
+    """b waits for DX-03 to land o, which is after a short repair ends: 200, same drone and time, and the drone is out."""
+    monkeypatch.setattr(fleet, "REPAIR_S", 60)
+    o, orders = await demo_with_waiting_order(client, clock)  # o: DX-03, leaves at NOW + HOLD
+    card = (await client.get("/api/cards")).json()[0]["id"]
+    b = (await create_with(client, None, orders[0]["shopId"])).json()["id"]
+    paid = (await pay(client, b, {"cardId": card})).json()
+    clock.advance(60)  # o is in the air
+    before = await row(b)
+    assert before.departs_at > repaired(clock.value)  # the repair ends before b leaves
+    r = await breakdown(client, b)
+    assert r.status_code == 200, r.text
+    assert (r.json()["drone"], datetime.fromisoformat(r.json()["departsAt"])) == (paid["drone"], before.departs_at)
+    assert (await row(b)).version == before.version
+    assert await out_until(before.drone_id) == repaired(clock.value)
+
+
 async def later(seconds, req):
     await asyncio.sleep(seconds)
     return await req

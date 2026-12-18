@@ -12,7 +12,7 @@ const SILENT_MS = 5000; // an open socket with no tick this long is treated as d
 
 // The flight is the server's (backend/app/flight.py): position, stage, ETA and events come from it as they are.
 // One request at a time; a failed one is simply retried by the next poll. Ticks (position, progress, stage, ETA) come
-// over the WebSocket; an event or a new stage there makes one full request.
+// over the WebSocket; an event, a new stage or a changed order there makes one full request.
 // onStale(true): neither a tick nor an answer for SILENT_MS (false: news again, or delivered).
 export function subscribeTracking(orderId: string, onUpdate: (u: TrackingUpdate) => void, onStale: (stale: boolean) => void = () => {}): () => void {
   let asking = false;
@@ -52,7 +52,7 @@ export function subscribeTracking(orderId: string, onUpdate: (u: TrackingUpdate)
         const at = new Map(t.stages.map((s) => [s.stage, s.at]));
         onUpdate(last = {
           orderId, route: t.route as [number, number][], position: t.position, progress: t.progress, stage: t.stage,
-          eta: t.eta, departsAt: t.departsAt, status: t.status, events: t.events, stages: stages.map((stage) => ({ stage, at: at.get(stage) })),
+          eta: t.eta, departsAt: t.departsAt, drone: t.drone, status: t.status, events: t.events, stages: stages.map((stage) => ({ stage, at: at.get(stage) })),
         });
         if (t.stage === 'delivered') stop();
       },
@@ -75,7 +75,7 @@ export function subscribeTracking(orderId: string, onUpdate: (u: TrackingUpdate)
       news();
     }
     if (m.type === 'tick' && last) onUpdate(last = { ...last, position: m.position, progress: m.progress, stage: m.stage, eta: m.eta });
-    else if (m.type === 'event' || m.type === 'stage') ask();
+    else if (m.type === 'event' || m.type === 'stage' || m.type === 'order') ask(); // `order`: e.g. a breakdown moved the takeoff
   });
   const timer = setInterval(() => {
     const now = Date.now();

@@ -5,6 +5,8 @@
   background: var(--color-surface);
 }
 
+.why { margin: 0 0 12px; font-size: 15px; line-height: 1.35; }
+
 .row { display: flex; justify-content: space-between; margin: 0; font-size: 16px; }
 .row b { font: 700 20px var(--font-heading), sans-serif; }
 
