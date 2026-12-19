@@ -186,6 +186,8 @@ test('live map before takeoff: the line under Cancel order', { tag: '@screens' }
 });
 
 test('a selected promo stays selected after the address changes; its discount is recalculated', async ({ page }) => {
+  // No socket: the first realtime tick refetches the unpaid orders and the promo cards are disabled meanwhile, so a tap landing then is lost.
+  await page.route('**/api/realtime/ticket', (r) => r.abort());
   await signUp(page);
   const order = await newOrder(page, undefined, 'DXL');
   let sheet = await openSheet(page, order.trackingNumber);

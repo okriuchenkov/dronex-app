@@ -5,11 +5,12 @@ import { getVersion, subscribe } from './http';
 
 // Fetches on mount, on deps change and after any change (invalidate(): API mutations, mock commit()).
 // Keeps the previous data while reloading; `loading` = the latest request has not answered yet.
-export function useApi<T>(fetcher: () => Promise<T>, deps: unknown[]) {
+// `refetchOnChange: false` — for a query no mutation or realtime message can change (address suggestions): only deps and reload() refetch it.
+export function useApi<T>(fetcher: () => Promise<T>, deps: unknown[], refetchOnChange = true) {
   const version = useSyncExternalStore(subscribe, getVersion, getVersion);
   const [tick, setTick] = useState(0);
   // ponytail: deps compared by JSON value (ids, strings, plain objects); functions in deps are ignored.
-  const request = JSON.stringify([deps, version, tick]);
+  const request = JSON.stringify([deps, refetchOnChange ? version : 0, tick]);
   const [res, setRes] = useState<{ request?: string; data?: T; error?: ApiError }>({});
 
   useEffect(() => {
