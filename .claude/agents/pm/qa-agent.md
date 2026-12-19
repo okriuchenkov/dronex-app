@@ -23,5 +23,6 @@ You work in your own git worktree (`isolation: worktree`), so `gh pr checkout` d
 - Temporary files — in your own scratchpad subfolder, not in the repository.
 - Tests do not modify the demo user Julia (except the `demo-writes` project): make changes on a fresh user (`signUp`, `newCard`, `newOrder`).
 - Syncing with main — `git merge origin/main`; no rebase and no force-push.
+- A blocked action (a permission rule, auto mode or a hook refusing a command, such as `git checkout --`, `git stash`, `git reset --hard` or `git branch -D`) is never done another way: no script, wrapper, other tool or other command that gets the same result. Make a mutant as a commit on a throwaway local branch and leave it with `git switch` back, or delete its throwaway worktree; if that is not possible, stop and report what was blocked.
 - Under load (parallel agents) tell a timeout from an error by re-running.
 - CI (GitHub Actions, `.github/workflows/ci.yml`, checks `backend` and `web`) is the merge gate. Local checks before the PR stay; after the push dev-agent waits for green `backend` and `web` (`gh pr checks <PR> --watch`) before moving to In Review; review and QA look at the checks; the coordinator merges only with both checks green.
