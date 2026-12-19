@@ -86,6 +86,16 @@ class Reply(BaseModel):
     sources: list[str] = Field(default=[], description="Headings of the search_rules sections the answer uses")
 
 
+def reply_language(text: str) -> str:
+    """Russian and Ukrainian are close, so the model mixes them up: decide in code. Letters only one has pick it;
+    other Cyrillic ("Отмени заказ") is Russian. ponytail: a letter heuristic, not a detector."""
+    if any(c in "іїєґІЇЄҐ" for c in text):
+        return "Ukrainian"
+    if any(c in "ыэъёЫЭЪЁ" for c in text) or any("\u0400" <= c <= "\u04ff" for c in text):
+        return "Russian"
+    return "the language of that message"
+
+
 @dataclass
 class StatusEvent:
     text: str
@@ -185,6 +195,8 @@ async def run_turn(deps: Deps, question: str, history: list[ModelMessage],
     Model, usage-limit and timeout errors are raised to the caller."""
     sent, tools = "", []
     async with agent().iter(question, deps=deps, message_history=history,
+                            instructions=f"The user's latest message is in {(lang := reply_language(question))}: write "
+                                         f"`answer` in {lang}, not in any other language, whatever earlier messages used.",
                             model=_model(settings.assistant_model, settings.gemini_api_key),
                             usage_limits=UsageLimits(request_limit=MAX_REQUESTS, tool_calls_limit=MAX_TOOL_CALLS),
                             timeout=timeout or TURN_S) as run:
