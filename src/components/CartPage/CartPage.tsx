@@ -44,7 +44,7 @@ export const CartPage = () => {
 
   return (
     <div className={s.page}>
-      <AppHeader title="Cart" back="/catalog" end={<span style={{ width: 44 }} />} />
+      <AppHeader title="Cart" back="/catalog" end={<span className={s.spacer} />} />
       <main className={s.main}>
         {error && !cart ? (
           <LoadError message="Couldn’t load your cart." onRetry={reload} />

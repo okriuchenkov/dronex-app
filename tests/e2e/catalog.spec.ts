@@ -22,6 +22,7 @@ const row = (page: Page, shop: string) => page.locator('label').filter({ hasText
 // The product screen's add bar is sticky: a full-page shot shows it where the viewport ended, so shoot with a viewport as tall as the page.
 const productShot = async (page: Page, name: string) => {
   await page.setViewportSize({ width: 375, height: 1500 });
+  await expect.poll(() => page.locator('main img').evaluateAll((l) => l.every((i) => (i as HTMLImageElement).complete && (i as HTMLImageElement).naturalWidth > 0))).toBe(true);
   await shot(page, name);
   await page.setViewportSize({ width: 375, height: 812 });
 };
@@ -45,6 +46,9 @@ test('search, product with three pharmacies, add to cart, the count on the entry
   await expect(page.getByText('Nothing found')).toBeVisible();
   await expect(page.getByText('No product matches “unicorn”. Check the spelling or pick a category.')).toBeVisible();
   await shot(page, 'catalog-empty');
+  await page.getByRole('button', { name: 'Clear' }).click();
+  await expect(page.getByRole('searchbox', { name: 'Search products' })).toHaveValue('');
+  await expect(page.getByRole('link', { name: /Paracetamol/ })).toBeVisible();
 
   await page.getByRole('searchbox', { name: 'Search products' }).fill('paracetamol');
   await page.getByRole('link', { name: /Paracetamol 500 mg/ }).click();
@@ -64,13 +68,20 @@ test('search, product with three pharmacies, add to cart, the count on the entry
   await expect(page.getByText('min flight')).toHaveCount(0); // no earlier order: the address is unknown
   await productShot(page, 'product');
 
-  // out of stock in the chosen shop cannot be chosen; the quantity stops at what is left
+  // 2 left in Seaport's 20-tablet pack: the red style, and the quantity stops at 2
+  await page.getByRole('radio', { name: '20 tablets' }).check({ force: true });
+  await expect(row(page, 'Seaport Drugstore')).toContainText('2 left');
+  await page.getByRole('button', { name: 'More' }).click();
+  await expect(page.getByRole('button', { name: 'More' })).toBeDisabled();
+  await productShot(page, 'product-low-stock');
+  await page.getByRole('radio', { name: '10 tablets' }).check({ force: true });
+
+  // the quantity stops at what is left in the chosen shop
   await page.getByRole('radio', { name: /Tribeca Care Pharmacy/ }).check({ force: true });
   const plus = page.getByRole('button', { name: 'More' });
   for (let i = 0; i < 6; i++) if (await plus.isEnabled()) await plus.click();
   await expect(page.getByLabel('Quantity')).toHaveText('4');
   await expect(plus).toBeDisabled();
-  await productShot(page, 'product-low-stock');
   await page.getByRole('button', { name: 'Fewer' }).click();
   await page.getByRole('button', { name: 'Fewer' }).click();
 

@@ -48,7 +48,16 @@ export const CatalogPage = () => {
             type="search"
             variant="pill"
             inputMode="search"
-            trailing={<span className={s.go}><Icon src="/search_icon.svg" /></span>}
+            trailing={
+              <>
+                {query && (
+                  <button type="button" className={s.clear} aria-label="Clear" onClick={() => { setQuery(''); setQ(''); }}>
+                    <Icon src="/icons/close.svg" size={20} />
+                  </button>
+                )}
+                <span className={s.go}><Icon src="/search_icon.svg" /></span>
+              </>
+            }
           />
         </div>
         <div className={s.chips} role="group" aria-label="Category">

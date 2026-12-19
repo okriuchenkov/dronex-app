@@ -1,10 +1,12 @@
 .page {
+  display: flex;
+  flex-direction: column;
   min-height: 100dvh;
   background: var(--color-bg);
   color: var(--color-text);
 }
 
-.main { padding: 12px 12px calc(32px + env(safe-area-inset-bottom)); }
+.main { display: flex; flex: 1; flex-direction: column; padding: 12px 12px calc(32px + env(safe-area-inset-bottom)); }
 .center { display: flex; justify-content: center; padding: 48px 0; }
 
 .shop {
@@ -87,6 +89,7 @@
 .remove:focus-visible { outline: 2px solid var(--color-link); outline-offset: -2px; }
 
 .goods {
+  flex: none;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -101,17 +104,20 @@
 
 .error { margin: 12px 0 0; color: var(--color-link); font-size: 14px; }
 
+/* outline button pinned to the bottom, as in the mockup */
 .cta {
   display: flex;
   align-items: center;
   justify-content: center;
   height: 54px;
-  margin-top: 16px;
+  margin-top: auto;
+  border: 1px solid var(--color-text-secondary);
   border-radius: var(--radius-s);
-  background: var(--color-accent);
-  color: var(--color-on-accent);
+  color: var(--color-text);
   font: 700 18px var(--font-heading), sans-serif;
   text-decoration: none;
 }
 
 .cta:focus-visible { outline: 2px solid var(--color-link); outline-offset: 2px; }
+
+.spacer { width: 44px; }
