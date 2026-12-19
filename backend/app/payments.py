@@ -22,8 +22,9 @@ CLOSED = ("failure", "expired")  # mono's final "not paid" statuses of an invoic
 
 
 def total_usd(order: Order) -> Decimal:
-    """What the customer pays: delivery minus the promo discount, plus taxes."""
-    return order.amount - order.discount + order.taxes
+    """What the customer pays: the goods (M6b, at their checkout prices), delivery minus the promo discount, plus taxes.
+    goods_total is None only on an order not yet flushed (its default is 0)."""
+    return (order.goods_total or 0) + order.amount - order.discount + order.taxes
 
 
 def uah_rate() -> Decimal:
