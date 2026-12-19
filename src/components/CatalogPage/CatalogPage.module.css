@@ -1,0 +1,135 @@
+.page {
+  min-height: 100dvh;
+  background: var(--color-bg);
+  color: var(--color-text);
+}
+
+.main {
+  padding: 12px 12px calc(32px + env(safe-area-inset-bottom));
+}
+
+/* the pill field of TextField, at the mockup's height */
+.search > div > div { height: 54px; padding: 0 5px 0 20px; }
+.search input { font-size: 17px; }
+
+.go {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: var(--color-on-accent);
+  color: var(--color-outside);
+}
+
+.chips {
+  display: flex;
+  gap: 8px;
+  margin: 12px -12px 0;
+  padding: 0 12px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.chips::-webkit-scrollbar { display: none; }
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  gap: 6px;
+  height: 44px;
+  padding: 0 16px 0 8px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-pill);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font: 400 15px var(--font-body), sans-serif;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.chip[aria-pressed='true'] {
+  border-color: var(--color-accent);
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+  font-weight: 600;
+}
+
+.chip:focus-visible, .card:focus-visible {
+  outline: 2px solid var(--color-text);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 5px var(--color-accent);
+}
+
+/* category icons are drawn for a white disc */
+.disc {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: var(--color-on-accent);
+  color: var(--color-bg);
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin: 16px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  height: 100%;
+  min-width: 0;
+  padding: 8px 8px 12px;
+  border-radius: var(--radius-l);
+  background: var(--color-surface);
+  color: var(--color-text);
+  text-decoration: none;
+}
+
+.photo {
+  position: relative;
+  display: block;
+  width: 100%;
+  aspect-ratio: 1;
+  overflow: hidden;
+  border-radius: 14px;
+  background: var(--color-surface-2);
+}
+
+.photo img { object-fit: cover; }
+
+.name {
+  display: -webkit-box;
+  margin: 10px 4px 0;
+  overflow: hidden;
+  font-size: 16px;
+  line-height: 20px;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+
+.price { margin: 6px 4px 0; font: 700 16px var(--font-heading), sans-serif; }
+
+.shops {
+  margin: 2px 4px 0;
+  overflow: hidden;
+  color: var(--color-text-secondary);
+  font-size: 14px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.skeleton { min-height: 250px; opacity: 0.6; }
+
+.state { margin-top: 16px; }

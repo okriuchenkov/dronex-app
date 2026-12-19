@@ -17,6 +17,14 @@ async function addToCart(page: Page, product: string, variant: string, shop: str
   expect((await page.request.post('/api/cart/items', { data: { stockId, quantity } })).status()).toBe(200);
 }
 
+// A shop row of the product screen: the radio and its label text
+const row = (page: Page, shop: string) => page.locator('label').filter({ hasText: shop });
+// The product screen's add bar is sticky: a full-page shot shows it where the viewport ended, so shoot with a viewport as tall as the page.
+const productShot = async (page: Page, name: string) => {
+  await page.setViewportSize({ width: 375, height: 1500 });
+  await shot(page, name);
+  await page.setViewportSize({ width: 375, height: 812 });
+};
 const entry = (page: Page, count: number) => page.getByRole('link', { name: `Cart, ${count} item${count === 1 ? '' : 's'}` });
 
 test('search, product with three pharmacies, add to cart, the count on the entry', { tag: '@screens' }, async ({ page }) => {
@@ -48,13 +56,13 @@ test('search, product with three pharmacies, add to cart, the count on the entry
   const rows = page.getByRole('radio', { name: /Pharmacy|Drugstore/ });
   await expect(rows).toHaveCount(3);
   for (const name of ['Meds Pharmacy', 'Tribeca Care Pharmacy', 'Seaport Drugstore']) {
-    await expect(page.getByRole('radio', { name: new RegExp(name) })).toContainText(/\$\d+\.\d{2}/);
+    await expect(row(page, name)).toContainText(/\$\d+\.\d{2}/);
   }
-  const tribeca = page.getByRole('radio', { name: /Tribeca Care Pharmacy/ });
+  const tribeca = row(page, 'Tribeca Care Pharmacy');
   await expect(tribeca).toContainText('4 left');
   await expect(tribeca).toContainText(/\$3\.4[56]/); // 3.20 × 1.08
   await expect(page.getByText('min flight')).toHaveCount(0); // no earlier order: the address is unknown
-  await shot(page, 'product');
+  await productShot(page, 'product');
 
   // out of stock in the chosen shop cannot be chosen; the quantity stops at what is left
   await page.getByRole('radio', { name: /Tribeca Care Pharmacy/ }).check({ force: true });
@@ -62,14 +70,14 @@ test('search, product with three pharmacies, add to cart, the count on the entry
   for (let i = 0; i < 6; i++) if (await plus.isEnabled()) await plus.click();
   await expect(page.getByLabel('Quantity')).toHaveText('4');
   await expect(plus).toBeDisabled();
-  await shot(page, 'product-low-stock');
+  await productShot(page, 'product-low-stock');
   await page.getByRole('button', { name: 'Fewer' }).click();
   await page.getByRole('button', { name: 'Fewer' }).click();
 
   await page.getByRole('button', { name: 'Add to cart' }).click();
   await expect(page.getByRole('status').filter({ hasText: 'Added to cart' })).toBeVisible();
   await expect(entry(page, 2)).toBeVisible();
-  await shot(page, 'product-added');
+  await productShot(page, 'product-added');
   await page.getByRole('link', { name: 'Open cart' }).click();
 
   await expect(page).toHaveURL('/cart');
@@ -101,10 +109,12 @@ test('a product of another shop asks to replace the cart', { tag: '@screens' }, 
 
   await page.getByRole('searchbox', { name: 'Search products' }).fill('t-shirt');
   await page.getByRole('link', { name: /Classic crew T-shirt/ }).click();
+  await expect(page.getByRole('radio', { name: /American Eagle/ })).toBeChecked(); // one shop: its row is chosen
+  await productShot(page, 'product-one-shop');
   await page.getByRole('button', { name: 'Add to cart' }).click();
   const dialog = page.getByRole('dialog', { name: 'Replace the cart from Meds Pharmacy?' });
   await expect(dialog).toContainText('A cart holds products of one shop. Adding this product removes the 3 items from Meds Pharmacy.');
-  await shot(page, 'product-replace');
+  await productShot(page, 'product-replace');
 
   // Keep my cart: nothing changes
   await dialog.getByRole('button', { name: 'Keep my cart' }).click();
@@ -150,8 +160,18 @@ test('out of stock in the cart and on the product', { tag: '@screens' }, async (
   await page.getByRole('searchbox', { name: 'Search products' }).fill('ibuprofen');
   await page.getByRole('link', { name: /Ibuprofen 200 mg/ }).click();
   await page.getByRole('radio', { name: '20 tablets' }).check({ force: true });
-  await expect(page.getByRole('radio', { name: /Meds Pharmacy/ })).toContainText('Out of stock');
+  await expect(row(page, 'Meds Pharmacy')).toContainText('Out of stock');
   await expect(page.getByRole('radio', { name: /Meds Pharmacy/ })).toBeDisabled();
+
+  // out of stock in every shop: no seed variant is, so the answer is emptied (the screen's own rule is what is tested)
+  await page.route(/\/api\/products\/[^/]+$/, async (route) => {
+    const detail: Detail & { variants: { offers: { available: number }[] }[] } = await (await route.fetch()).json();
+    for (const v of detail.variants) for (const o of v.offers) o.available = 0;
+    await route.fulfill({ json: detail });
+  });
+  await page.reload();
+  await expect(page.getByRole('button', { name: 'Out of stock' })).toBeDisabled();
+  await productShot(page, 'product-out-of-stock');
 });
 
 test('flight minutes show only for a user who has an order', async ({ page }) => {
@@ -159,12 +179,12 @@ test('flight minutes show only for a user who has an order', async ({ page }) =>
   await page.goto('/catalog');
   await page.getByRole('searchbox', { name: 'Search products' }).fill('paracetamol');
   await page.getByRole('link', { name: /Paracetamol 500 mg/ }).click();
-  await expect(page.getByRole('radio', { name: /Meds Pharmacy/ })).toBeVisible();
+  await expect(row(page, 'Meds Pharmacy')).toBeVisible();
   await expect(page.getByText('min flight')).toHaveCount(0);
 
   await newOrder(page);
   await page.reload();
-  await expect(page.getByRole('radio', { name: /Meds Pharmacy/ })).toBeVisible();
+  await expect(row(page, 'Meds Pharmacy')).toBeVisible();
   const flights = page.getByText(/\d+ min flight/);
   await expect(flights).toHaveCount(3);
   for (const t of await flights.allInnerTexts()) expect(Number(/\d+/.exec(t)![0])).toBeGreaterThan(0);
