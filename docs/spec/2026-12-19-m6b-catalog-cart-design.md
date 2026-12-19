@@ -336,7 +336,7 @@ Picked on 2026-12-19 from Unsplash's free photos; the owner saw them as one shee
 | Adhesive bandages | `rKJoUsqmSs4` |
 | Antiseptic spray | `mPkTQZq9Ork` |
 | Digital thermometer | `iaHZUC69YHA` |
-| Hand sanitizer gel | `tAZElyZEm40` |
+| Hand sanitizer gel | `WIYtZU3PxsI` |
 | Classic crew T-shirt | `acn5ERAeSb4` |
 | Slim fit jeans | `9yoXrG6Er_g` |
 | Hoodie | `a_KC8ocB650` |
@@ -358,9 +358,9 @@ Picked on 2026-12-19 from Unsplash's free photos; the owner saw them as one shee
 | Dog chew treats | `w6elADh_jww` |
 | Dog leash | `VehdYPKnX8Y` |
 | Cat toy mice | `paMPXoWB2Zk` |
-| USB-C fast charger | `f0EpYkZ-cp4` |
+| USB-C fast charger | `CLMmcaiyeeY` |
 | USB-C cable | `4xMAiJZPQXI` |
 | Wireless earbuds | `6V5vTuoeCZg` |
-| Power bank | `APdfyW0Aq-E` |
+| Power bank | `VC3thtpgDxo` |
 | Wireless charging pad | `iE-MsY-8vEw` |
-| microSD card | `4f17CPrrxlY` |
+| USB flash drive | `SWq62rC4E2o` |
