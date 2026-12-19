@@ -70,6 +70,11 @@ SUM = re.compile(r"\$\s?(\d[\d,]*(?:\.\d+)?)|(\d+(?:\.\d+)?)\s?(?:\$|USD)")
 TRACKING = re.compile(r"\b[A-Z]{2}\d{9,10}[A-Z]{2}\b")
 UK = re.compile("[іїєґІЇЄҐ]")
 RU = re.compile("[ыэъёЫЭЪЁ]")
+# words without those letters that the other language does not use
+RU_WORDS = set("где что как ли можно это вовремя прибудет будет заказ заказа посылка посылки она они он его уже нет да "
+               "сейчас сожалению найдено наличии находится корзине корзина помогаю только подтвердите".split())
+UK_WORDS = set("де що як чи та можна це вчасно прибуде буде замовлення посилка посилки вона вони він його вже ні "
+               "зараз жаль знайдено знаходиться кошику кошик допомагаю лише".split())
 
 
 def _plain(text: str) -> str:
@@ -100,14 +105,19 @@ def grounded(answer: str, results: str) -> bool:
 
 
 def language(text: str) -> str:
-    """en, ru or uk; "ru|uk" for Cyrillic with neither і/ї/є/ґ nor ы/э/ъ/ё ("прибуде о 10:00, вчасно": the letters
-    cannot tell, so either passes); "" for a text with no letters (it matches no case)."""
+    """en, ru or uk; "" for a text with no letters (it matches no case). Cyrillic with neither і/ї/є/ґ nor ы/э/ъ/ё
+    ("прибуде о 10:00, вчасно") is decided by common words of one language only; "ru|uk" (either passes) when
+    those tie too."""
     letters = [c for c in text if c.isalpha()]
     if not letters:
         return ""
     if sum("\u0400" <= c <= "\u04ff" for c in letters) <= len(letters) / 2:
         return "en"
-    return "uk" if UK.search(text) else "ru" if RU.search(text) else "ru|uk"
+    if UK.search(text) or RU.search(text):
+        return "uk" if UK.search(text) else "ru"
+    words = re.findall(r"[а-яґєії']+", text.lower())
+    ru, uk = sum(w in RU_WORDS for w in words), sum(w in UK_WORDS for w in words)
+    return "ru" if ru > uk else "uk" if uk > ru else "ru|uk"
 
 
 def _own_words(answer: str, results: str) -> str:
