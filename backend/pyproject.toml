@@ -25,6 +25,7 @@ dependencies = [
 dev = [
     "httpx>=0.29.0",
     "mcp==2.3.0",
+    "pydantic-evals>=2.81.0",
     "pytest>=9.2.0",
     "pytest-asyncio>=1.5.0",
     "python-dotenv>=1.2.4",
