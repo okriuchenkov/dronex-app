@@ -356,5 +356,5 @@ test('add to cart: the card, the button, then Open cart has the product', async 
 
   await page.getByRole('link', { name: 'Open cart' }).click();
   await expect(page).toHaveURL('/cart');
-  await expect(page.getByText('Paracetamol 500 mg')).toBeVisible();
+  await expect(page.getByRole('listitem').filter({ hasText: 'Paracetamol 500 mg' })).toBeVisible();
 });
