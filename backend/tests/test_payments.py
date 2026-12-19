@@ -13,7 +13,8 @@ from app.models import Order, Payment, User
 from app.seed import seed_catalog
 from conftest import BACKEND
 from test_cards import register
-from test_pay import NO_ID, NOW, new_order, pay, promo_id, row, setup
+from helpers import delivery_only_order
+from test_pay import NO_ID, NOW, pay, promo_id, row, setup
 
 DEP = NOW + timedelta(seconds=flight.HOLD_S)
 
@@ -85,7 +86,7 @@ async def test_cancel_before_departure_refunds(client, clock):
     o = await row(order_id)
     assert o.payment_status == "cancelled" and o.promo_id is not None
     card = (await client.get("/api/cards")).json()[0]["id"]
-    r = await pay(client, await new_order(shop="American Eagle"), {"method": "card", "cardId": card, "promoId": await promo_id()})
+    r = await pay(client, await delivery_only_order(shop="American Eagle"), {"method": "card", "cardId": card, "promoId": await promo_id()})
     assert r.status_code == 409 and r.json()["message"] == "Promo already used"
 
 
@@ -123,7 +124,7 @@ async def test_cancel_race_with_departure(client, clock):
 
 async def test_cancel_foreign_or_unpaid(client, clock):
     await setup(client, clock)
-    unpaid = await new_order()  # not paid yet, delivery only: dropped like an order of goods (M6b.10), no refund
+    unpaid = await delivery_only_order()  # not paid yet, delivery only: dropped like an order of goods (M6b.10), no refund
     r = await cancel(client, unpaid)
     assert r.status_code == 200 and r.json()["status"] == "cancelled" and (await row(unpaid)).payment_status == "cancelled"
     assert (await cancel(client, unpaid)).status_code == 200  # a second press answers the same order
@@ -201,7 +202,7 @@ async def test_migration_0010_reverses_refunded_demo_payments(client, clock):
     """Rows written before #152: a cancelled demo payment stayed "success" → reversed; mono and unrefunded untouched."""
     refunded = await paid(client, clock)
     card = (await client.get("/api/cards")).json()[0]["id"]
-    kept, mono = await new_order(), await new_order()
+    kept, mono = await delivery_only_order(), await delivery_only_order()
     for oid in (kept, mono):
         assert (await pay(client, oid, {"method": "card", "cardId": card})).status_code == 200
     clock.set(DEP - timedelta(seconds=1))

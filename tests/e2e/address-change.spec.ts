@@ -38,7 +38,7 @@ test('change the address: old and new price, saved, and the payment charges the 
   await expect(change.getByText('Flight time')).toBeVisible();
   await shot(page, 'address-compare');
   const total = money(await change.locator('dl > div', { hasText: 'Total' }).locator('dd').nth(1).textContent());
-  expect(total).not.toBe(order.amount + order.taxes);
+  expect(total).not.toBe(order.goods + order.amount + order.taxes);
 
   await change.getByRole('button', { name: 'Save address' }).click();
   await expect(sheet).toBeVisible();

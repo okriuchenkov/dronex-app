@@ -11,7 +11,7 @@ import pytest
 from sqlalchemy import delete, func, select, text, update
 
 from app import assistant_actions as actions
-from app import cleanup, order_actions, payments
+from app import cleanup, order_actions
 from app.db import engine, session_factory
 from app.main import app, lifespan
 from app.models import AssistantAction, Drone, Payment, User
@@ -23,10 +23,14 @@ from test_demo import catalog, demo, from_ip  # noqa: F401 (catalog: autouse fix
 from test_fleet import break_at, breakdown, demo_with_waiting_order, julia, later, new_orders
 from test_mono import fake, paid as mono_paid  # noqa: F401 (fake: fixture)
 from test_orders import patch_address
-from test_pay import NOW, pay, row
+from test_pay import NOW, pay, promo_id, row
 
 WALL = {"label": "26 Wall St, New York", "lng": -74.0100, "lat": 40.7070}
 PINE = {"label": "80 Pine St, New York", "lng": -74.0070, "lat": 40.7060}
+def owed(o):  # written out, not payments.total_usd: what the customer pays
+    return float(o.goods_total + o.amount - o.discount + o.taxes)
+
+
 ROUNDS = 20  # each race test repeats itself this many times in every run
 
 
@@ -118,7 +122,7 @@ async def test_cancel_refunds_in_full_and_ends_the_thread(client, clock):
     assert await thread_rows(a)  # the thread waits at the interrupt
     r = await press(client, a)
     assert r.status_code == 200, r.text
-    total = float(payments.total_usd(await row(o)))  # goods + delivery + taxes
+    total = owed(await row(o))
     assert r.json() == {"id": a, "kind": "cancel", "status": "done", "card": {"title": "what the user sees"},
                         "message": None, "expiresInSeconds": 0,
                         "lines": [{"orderId": o, "ok": True, "text": f"${total:.2f} refunded.", "amount": total}]}
@@ -155,6 +159,24 @@ async def test_expired_after_5_minutes(client, clock, cancels):
     assert (await cleanup.run())["assistant_threads"] == 1 and await thread_rows() == ""
 
 
+async def test_cancel_of_goods_with_a_promo_refunds_everything_paid(client, clock):
+    """No other test pins goods and a promo together: the promo takes delivery only, the refund is all of the payment."""
+    _, orders = await demo_with_waiting_order(client, clock)  # a demo account (the assistant is for demos), its card
+    card = (await client.get("/api/cards")).json()[0]["id"]
+    o = (await new_order(client, "American Eagle")).json()["id"]
+    r = await pay(client, o, {"method": "card", "cardId": card, "promoId": await promo_id()})
+    assert r.status_code == 200, r.text
+    order = await row(o)
+    assert order.goods_total > 0 and order.discount > 0
+    total = float(order.goods_total + order.amount - order.discount + order.taxes)
+    assert total != float(order.goods_total + order.amount + order.taxes)
+    r = await press(client, await propose_cancel(o))
+    assert r.status_code == 200, r.text
+    assert r.json()["lines"] == [{"orderId": o, "ok": True, "text": f"${total:.2f} refunded.", "amount": total}]
+    [refund] = await refunds(o)
+    assert float(refund.amount_usd) == total
+
+
 async def test_address_change(client, clock):
     _, orders = await demo_with_waiting_order(client, clock)
     o = (await new_order(client, orders[0]["shop"])).json()
@@ -162,7 +184,7 @@ async def test_address_change(client, clock):
     r = (await press(client, a)).json()
     after = await row(o["id"])
     assert (after.address, after.lng, after.lat, after.version) == (*WALL.values(), o["version"] + 1)
-    total = float(payments.total_usd(after))
+    total = owed(after)
     assert r["status"] == "done" and r["lines"] == [{
         "orderId": o["id"], "ok": True, "text": f"New total ${total:.2f}. Pay on the order screen.", "amount": total}]
 
@@ -205,7 +227,7 @@ async def test_breakdown_after_the_card_does_not_refuse_the_cancel(client, clock
     r = (await press(client, a)).json()
     assert r["status"] == "done" and r["lines"][0]["ok"]
     [refund] = await refunds(o)
-    assert refund.amount_usd == payments.total_usd(before) == payments.total_usd(moved)
+    assert float(refund.amount_usd) == owed(before) == owed(moved)
     assert (await row(o)).payment_status == "cancelled"
 
 

@@ -53,25 +53,32 @@ export async function newCard(page: Page): Promise<{ id: string; last4: string }
 
 export interface TestOrder { id: string; trackingNumber: string; shop: string; goods: number; amount: number; taxes: number }
 
-// An order is made only from the cart. One pack of a random product of `shopName` (American Eagle by default; the row with the most
-// left, so the shared shelves last the whole run) goes into the cart, unless the cart already has lines: then those are checked out.
+// An order is made only from the cart. If the cart is empty, one pack of the shop's deepest product (the most shelf rows, then the
+// cheapest, then by name: always the same one) goes in, from the row with the most left so the shared shelves last the run.
+// A cart that already has lines is checked out as it is: `shopName`, when given, must be its shop.
+const deepest = new Map<string, string>();
+
 async function stockCart(page: Page, shopName: string): Promise<void> {
-  const products: { id: string; shopName: string | null }[] = await (await page.request.get('/api/products')).json();
-  const own = products.filter((p) => p.shopName === shopName);
-  for (const p of (own.length ? own : products.filter((q) => !q.shopName)).sort(() => Math.random() - 0.5)) {
-    const detail: { variants: { offers: (Offer & { available: number })[] }[] } = await (await page.request.get(`/api/products/${p.id}`)).json();
-    const offers = detail.variants.flatMap((v) => v.offers).filter((o) => o.shop.name === shopName && o.available > 0);
-    if (!offers.length) continue;
-    const best = offers.reduce((a, b) => (b.available > a.available ? b : a));
-    expect((await page.request.post('/api/cart/items', { data: { stockId: best.stockId, quantity: 1, replace: true } })).status()).toBe(200);
-    return;
+  const products: { id: string; name: string; fromPrice: number; shopName: string | null }[] = await (await page.request.get('/api/products')).json();
+  const detail = async (id: string): Promise<(Offer & { available: number })[]> =>
+    ((await (await page.request.get(`/api/products/${id}`)).json()).variants as { offers: (Offer & { available: number })[] }[])
+      .flatMap((v) => v.offers).filter((o) => o.shop.name === shopName);
+  if (!deepest.has(shopName)) {
+    const sold = await Promise.all(products.filter((p) => !p.shopName || p.shopName === shopName).map(async (p) => ({ p, rows: (await detail(p.id)).length })));
+    const [best] = sold.filter((x) => x.rows).sort((x, y) => y.rows - x.rows || x.p.fromPrice - y.p.fromPrice || x.p.name.localeCompare(y.p.name));
+    if (!best) throw new Error(`no product on the shelves of ${shopName}`);
+    deepest.set(shopName, best.p.id);
   }
-  throw new Error(`no product on the shelves of ${shopName}`);
+  const offers = (await detail(deepest.get(shopName)!)).filter((o) => o.available > 0);
+  if (!offers.length) throw new Error(`the shelves of ${shopName} are empty`);
+  const best = offers.reduce((a, b) => (b.available > a.available ? b : a));
+  expect((await page.request.post('/api/cart/items', { data: { stockId: best.stockId, quantity: 1 } })).status()).toBe(200);
 }
 
-export async function newOrder(page: Page, pay?: { cardId: string; promoId?: string }, shopName = 'American Eagle'): Promise<TestOrder> {
-  const cart: { lines: unknown[] } = await (await page.request.get('/api/cart')).json();
-  if (!cart.lines.length) await stockCart(page, shopName);
+export async function newOrder(page: Page, pay?: { cardId: string; promoId?: string }, shopName?: string): Promise<TestOrder> {
+  const cart: { shop: { name: string } | null; lines: unknown[] } = await (await page.request.get('/api/cart')).json();
+  if (!cart.lines.length) await stockCart(page, shopName ?? 'American Eagle');
+  else if (shopName) expect(cart.shop?.name, 'newOrder checks out the cart as it is: its shop is not the one asked for').toBe(shopName);
   const [address] = await (await page.request.get('/api/addresses/suggest')).json();
   const r = await page.request.post('/api/orders', { data: { address } });
   expect(r.status()).toBe(201);

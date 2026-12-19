@@ -11,7 +11,7 @@ from app.models import Order, Shop, User
 from app.seed import DEMO_EMAIL, seed
 
 from conftest import BACKEND
-from helpers import delivery_only_order, fill_cart, new_order
+from helpers import assert_never_oversold, delivery_only_order, fill_cart, new_order
 from test_auth import post, register
 
 DEMO_PASS = "demo-pass-1"
@@ -63,11 +63,12 @@ async def test_quote_equals_create_and_ignores_client_price(client):
     body = {"address": WORTH}
     q = (await post(client, "/api/orders/quote", body)).json()
     r = await post(client, "/api/orders", {**body, "amount": 0.01, "taxes": 0, "status": "delivered",
-                                           "paidAt": "2020-01-01T00:00:00Z", "durationS": 1, "route": []})
+                                           "paidAt": "2020-01-01T00:00:00Z", "durationS": 1, "route": [], "goods": 0.01,
+                                           "lines": [{"stockId": stock_id, "quantity": 9, "unitPrice": 0.01}]})
     o = r.json()
     assert r.status_code == 201 and (o["goods"], o["amount"], o["taxes"]) == (q["goods"], q["amount"], q["taxes"])
     assert q["goods"] > 0 and q["total"] == round(q["goods"] + q["amount"] + q["taxes"], 2) and q["etaMinutes"] >= 1
-    assert [ln["stockId"] for ln in o["lines"]] == [stock_id]
+    assert [(ln["stockId"], ln["quantity"], ln["unitPrice"]) for ln in o["lines"]] == [(stock_id, 1, o["goods"])]  # not the forged line
     assert o["status"] == "awaiting_payment" and o["paidAt"] is None and o["eta"] is None
     assert o["shop"] == "DXL" and o["category"] == "clothes" and o["address"] == WORTH["label"]
     import re
@@ -94,9 +95,9 @@ async def test_an_order_takes_no_shop_id(client):
     await signed_in(client)
     await fill_cart(client)
     before = await count_orders()
-    for shop in (await a_shop(), "nope"):
-        r = await post(client, "/api/orders", {"shopId": shop, "address": WORTH})
-        assert r.status_code == 422 and r.json()["field"] == "shopId", r.text
+    for body in ({"shopId": await a_shop()}, {"shopId": "nope"}, {"shopId": ""}, {"shop_id": await a_shop()}):
+        r = await post(client, "/api/orders", {**body, "address": WORTH})
+        assert r.status_code == 422 and r.json()["field"] == "shopId", (body, r.text)
     assert await count_orders() == before
     assert (await post(client, "/api/orders", {"address": WORTH})).status_code == 201
 
@@ -152,6 +153,8 @@ async def test_parallel_same_key_gives_one_order(client):
     await fill_cart(client)
     rs = await asyncio.gather(*[confirm(client, key) for _ in range(4)])
     assert {r.status_code for r in rs} == {201} and len({r.json()["id"] for r in rs}) == 1
+    async with session_factory() as db:
+        await assert_never_oversold(db)
     assert await count_orders() == before + 1
 
 
