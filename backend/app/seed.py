@@ -8,7 +8,7 @@ import sys
 import uuid
 from datetime import timedelta
 
-from sqlalchemy import delete, func, literal_column, select
+from sqlalchemy import delete, func, literal_column, select, tuple_
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -77,7 +77,10 @@ async def seed_products(s: AsyncSession, shops: dict[str, Shop]) -> None:
             s.add(v)
     await s.flush()
     rows = await shelf_rows(s, shops)
-    ins = insert(Stock).values([{**r, "user_id": None} for r in rows])
+    # the upsert locks rows in VALUES order; take them in id order first, like checkout (stock.lock), or the two deadlock
+    await s.execute(select(Stock.id).where(Stock.user_id.is_(None), tuple_(Stock.shop_id, Stock.variant_id).in_(
+        [(r["shop_id"], r["variant_id"]) for r in rows])).order_by(Stock.id).with_for_update())
+    ins =insert(Stock).values([{**r, "user_id": None} for r in rows])
     held = (select(func.coalesce(func.sum(OrderItem.quantity), 0)).select_from(OrderItem)
             .join(Order, Order.id == OrderItem.order_id).where(OrderItem.stock_id == literal_column("stock.id"), stock.holding(clock.now()))
             .scalar_subquery())  # stock.id: the row ON CONFLICT hit; the ORM would add `stock` to the FROM

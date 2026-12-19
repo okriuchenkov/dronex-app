@@ -7,12 +7,13 @@ from datetime import UTC, datetime, timedelta
 
 import httpx
 import pytest
-from sqlalchemy import func, select, update
+from sqlalchemy import func, select, text, update
 
+from app import stock
 from app.db import session_factory
 from app.main import app
-from app.models import CartItem, Order, OrderItem, Payment, Stock
-from app.seed import seed_catalog
+from app.models import CartItem, Order, OrderItem, Payment, Shop, Stock
+from app.seed import seed_catalog, shelf_rows
 from helpers import assert_never_oversold
 from test_auth import register
 from test_cards import add as add_card
@@ -224,4 +225,64 @@ async def test_seed_during_checkouts_never_oversells(buyers, run):
 
     *rs, _ = await asyncio.gather(*(checkout(c) for c in cs), seed())
     assert {r.status_code for r in rs} <= {201, 409}, [r.text for r in rs]
+    await never_oversold()
+
+
+async def seed_once():
+    async with session_factory() as s, s.begin():
+        await seed_catalog(s)
+
+
+async def inverted_pair():
+    """Two shared shelf rows of one shop that the seed's upsert lists in the opposite order to their ids: (low, high)."""
+    async with session_factory() as s:
+        shops = {sh.name: sh for sh in await s.scalars(select(Shop))}
+        ids = {(sh, v): i for i, sh, v in await s.execute(
+            select(Stock.id, Stock.shop_id, Stock.variant_id).where(Stock.user_id.is_(None)))}
+        seen = {}
+        for r in await shelf_rows(s, shops):
+            i = ids[r["shop_id"], r["variant_id"]]
+            if (high := max(seen.get(r["shop_id"], []), default=i)) > i:
+                return str(i), str(high)
+            seen.setdefault(r["shop_id"], []).append(i)
+    raise AssertionError("no shop has an inverted pair of shelf rows")
+
+
+async def lock_wait():
+    """Until a session of this database waits for a row lock."""
+    async with session_factory() as s:
+        for _ in range(500):
+            if await s.scalar(text("SELECT count(*) FROM pg_stat_activity "
+                                   "WHERE datname = current_database() AND wait_event_type = 'Lock'")):
+                return
+            await asyncio.sleep(0.01)
+    raise AssertionError("nobody waits for a lock")
+
+
+@pytest.mark.parametrize("run", RUNS)
+async def test_seed_takes_shelf_rows_in_id_order(run):
+    """#301: a checkout holds the lower row of a pair the seed lists high first, the seed starts, then the checkout
+    takes the higher row. The seed must wait at the lower row without holding the higher one: no deadlock."""
+    low, high = map(uuid.UUID, await inverted_pair())
+    async with session_factory() as buyer, buyer.begin():
+        await stock.lock(buyer, [low])
+        seed = asyncio.create_task(seed_once())
+        await lock_wait()
+        await stock.lock(buyer, [low, high])  # a deadlock aborts this or the seed
+    await seed
+    await never_oversold()
+
+
+@pytest.mark.parametrize("run", RUNS)
+async def test_seed_during_multi_line_checkouts(buyers, run):
+    """#301: carts of two lines the seed lists in the opposite order to their ids, checked out while the seed runs."""
+    pair = await inverted_pair()
+    for s in pair:
+        await set_stock(s, quantity=2)
+    cs = await buyers(4)
+    for c in cs:
+        for s in reversed(pair):
+            assert (await add(c, s)).status_code == 200
+    *rs, _ = await asyncio.gather(*(checkout(c) for c in cs), seed_once())
+    assert {r.status_code for r in rs} <= {201, 409}, [r.text for r in rs]  # a deadlock would be a 500
     await never_oversold()
