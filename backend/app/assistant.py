@@ -174,8 +174,11 @@ def zone(name: str | None) -> ZoneInfo:
 
 async def checked_button(reply: Reply, deps: Deps) -> dict | None:
     """The reply's button only for an order a tool returned in this turn (so never a foreign or invented one);
-    "live_map" only while that order is in the air, otherwise "order". "cart" opens the cart: no order."""
+    "live_map" only while that order is in the air, otherwise "order". "cart" opens the cart: no order, and never
+    next to an add_to_cart card (the card has its own Open cart after Confirm)."""
     if reply.button == "cart":
+        if deps.proposal and deps.proposal[0] == "add_to_cart":  # the pill belongs under an answer about the cart only
+            return None
         return {"kind": "cart", "orderId": None}
     oid = as_uuid(reply.order_id or "")
     if reply.button is None or oid not in deps.seen_orders:
