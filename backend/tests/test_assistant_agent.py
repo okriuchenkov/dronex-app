@@ -435,3 +435,27 @@ def test_prompt_sends_checkout_and_payment_to_the_cart():
     p = " ".join(assistant.PROMPT.split())
     assert "checkout and payment are done on the cart screen" in p and "No tool creates an order or pays" in p
     assert "Never pay or change anything yourself" in p
+
+
+def test_reply_language():
+    lang = assistant.reply_language
+    assert lang("Где мой заказ, это ещё не пришло?") == lang("Это что за ёж") == "Russian"
+    assert lang("Отмени заказ") == lang("Де моя посилка?") == "Russian or Ukrainian"
+    assert lang("Де моя посилка, чи вона в дорозі?") == lang("Скасуй замовлення, будь ласка, мені") == "Ukrainian"
+    assert lang("Where is my parcel?") == "the language of that message"
+
+
+async def test_instructions_name_the_language_per_run(client):
+    """The language rule is sent with each run, from the latest message only (not stored with the history)."""
+    await demo(client)
+    seen = []
+
+    async def stream(messages, info):
+        seen.append(info.instructions)
+        async for chunk in assistant_fake.reply_chunks({"answer": "ok", "intent": "other"}):
+            yield chunk
+
+    with model(stream):
+        r = await client.post("/api/assistant/chat", json={"message": "Где мой заказ, это ещё не пришло?", "timeZone": "UTC"})
+    assert r.status_code == 200
+    assert "latest message is in Russian" in seen[-1] and assistant.PROMPT in seen[-1]
