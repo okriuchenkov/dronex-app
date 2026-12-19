@@ -1,8 +1,9 @@
 'use client';
 
-import type { Map as MapboxMap } from 'mapbox-gl';
+import type { LngLatBounds, Map as MapboxMap } from 'mapbox-gl';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
+import { followCamera, MAP_PADDING } from '@/lib/mapFollow';
 import type { Theme } from '@/lib/theme';
 
 import s from './TrackingMap.module.css';
@@ -11,6 +12,7 @@ interface TrackingMapProps {
   route: [number, number][];
   position: [number, number];
   theme: Theme;
+  follow: boolean; // the drone is in the air: keep it in the centre of the visible area
 }
 
 const token = process.env.NEXT_PUBLIC_MAPBOX_TOKEN;
@@ -25,11 +27,13 @@ const marker = (className: string) => {
 
 // Display only: no controls, no gestures. mapbox-gl is downloaded only with a token; without one (CI, fresh
 // clone) or when the map fails to start (bad token, no network) a placeholder of the same size.
-export default function TrackingMap({ route, position, theme }: TrackingMapProps) {
+export default function TrackingMap({ route, position, theme, follow }: TrackingMapProps) {
   const box = useRef<HTMLDivElement>(null);
   const droneEl = useRef<HTMLDivElement>(null);
   const mapRef = useRef<MapboxMap>(null);
   const shown = useRef(position); // where the drone is drawn right now
+  const following = useRef(follow);
+  const boundsRef = useRef<LngLatBounds>(null);
   const [ready, setReady] = useState(false);
   const [failed, setFailed] = useState(false);
 
@@ -39,6 +43,9 @@ export default function TrackingMap({ route, position, theme }: TrackingMapProps
     shown.current = ll;
     const m = mapRef.current;
     if (!m || !droneEl.current) return;
+    // Same frame as the drone: jumpTo (no easing) then project, so the drone never drifts against the map
+    const cam = followCamera(following.current, ll);
+    if (cam) m.jumpTo(cam);
     const p = m.project(ll);
     droneEl.current.style.transform = `translate(${p.x}px, ${p.y}px)`;
   }, []);
@@ -46,6 +53,7 @@ export default function TrackingMap({ route, position, theme }: TrackingMapProps
   // Positions arrive about every 2 s; glide between them instead of jumping.
   // ponytail: straight line between two fixes, fine while a fix is a small step along the route.
   useEffect(() => {
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) { place(position); return; }
     const from = shown.current;
     const start = performance.now();
     let frame = 0;
@@ -58,6 +66,15 @@ export default function TrackingMap({ route, position, theme }: TrackingMapProps
     return () => cancelAnimationFrame(frame);
   }, [position, place]);
 
+  // The follow itself runs in place(); here: start it at once, or go back to the whole-route view when the flight is over
+  useEffect(() => {
+    following.current = follow;
+    const m = mapRef.current;
+    if (!ready || !m) return;
+    if (follow) place(shown.current);
+    else if (boundsRef.current) m.fitBounds(boundsRef.current, { padding: MAP_PADDING, animate: false });
+  }, [follow, ready, place]);
+
   useEffect(() => {
     const el = box.current;
     if (!token || !el) return;
@@ -66,12 +83,14 @@ export default function TrackingMap({ route, position, theme }: TrackingMapProps
     Promise.all([import('mapbox-gl'), import('mapbox-gl/dist/mapbox-gl.css')]).then(([{ default: mapboxgl }]) => {
       if (!alive) return;
       mapboxgl.accessToken = token;
+      const bounds = route.reduce((b, p) => b.extend(p), new mapboxgl.LngLatBounds(route[0], route[0]));
+      boundsRef.current = bounds;
       const m = new mapboxgl.Map({
         container: el,
         style: `mapbox://styles/mapbox/${theme}-v11`,
         interactive: false,
-        bounds: route.reduce((b, p) => b.extend(p), new mapboxgl.LngLatBounds(route[0], route[0])),
-        fitBoundsOptions: { padding: { top: 200, bottom: 230, left: 60, right: 60 } },
+        bounds,
+        fitBoundsOptions: { padding: MAP_PADDING },
       });
       // paint takes a real colour, not var(): read the token from the page
       const accent = getComputedStyle(el).getPropertyValue('--color-accent').trim();
