@@ -201,7 +201,7 @@ export const AssistantPage = ({ initial }: { initial: string }) => {
               <Avatar />
               <div className={`${s.bub} ${s.err}`} role="alert">
                 <span className={s.ni}><Icon src="/icons/alert.svg" size={22} /></span>
-                <div><b>{problem.code === 'assistant_busy' ? 'Please wait' : 'Something went wrong'}</b><small>{problem.cut ? 'The answer was cut off.' : problem.code === 'assistant_busy' ? problem.message : `${problem.code === 'assistant_timeout' ? 'The answer took too long.' : 'The answer didn’t come through.'} Your question was not saved.`}</small></div>
+                <div><b>{problem.code === 'assistant_busy' ? 'Please wait' : 'Something went wrong'}</b><small>{problem.cut ? 'The answer was cut off.' : problem.code === 'assistant_busy' ? problem.message : `${problem.code === 'assistant_timeout' ? 'The answer took too long.' : problem.code === 'assistant_steps' ? 'Too many steps for one question. Try asking it more simply.' : 'The answer didn’t come through.'} Your question was not saved.`}</small></div>
               </div>
             </div>
             {problem.question && <button type="button" className={s.retry} onClick={() => send(problem.question!, true)}>Try again</button>}

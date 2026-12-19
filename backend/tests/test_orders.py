@@ -295,3 +295,14 @@ async def test_double_submitted_save_is_harmless(client):
     assert first.json()["version"] == second.json()["version"] == 2
     assert first.json()["amount"] == second.json()["amount"]
     assert (await order_row(o["id"])).version == 2
+
+
+async def test_delivery_only_order_has_no_goods(client):
+    """M6b: the old {shopId, address} shape keeps working until Task 11: no goods, no lines, no hold."""
+    await signed_in(client)
+    body = {"shopId": await a_shop(), "address": WORTH}
+    q = (await post(client, "/api/orders/quote", body)).json()
+    o = (await post(client, "/api/orders", body)).json()
+    assert q["goods"] == 0 and q["total"] == round(q["amount"] + q["taxes"], 2)
+    assert (o["goods"], o["lines"], o["heldUntil"]) == (0, [], None)
+    assert (await client.get(f"/api/orders/{o['id']}")).json() == o

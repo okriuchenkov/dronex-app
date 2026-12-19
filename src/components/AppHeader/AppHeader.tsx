@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useRef, useState } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 
 import { unreadCount, useApi } from '@/api';
 
@@ -15,9 +15,10 @@ interface AppHeaderProps {
   title?: string;
   back?: string | (() => void); // href or handler: shows a Back button instead of the bell
   search?: { value: string; onChange: (v: string) => void };
+  end?: ReactNode; // replaces the menu button (the cart entry of the shop screens)
 }
 
-export const AppHeader = ({ title, back, search }: AppHeaderProps) => {
+export const AppHeader = ({ title, back, search, end }: AppHeaderProps) => {
   const [open, setOpen] = useState(false);
   const { data: unread } = useApi(unreadCount, []);
   const menuButton = useRef<HTMLButtonElement>(null);
@@ -41,9 +42,11 @@ export const AppHeader = ({ title, back, search }: AppHeaderProps) => {
           </Link>
         )}
         {title && <h1 className={s.title}>{title}</h1>}
-        <button ref={menuButton} type="button" className={s.round} aria-label="Menu" onClick={() => setOpen(true)}>
-          <Icon src="/menu_icon.svg" />
-        </button>
+        {end ?? (
+          <button ref={menuButton} type="button" className={s.round} aria-label="Menu" onClick={() => setOpen(true)}>
+            <Icon src="/menu_icon.svg" />
+          </button>
+        )}
       </div>
       {search && (
         <>

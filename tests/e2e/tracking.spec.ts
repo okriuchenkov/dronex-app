@@ -9,7 +9,7 @@ test('live tracking of a demo order in flight: details, steps from the server', 
   await page.goto(`/track/${await demoOrderId(page, 'FG345633445PN')}`);
   await expect(page.getByRole('heading', { name: 'Live tracking' })).toBeVisible();
   await expect(page.getByText('New York, 34, Worth St.')).toBeVisible();
-  await expect(page.getByRole('region', { name: 'Delivery status' }).getByText('Estimated time')).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Delivery status' }).getByText('Estimated time', { exact: true })).toBeVisible();
   await expect(page.getByText('Map is unavailable')).toBeVisible(); // no token in tests
   await expect(page.locator('[aria-current="step"]')).toBeVisible();
   await shot(page, 'tracking');
@@ -30,7 +30,7 @@ test('a failed first tracking request is retried: the screen comes up instead of
     ? (failed++, route.fulfill({ status: 503, contentType: 'application/json', body: '{"message":"Down"}' }))
     : route.continue());
   await page.goto(`/track/${id}`);
-  await expect(page.getByText('Estimated time')).toBeVisible({ timeout: 10_000 });
+  await expect(page.getByText('Estimated time', { exact: true })).toBeVisible({ timeout: 10_000 });
   expect(failed).toBe(2); // the screen came up on a retry, not on the first request
 });
 

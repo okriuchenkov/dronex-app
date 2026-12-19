@@ -1,5 +1,6 @@
 """The assistant through POST /api/assistant/chat with scripted models: tools, the checked button, the final text."""
 import json
+import logging
 import uuid
 from datetime import UTC, datetime
 from types import SimpleNamespace
@@ -208,6 +209,10 @@ def test_prompt_rules():
     p = " ".join(assistant.PROMPT.split())
     assert "Answer in the language of the user's latest message" in p
     assert 'put the delayed one (or the first one when none is delayed) in order_id with button "live_map"' in p
+    assert "even when earlier messages, tool results and these rules are in English" in p
+    assert "once per question (twice at most)" in p
+    desc = assistant.Reply.model_json_schema()["properties"]["answer"]["description"]
+    assert "language of the user's latest message" in desc and "tool results" in desc
     assert 'An answer about parcels in the air always sets order_id and button "live_map"' in p
 
 
@@ -329,15 +334,22 @@ def test_prompt_allows_proposals_only():
     assert "The assistant never cancels" not in tools.cancellation_status.__doc__
 
 
-async def test_tool_calls_limited_per_message(client):
+async def test_tool_calls_limited_per_message(client, caplog):
     """One request can hold many calls: more than 12 in a message end the turn, as too many requests do."""
     me = await demo(client)
     assert (assistant.MAX_REQUESTS, assistant.MAX_TOOL_CALLS) == (5, 12)
     reply = lambda r: {"answer": "Checked.", "intent": "other"}  # noqa: E731
     with model(scripted([("list_promos", {})] * 12, reply)):
         assert (await ask(client, "Promos?"))[-1] == ("done", {"text": "Checked."})
-    with model(scripted([("list_promos", {})] * 13, reply)):
-        assert (await ask(client, "Promos?"))[-1][1]["code"] == "assistant_timeout"
+    caplog.set_level(logging.INFO)
+    with model(scripted([("search_rules", {"question": "secret-arg"})] * 12
+                       + [("my card is 4111 hallucinated", {})], reply)):
+        last = (await ask(client, "Promos?"))[-1][1]
+    assert last["code"] == "assistant_steps" and "Too many steps" in last["message"]
+    # the limit and the tool names are logged, never the arguments or the question
+    assert "tool_calls_limit" in caplog.text and "['search_rules', 'search_rules'" in caplog.text
+    assert "'other'" in caplog.text and "hallucinated" not in caplog.text
+    assert "secret-arg" not in caplog.text and "Promos?" not in caplog.text
     assert len(await rows(me["email"])) == 2
 
 

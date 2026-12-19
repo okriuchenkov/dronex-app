@@ -44,6 +44,7 @@ TEXTS = {
     "assistant_rate_limited": "Too many questions right now — try again in a minute",
     "assistant_overloaded": "The assistant is busy right now — try again in a minute",
     "assistant_timeout": "The assistant took too long, try again",
+    "assistant_steps": "Too many steps for one question — try asking it more simply",
     "assistant_failed": "Something went wrong, try again",
 }
 
@@ -145,7 +146,9 @@ def _code(e: Exception) -> str:
         return "assistant_rate_limited"
     if isinstance(e, ModelUnavailableError):
         return "assistant_overloaded"
-    if isinstance(e, UsageLimitExceeded | RunTimedOut | TimeoutError):
+    if isinstance(e, UsageLimitExceeded):
+        return "assistant_steps"
+    if isinstance(e, RunTimedOut | TimeoutError):
         return "assistant_timeout"
     return "assistant_failed"
 
@@ -184,6 +187,8 @@ async def _turn(user_id: uuid.UUID, slot: list, question: str, tz: str | None, h
                 # The type and status only: the message can carry the provider's response, never logged with the key
                 log.warning("assistant turn failed: %s %s -> %s", type(e).__name__,
                             getattr(e, "status_code", ""), code)
+                if isinstance(e, UsageLimitExceeded):  # its message holds the limit name and numbers only
+                    log.warning("assistant usage limit: %s; tools called: %s", e, deps.tool_names)
                 await db.rollback()
                 if sent:  # an answer was partly shown: it counts and stays
                     db.add_all([asked, AssistantMessage(user_id=user_id, role="assistant", text=sent, error=code,
