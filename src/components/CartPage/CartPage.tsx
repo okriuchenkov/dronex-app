@@ -4,7 +4,7 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { useState } from 'react';
 
-import { getCart, removeLine, setLineQuantity, useApi, type CartLine } from '@/api';
+import { getCart, removeLine, setLineQuantity, useApi, type Cart, type CartLine } from '@/api';
 
 import { AppHeader } from '../AppHeader/AppHeader';
 import { EmptyState } from '../EmptyState/EmptyState';
@@ -22,16 +22,19 @@ const items = (n: number) => `${n} item${n === 1 ? '' : 's'}`;
 const problem = (l: CartLine) => (l.available === 0 ? 'Out of stock' : l.quantity > l.available ? `Only ${l.available} left` : undefined);
 
 export const CartPage = () => {
-  const { data: cart, error, reload } = useApi(getCart, []);
+  const { data: loaded, error, reload } = useApi(getCart, []);
+  // The answer of the last change shows at once, until the refetch it triggers replaces `loaded` (else a quick second tap works on stale numbers).
+  const [fresh, setFresh] = useState<{ base?: Cart; cart: Cart }>();
+  const cart = fresh && fresh.base === loaded ? fresh.cart : loaded;
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
 
   // one change at a time: the cart refetches after each (invalidate), so the screen never shows a half-applied state
-  async function change(job: Promise<unknown>) {
+  async function change(job: Promise<Cart>) {
     setBusy(true);
     setFailed(false);
     try {
-      await job;
+      setFresh({ base: loaded, cart: await job });
     } catch {
       setFailed(true);
     } finally {
