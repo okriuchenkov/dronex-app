@@ -50,7 +50,7 @@ async def test_blank_address_label_is_rejected(client):
 async def test_shops_and_suggest(client):
     await signed_in(client)
     shops = (await client.get("/api/shops")).json()
-    assert len(shops) == 6 and set(shops[0]) == {"id", "name", "category", "address"}
+    assert len(shops) == 8 and set(shops[0]) == {"id", "name", "category", "address"}
     r = (await client.get("/api/addresses/suggest", params={"q": "worth"})).json()
     assert [a["label"] for a in r] == ["34 Worth St, New York"]
     assert len((await client.get("/api/addresses/suggest", params={"q": "new york"})).json()) == 5

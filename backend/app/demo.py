@@ -2,7 +2,7 @@
 import secrets
 import uuid
 
-from sqlalchemy import select
+from sqlalchemy import insert, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -10,8 +10,8 @@ from app import clock
 from app.auth import hash_password
 from app.cleanup import old_demo_users
 from app.errors import ApiError
-from app.models import Shop, User
-from app.seed import PROFILE, fill_demo
+from app.models import Shop, Stock, User
+from app.seed import PROFILE, fill_demo, shelf_rows
 from app.seed_data import SHOPS
 
 
@@ -41,6 +41,7 @@ async def create(db: AsyncSession, shops: dict[str, Shop]) -> User:
                             is_demo=True, **PROFILE)
                 db.add(user)
                 await db.flush()
+                await db.execute(insert(Stock), [{**r, "user_id": user.id} for r in await shelf_rows(db, shops)])
                 await fill_demo(db, user, shops, unique_tracking=True)
                 await db.flush()
             return user

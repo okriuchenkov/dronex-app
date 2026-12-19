@@ -11,7 +11,7 @@ from app import demo as demo_module
 from app.db import session_factory
 from app.limits import Rule
 from app.main import app
-from app.models import Attempt, Card, Order, Promo, Shop, User
+from app.models import Attempt, Card, Order, Promo, Shop, Stock, User
 from app.routers import auth as auth_router
 from app.seed import DEMO_EMAIL, fill_demo, seed, seed_catalog
 from test_auth import PASSWORD, register
@@ -55,6 +55,14 @@ async def test_demo_creates_and_signs_in(client):
         assert user.is_demo and user.password_hash.startswith("$argon2")
         tracks = await s.scalars(select(Order.tracking_number).where(Order.user_id == user.id))
         assert all(re.fullmatch(r"[A-Z]{2}\d{9,10}[A-Z]{2}", t) for t in tracks)
+
+
+async def test_demo_gets_its_own_shelves_with_the_account(client):
+    body = await demo(client)
+    async with session_factory() as s:
+        shared = await s.scalar(select(func.count()).select_from(Stock).where(Stock.user_id.is_(None)))
+        uid = await s.scalar(select(User.id).where(User.email == body["email"]))
+        assert shared > 100 and await s.scalar(select(func.count()).select_from(Stock).where(Stock.user_id == uid)) == shared
 
 
 async def test_two_demos_are_isolated(client):
