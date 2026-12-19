@@ -108,7 +108,7 @@ SHOP_PRODUCTS = {
         ("Wireless earbuds", "electronics", "Wireless earbuds with a charging case.", {"Color": ["White", "Graphite"]}, 79),
         ("Power bank", "electronics", "Power bank, 10,000 mAh.", {"Color": ["Beige", "Grey"]}, 29),
         ("Wireless charging pad", "electronics", "15 W wireless charging pad.", {}, 35),
-        ("microSD card", "electronics", "microSD memory card.", {"Capacity": ["64 GB", "128 GB"]}, [12, 19]),
+        ("USB flash drive", "electronics", "USB flash drive for photos and files.", {"Capacity": ["64 GB", "128 GB"]}, [12, 19]),
     ],
 }
 

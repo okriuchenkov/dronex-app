@@ -313,7 +313,7 @@ $16) · Cat toy mice, set of 3 ($6).
 
 **Samsung Service Center**: USB-C fast charger 25 W (White / Black, $19) · USB-C cable (1 m / 2 m, $9 / $13) ·
 Wireless earbuds (White / Graphite, $79) · Power bank 10,000 mAh (Beige / Grey, $29) · Wireless charging pad 15 W
-($35) · microSD card (64 GB / 128 GB, $12 / $19).
+($35) · USB flash drive (64 GB / 128 GB, $12 / $19).
 
 ### Photos
 
