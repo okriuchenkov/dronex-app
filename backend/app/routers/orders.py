@@ -15,6 +15,7 @@ from sqlalchemy.exc import IntegrityError
 
 from app import clock, fleet, flight, limits, mono, order_actions, orders, payments
 from app.auth import CurrentUser
+from app.cart import CartOut
 from app.db import SessionDep
 from app.errors import ApiError
 from app.limits import Rule, client_ip
@@ -291,6 +292,7 @@ async def pay(order_id: str, body: PayIn, request: Request, user: CurrentUser, d
         return await pay_mono(order_id, body, request, user, db)
     # Before the order's lock (hit commits); refused requests count too, as on the mono path.
     await limits.hit(db, [(DEMO_CARD, str(user.id)), (DEMO_CARD_IP, client_ip(request))])
+    await order_actions.rearm(db, user, order_id)  # commits: the shelf locks are gone before the fleet's
     # Row lock: a second payment of the same order waits here and then sees it paid.
     order = await own(db, order_id, user, lock=True)
     not_payable(order)
@@ -314,6 +316,8 @@ async def pay_mono(order_id: str, body: PayIn, request: Request, user, db: Sessi
         raise ApiError(503, "Payments are not available")
     if (await own(db, order_id, user)).payment_status != "pending":  # giving back a live invoice is not limited
         await limits.hit(db, [(MONO_INVOICE, str(user.id)), (MONO_INVOICE_IP, client_ip(request))])  # commits
+        # Commits, so no shelf lock is held while mono is called below. A pending order holds while its invoice is open.
+        await order_actions.rearm(db, user, order_id)
     # Held while mono creates the invoice: a parallel Pay waits here, then gets the same page (Review Focus 5).
     order = await own(db, order_id, user, lock=True)
     if order.payment_status == "pending":
@@ -369,6 +373,16 @@ async def payment_check(order_id: str, user: CurrentUser, db: SessionDep) -> Ord
 @router.post("/{order_id}/cancel")
 async def cancel(order_id: str, user: CurrentUser, db: SessionDep) -> OrderOut:
     """Cancel with a full refund while the drone is still at the shop (now < departs_at). The promo is not given back.
-    Demo card: refunded at once. mono: mono is asked to refund; "cancelling" till its answer (payments.apply_mono)."""
-    order = await order_actions.cancel(db, user, order_id)
+    Demo card: refunded at once. mono: mono is asked to refund; "cancelling" till its answer (payments.apply_mono).
+    An order of goods never paid (M6b) is dropped instead: no payment, no refund (order_actions.cancel_unpaid).
+    A delivery-only order (no lines) answers as before."""
+    o = await own(db, order_id, user)  # no lock: each action takes the order's own
+    unpaid_goods = o.paid_at is None and bool(o.items)
+    order = await (order_actions.cancel_unpaid if unpaid_goods else order_actions.cancel)(db, user, order_id)
     return out(order, await db.get(Shop, order.shop_id))
+
+
+@router.post("/{order_id}/back-to-cart")
+async def back_to_cart(order_id: str, user: CurrentUser, db: SessionDep) -> CartOut:
+    """The goods of an unpaid order no longer fit: cancel it and put its lines that are still available in the cart."""
+    return await order_actions.back_to_cart(db, user, order_id)

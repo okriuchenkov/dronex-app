@@ -803,3 +803,72 @@ async def test_address_change_while_mono_creates_the_invoice_waits_and_is_refuse
     o = await row(order_id)
     assert (o.payment_status, o.address, o.amount, o.version) == ("pending", seen.address, seen.amount, 1)
     assert len(fake.created) == 1 and fake.created[0]["amount"] == payments.uah_kop(payments.total_usd(seen))
+
+
+@pytest.mark.parametrize("end", ["failure", "expired"])
+async def test_pending_order_holds_past_held_until_and_a_closed_invoice_gives_back(client, clock, fake, end):
+    """M6b: an open invoice holds the goods with no time bound of its own; a Pay over it does not re-arm the hold
+    and a cancel is refused. mono's failure or expiry gives the goods back."""
+    from app.seed import seed_catalog
+    from test_cart import PARA10, add, rows
+    from test_checkout import checkout, never_oversold, set_stock
+    async with session_factory() as s, s.begin():
+        await seed_catalog(s)
+    clock.set(NOW)
+    [para] = await rows(*PARA10)
+    await set_stock(para, quantity=1)
+    await register(client, "a@x.io")
+    await add(client, para)
+    order_id = (await checkout(client)).json()["id"]
+    r = await pay_mono(client, order_id)
+    assert r.status_code == 200, r.text
+    inv = r.json()["pageUrl"].rsplit("/", 1)[1]
+    held = (await row(order_id)).held_until
+    r = await cancel(client, order_id)
+    assert (r.status_code, r.json()["message"]) == (409, "This order is being paid")
+    clock.set(held + timedelta(minutes=5))
+    assert (await pay_mono(client, order_id)).json()["pageUrl"].endswith(inv)
+    assert (await row(order_id)).held_until == held  # pending: no re-arm
+    await register(client, "b@x.io")
+    await add(client, para)
+    assert (await checkout(client)).status_code == 409  # still held by the open invoice
+    assert (await webhook(client, fake, invoice(inv, end, 3))).status_code == 200
+    assert (await checkout(client)).status_code == 201
+    await never_oversold()
+
+
+async def test_no_shelf_lock_while_mono_creates_the_invoice(client, clock, fake, monkeypatch):
+    """M6b: the re-arm commits before mono is called, so another user's checkout of the same shelf row does not wait
+    for mono. Events, not sleeps, order the steps."""
+    from app.seed import seed_catalog
+    from test_cart import PARA10, add, rows
+    from test_checkout import checkout, never_oversold, set_stock
+    from test_me import other_client
+    async with session_factory() as s, s.begin():
+        await seed_catalog(s)
+    clock.set(NOW)
+    [para] = await rows(*PARA10)
+    await set_stock(para, quantity=2)
+    await register(client, "a@x.io")
+    await add(client, para)
+    order_id = (await checkout(client)).json()["id"]
+    real, loop = fake.__call__, asyncio.get_running_loop()
+    entered, release = asyncio.Event(), asyncio.Event()
+
+    def held(method, path, body=None):  # runs in a worker thread, like the real HTTP call
+        if path == "/api/merchant/invoice/create":
+            loop.call_soon_threadsafe(entered.set)
+            asyncio.run_coroutine_threadsafe(release.wait(), loop).result(timeout=10)
+        return real(method, path, body)
+
+    monkeypatch.setattr(mono, "_call", held)
+    paying = asyncio.create_task(pay_mono(client, order_id))
+    await asyncio.wait_for(entered.wait(), 10)  # mono is being called now
+    async with other_client() as b:
+        await register(b, "b@x.io")
+        await add(b, para)
+        r = await asyncio.wait_for(checkout(b), 5)  # would wait for the shelf lock if pay held it
+        assert r.status_code == 201, r.text
+    release.set()
+    assert (await paying).status_code == 200
+    await never_oversold()

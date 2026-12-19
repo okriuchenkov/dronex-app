@@ -100,7 +100,7 @@ async def checkout(db: AsyncSession, user, a: AddressIn, key: uuid.UUID | None) 
               "available": left[i]} for i, ln in zip(ids, c.lines) if ln.quantity > left[i]]
     if short:
         await db.rollback()  # the locks go now, not when the session closes
-        raise ApiError(409, "Some items are no longer available", code="out_of_stock", extra={"lines": short})
+        raise out_of_stock(short)
     items = [OrderItem(stock_id=i, quantity=ln.quantity, product=ln.product, variant=ln.variant,
                        unit_price=shelves[i].price) for i, ln in zip(ids, c.lines)]
     order = Order(user_id=user.id, shop_id=shop.id, tracking_number=track, address=a.label, lng=a.lng, lat=a.lat,
@@ -111,6 +111,33 @@ async def checkout(db: AsyncSession, user, a: AddressIn, key: uuid.UUID | None) 
     await db.execute(delete(CartItem).where(CartItem.user_id == user.id))
     await db.commit()
     return order
+
+
+def out_of_stock(lines: list[dict]) -> ApiError:
+    return ApiError(409, "Some items are no longer available", code="out_of_stock", extra={"lines": lines})
+
+
+async def rearm(db: AsyncSession, user, order_id: str) -> None:
+    """The first step of every payment, in a short transaction of its own (commits): an unpaid order with lines holds
+    its goods for another HOLD. Locks: the order, then its shelf rows; the clock is read after them. A hold that is
+    over counts the stock again: not enough is 409 out_of_stock and the order stays unpaid. Anything else (paid,
+    pending, no lines) changes nothing and lets the payment answer as today."""
+    order = await own(db, order_id, user, lock=True)
+    ids = [it.stock_id for it in order.items]
+    if order.payment_status != "unpaid" or not ids:
+        await db.commit()  # the order's lock goes now (a rollback would expire `user` for the payment after it)
+        return
+    await stock.lock(db, ids)
+    now = clock.now()
+    if order.held_until <= now:
+        left = await stock.available(db, ids, now, exclude_order=order.id)
+        short = [{"stockId": str(it.stock_id), "product": it.product, "variant": it.variant, "requested": it.quantity,
+                  "available": left[it.stock_id]} for it in order.items if it.quantity > left[it.stock_id]]
+        if short:
+            await db.rollback()
+            raise out_of_stock(short)
+    order.held_until = now + stock.HOLD
+    await db.commit()
 
 
 async def own(db: AsyncSession, order_id: str, user, lock: bool = False) -> Order:
@@ -181,3 +208,36 @@ async def cancel(db: AsyncSession, user, order_id: str) -> Order:
     db.add(refund)
     await db.commit()
     return order
+
+
+async def cancel_unpaid(db: AsyncSession, user, order_id: str) -> Order:
+    """Drop an order that was never paid (M6b): no payment row, no refund, and its goods are free at once; giving
+    back takes no shelf lock. A second press gives the order as it is. Not the M6 agent's `cancel`. Commits."""
+    order = await own(db, order_id, user, lock=True)
+    if order.payment_status == "pending":
+        raise ApiError(409, "This order is being paid")
+    if order.payment_status == "unpaid":
+        order.payment_status = "cancelled"
+    elif order.payment_status != "cancelled" or order.paid_at is not None:
+        raise ApiError(409, "This order has already been paid")  # paid since the router looked
+    await db.commit()
+    return order
+
+
+async def back_to_cart(db: AsyncSession, user, order_id: str) -> CartOut:
+    """"Back to the cart" when the goods no longer fit at payment: the unpaid order is cancelled and the cart becomes
+    its lines that are still available, each at most what is left (and 10); lines with nothing left go. The cart holds
+    nothing, so no shelf lock. Locks: the user's row (cart.lock), then the order. Commits."""
+    await cart.lock(db, user)
+    order = await own(db, order_id, user, lock=True)
+    if order.payment_status == "pending":
+        raise ApiError(409, "This order is being paid")
+    if order.payment_status != "unpaid" or not order.items:
+        raise ApiError(409, "Only an unpaid order of goods can go back to the cart")
+    order.payment_status = "cancelled"
+    left = await stock.available(db, [it.stock_id for it in order.items], clock.now(), exclude_order=order.id)
+    await db.execute(delete(CartItem).where(CartItem.user_id == user.id))
+    db.add_all(CartItem(user_id=user.id, stock_id=it.stock_id, quantity=n) for it in order.items
+               if (n := min(it.quantity, left[it.stock_id], cart.MAX_QUANTITY)) > 0)
+    await db.commit()
+    return await cart.get(db, user)
