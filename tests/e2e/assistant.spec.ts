@@ -358,6 +358,7 @@ test('add to cart: shops, the card, Confirm, the cart has it, Open cart', { tag:
   await expect(c.locator('img')).toHaveJSProperty('complete', true);
   await expect(c).not.toContainText(/undefined|null/);
   await expect(c.getByRole('button', { name: 'Don’t add' })).toBeEnabled();
+  await expect(page.getByRole('link', { name: 'Open cart' })).toHaveCount(0); // no pill before Confirm
   await shot(page, 'assistant-card-add-to-cart');
 
   await c.getByRole('button', { name: 'Add to cart' }).click();

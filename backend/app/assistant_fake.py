@@ -61,7 +61,7 @@ def _m6b(q: str, results: dict) -> DeltaToolCalls | dict | None:
     if added := results.get("propose_add_to_cart"):
         if "result" not in added:
             return {"answer": f"I can't do that: {added['error']}", "intent": "other"}
-        return {"answer": "Press the button on the card to add it to your cart.", "intent": "other", "button": "cart"}
+        return {"answer": "Press the button on the card to add it to your cart.", "intent": "other"}
     if {"buy", "pay", "checkout"} & words:
         return {"answer": "I can't order or pay: checkout and payment are done on the cart screen.",
                 "intent": "payment", "button": "cart"}
