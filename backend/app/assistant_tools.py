@@ -105,7 +105,8 @@ async def get_order_payments(ctx: RunContext[Deps], order: str) -> dict:
     d = ctx.deps
     rows = await d.db.scalars(select(Payment).where(Payment.order_id == row[0].id, Payment.user_id == d.user_id)
                               .order_by(Payment.created_at, Payment.kind))
-    return {"id": str(row[0].id), "trackingNumber": row[0].tracking_number, "payments": [{"kind": p.kind, "provider": p.provider, "amount": float(p.amount_usd), "status": p.status,
+    return {"id": str(row[0].id), "trackingNumber": row[0].tracking_number,
+            "payments": [{"kind": p.kind, "provider": p.provider, "amount": float(p.amount_usd), "status": p.status,
                           "at": _time(d, p.created_at)} for p in rows]}
 
 
