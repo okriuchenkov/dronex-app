@@ -17,8 +17,10 @@ import s from './AssistantPage.module.css';
 const SUGGESTIONS = ['Where is my parcel?', 'Why is it late?', 'Can I still cancel?', 'What did I pay?'];
 const LIMITS = ['assistant_user_limit', 'assistant_ip_limit', 'assistant_service_limit', 'assistant_resting'];
 
-type Item = Omit<AssistantMessage, 'id' | 'createdAt'> & { id: string; pending?: boolean; since?: number }; // since: when a live card arrived (a stored one has createdAt)
+type Item = Omit<AssistantMessage, 'id' | 'createdAt'> & { id: string; pending?: boolean; expiresAt?: number }; // expiresAt: this device's clock + the card's expiresInSeconds
 interface Problem { code: string; message: string; question?: string; cut?: boolean } // cut: a partial answer is on screen
+
+const deadline = (a: ActionOut | null) => (a ? Date.now() + a.expiresInSeconds * 1000 : undefined);
 
 const Avatar = ({ big }: { big?: boolean }) => (
   <span className={`${s.av} ${big ? s.big : ''}`} data-theme="dark"><Icon src="/icons/drone.svg" size={big ? 36 : 20} /></span>
@@ -44,7 +46,7 @@ export const AssistantPage = ({ initial }: { initial: string }) => {
   useEffect(() => {
     if (stored && !loaded.current) {
       loaded.current = true;
-      setItems(stored.map((m) => ({ ...m, since: m.action ? Date.parse(m.createdAt) : undefined })));
+      setItems(stored.map((m) => ({ ...m, expiresAt: deadline(m.action) })));
     }
   }, [stored]);
   useEffect(() => () => abort.current?.abort(), []);
@@ -84,8 +86,9 @@ export const AssistantPage = ({ initial }: { initial: string }) => {
       else if (e.type === 'sources') patch((m) => ({ ...m, sources: e.sources }));
       else if (e.type === 'confirm') {
         const action: ActionOut = e; // the event is the action plus its type tag
-        patch((m) => ({ ...m, action, since: Date.now() }));
-        setAnnounce(action.card.title);
+        patch((m) => ({ ...m, action, expiresAt: deadline(action) }));
+        setAnnounce(''); // clear first: a second card with the same title is read out again
+        setTimeout(() => setAnnounce(`${action.card.title}${action.kind === 'change_address' ? `, order ${action.card.trackingNumber}` : ''}`), 50);
       }
       else if (e.type === 'done') patch((m) => ({ ...m, text: e.text, pending: false })); // the stored answer, not the streamed one
       else if (e.type === 'error') {
@@ -101,10 +104,13 @@ export const AssistantPage = ({ initial }: { initial: string }) => {
 
   // a decided card: the server added its result message to the chat, so read the conversation again (not mid-turn: the live bubble has no stored id)
   const setAction = (id: string, action: ActionOut) => {
-    setItems((all) => all.map((m) => (m.id === id ? { ...m, action } : m)));
+    setItems((all) => all.map((m) => (m.id === id ? { ...m, action, expiresAt: deadline(action) } : m)));
     if (action.status === 'pending' || action.status === 'running' || busy.current) return;
-    listMessages().then((all) => { if (!busy.current) setItems(all.map((m) => ({ ...m, since: m.action ? Date.parse(m.createdAt) : undefined }))); }, () => {});
+    listMessages().then((all) => { if (!busy.current) setItems(all.map((m) => ({ ...m, expiresAt: deadline(m.action) }))); }, () => {});
   };
+
+  // the countdown ended on this device: no buttons, and no request (the server decides on a press)
+  const expire = (id: string) => setItems((all) => all.map((m) => (m.id === id && m.action ? { ...m, action: { ...m.action, status: 'expired' } } : m)));
 
   async function clear() {
     setClearing(true);
@@ -181,7 +187,7 @@ export const AssistantPage = ({ initial }: { initial: string }) => {
               </div>
             )}
           </div>
-          {m.action && <ActionCard action={m.action} since={m.since ?? 0} onChange={(a) => setAction(m.id, a)} />}
+          {m.action && <ActionCard action={m.action} expiresAt={m.expiresAt ?? 0} onChange={(a) => setAction(m.id, a)} onExpire={() => expire(m.id)} />}
           </Fragment>
         ))}
         {problem && (notice ? (

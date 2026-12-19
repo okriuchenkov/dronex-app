@@ -712,6 +712,8 @@ export interface components {
             lines: components["schemas"]["LineOut"][];
             /** Message */
             message: string | null;
+            /** Expiresinseconds */
+            expiresInSeconds: number;
         };
         /** AddressChangeIn */
         AddressChangeIn: {

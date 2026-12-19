@@ -1,6 +1,7 @@
 import asyncio
 import json
 import logging
+import math
 import time
 import uuid
 from datetime import datetime, timedelta
@@ -97,13 +98,16 @@ class ActionOut(Api):
     card: dict
     lines: list[LineOut]  # one per order, once done
     message: str | None  # failed: what the user should do
+    expires_in_seconds: int  # pending: the time left for the button, at response time; 0 otherwise
 
 
 def _action_out(a: AssistantAction) -> ActionOut:
-    status = assistant_actions.shown(a, clock.now())
+    now = clock.now()
+    status = assistant_actions.shown(a, now)
     return ActionOut(id=str(a.id), kind=a.kind, status=status, card=a.card,
                      lines=(a.result or []) if status == "done" else [],
-                     message=assistant_actions.CHECK if status == "failed" else None)
+                     message=assistant_actions.CHECK if status == "failed" else None,
+                     expires_in_seconds=max(0, math.ceil((a.expires_at - now).total_seconds())) if status == "pending" else 0)
 
 
 class MessageOut(Api):

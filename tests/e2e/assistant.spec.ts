@@ -172,7 +172,7 @@ test('change an address in the chat: the card, the button, the new total in the 
   const c = card(page, /^Address change, order /);
   await expect(c).toBeVisible(wait);
   await expect(page.getByLabel('Message')).toBeFocused(); // the card does not take focus from the input
-  await expect(page.getByRole('status').filter({ hasText: 'Address change: press the button' })).toBeAttached(); // read out by the live region
+  await expect(page.getByRole('status').filter({ hasText: 'Address change, order' })).toBeAttached(); // read out by the live region
   await expect(c.getByText('Only a button confirms this. Writing “yes” in the chat does nothing.')).toBeVisible();
   await expect(c.getByText('Flight time')).toBeVisible();
   await expect(c.getByRole('button', { name: 'Keep as is' })).toBeEnabled();
@@ -251,14 +251,13 @@ test('cancel two waiting orders with one button: two refunds in the transactions
   }
 });
 
-const stored = (id: string, minutesAgo: number, status: string, extra = {}) => ({
+const stored = (id: string, minutesAgo: number, status: string, expiresInSeconds = 0) => ({
   id: `m-${id}`, role: 'assistant', text: 'Press the button on the card to confirm.', button: null, sources: [],
   createdAt: new Date(Date.now() - minutesAgo * 60_000).toISOString(),
   action: {
-    id: `a-${id}`, kind: 'change_address', status, lines: [], message: null,
+    id: `a-${id}`, kind: 'change_address', status, lines: [], message: null, expiresInSeconds,
     card: { title: 'Address change', orderId: 'o1', trackingNumber: 'FD554385773PW', shop: 'Colson Patisserie', category: 'food', from: '34 Worth St, New York', to: '26 Wall St, New York', now: { flightMinutes: 9, total: 24.84 }, new: { flightMinutes: 14, total: 29.35 }, takeoffInMinutes: 4 },
   },
-  ...extra,
 });
 
 test('the card: the waiting line, the last-minute timer, an expired card, sources', { tag: '@screens' }, async ({ page }) => {
@@ -267,9 +266,11 @@ test('the card: the waiting line, the last-minute timer, an expired card, source
     { id: 'u1', role: 'user', text: 'Can I cancel after takeoff?', button: null, sources: [], action: null, createdAt: new Date(Date.now() - 9 * 60_000).toISOString() },
     { id: 'u2', role: 'assistant', text: 'No. You can cancel only until the drone takes off.', button: null, sources: ['Weather and delays', 'Cancelling and refunds'], action: null, createdAt: new Date(Date.now() - 9 * 60_000).toISOString() },
     stored('old', 20, 'expired'),
-    stored('new', 4.8, 'pending'),
+    stored('new', 4.8, 'pending', 12),
   ];
-  await page.route('**/api/assistant/messages', (r) => r.fulfill({ json: messages }));
+  let gets = 0;
+  await page.route('**/api/assistant/messages', (r) => { gets++; return r.fulfill({ json: messages }); }); // the server keeps saying "pending"
+  await page.clock.install();
   await page.goto('/assistant');
   await expect(page.getByText('From the rules: Weather and delays, Cancelling and refunds')).toBeVisible();
   const [old, open] = [page.getByRole('region', { name: /Address change/ }).first(), page.getByRole('region', { name: /Address change/ }).last()];
@@ -279,8 +280,13 @@ test('the card: the waiting line, the last-minute timer, an expired card, source
   await expect(open.getByText('All drones are busy. Takeoff in about 4 min.')).toBeVisible();
   await expect(open.getByRole('timer')).toContainText(/Expires in 0:[0-3]\d/);
   await shot(page, 'assistant-card-states');
-  await expect(open.getByRole('status').filter({ hasText: 'This request has expired' })).toBeVisible({ timeout: 25_000 }); // the countdown ends: no buttons
+  const before = gets;
+  await page.clock.runFor(13_000); // the countdown ends here while the server still says "pending": no buttons, and no request
+  await expect(open.getByRole('status').filter({ hasText: 'This request has expired' })).toBeVisible();
   await expect(open.getByRole('button')).toHaveCount(0);
+  await page.clock.runFor(10_000);
+  await expect(open.getByRole('button')).toHaveCount(0);
+  expect(gets).toBe(before);
 });
 
 test('a question the rules do not cover shows no sources', async ({ page }) => {
@@ -316,4 +322,20 @@ test('sources are plain text under the answer', { tag: '@screens' }, async ({ pa
   await expect(page.getByText('From the rules: Weather and delays, Cancelling and refunds')).toBeVisible();
   await expect(page.getByRole('link', { name: /Weather/ })).toHaveCount(0);
   await shot(page, 'assistant-sources');
+});
+
+test('both buttons are locked while the request runs', async ({ page }) => {
+  await tryDemo(page);
+  await page.goto('/assistant');
+  await send(page, ADDRESS);
+  const c = card(page, /^Address change, order /);
+  await expect(c).toBeVisible(wait);
+  let release!: () => void;
+  const gate = new Promise<void>((res) => { release = res; });
+  await page.route('**/api/assistant/actions/*', async (r) => { await gate; await r.continue(); });
+  await c.getByRole('button', { name: 'Change address' }).click();
+  await expect(c.getByRole('button', { name: 'Changing…' })).toBeDisabled();
+  await expect(c.getByRole('button', { name: 'Keep as is' })).toBeDisabled();
+  release();
+  await expect(c.getByRole('status')).toContainText('Address changed');
 });

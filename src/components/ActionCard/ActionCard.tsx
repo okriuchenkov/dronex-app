@@ -9,7 +9,6 @@ import { WaitingLine } from '../WaitingLine/WaitingLine';
 
 import s from './ActionCard.module.css';
 
-const TTL = 5 * 60_000; // the server's AssistantAction TTL: the button works this long
 const usd = (n: number) => `$${n.toFixed(2)}`;
 const mins = (m: number) => (m < 60 ? `${m} min` : `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ''}`);
 const clock = (ms: number) => `${Math.floor(ms / 60_000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, '0')}`;
@@ -41,17 +40,18 @@ function outcome(a: ActionOut): { tone: Tone; title: string; text: string } {
 
 interface Props {
   action: ActionOut;
-  since: number; // when the card was proposed (ms): the countdown runs from it
-  onChange: (a: ActionOut) => void;
+  expiresAt: number; // ms on this device's clock: Date.now() + the server's expiresInSeconds when the card arrived
+  onChange: (a: ActionOut) => void; // a state that came from the server
+  onExpire: () => void; // the countdown ended here: the card hides its buttons, nothing is fetched
 }
 
 // The confirmation card of the chat: the server's text, never the model's. Only the buttons confirm.
-export const ActionCard = ({ action, since, onChange }: Props) => {
+export const ActionCard = ({ action, expiresAt, onChange, onExpire }: Props) => {
   const [busy, setBusy] = useState<'yes' | 'no'>();
   const [lost, setLost] = useState(false);
   const [now, setNow] = useState(() => Date.now());
   const waiting = action.status === 'pending';
-  const left = since + TTL - now;
+  const left = expiresAt - now;
 
   // the answer may be lost (network) or the server still running: read the state again, never press for the user
   async function refresh(): Promise<ActionOut | undefined> {
@@ -80,7 +80,7 @@ export const ActionCard = ({ action, since, onChange }: Props) => {
     const t = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(t);
   }, [waiting]);
-  useEffect(() => { if (waiting && left <= 0 && !busy) onChange({ ...action, status: 'expired' }); }, [waiting, left, busy, action, onChange]);
+  useEffect(() => { if (waiting && left <= 0 && !busy) onExpire(); }, [waiting, left, busy, onExpire]);
   useEffect(() => { // a stored card that was still running
     if (action.status !== 'running') return;
     const t = setInterval(refresh, 2000);

@@ -119,7 +119,7 @@ async def test_cancel_refunds_in_full_and_ends_the_thread(client, clock):
     assert r.status_code == 200, r.text
     total = float((await row(o)).amount + (await row(o)).taxes)
     assert r.json() == {"id": a, "kind": "cancel", "status": "done", "card": {"title": "what the user sees"},
-                        "message": None,
+                        "message": None, "expiresInSeconds": 0,
                         "lines": [{"orderId": o, "ok": True, "text": f"${total:.2f} refunded.", "amount": total}]}
     [refund] = await refunds(o)
     assert float(refund.amount_usd) == total and (await row(o)).payment_status == "cancelled"
