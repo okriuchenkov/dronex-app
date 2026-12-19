@@ -363,7 +363,7 @@ async def test_address_change_through_the_chat_and_the_button(client, clock):
     assert r.json()["status"] == "done" and r.json()["lines"][0]["ok"], r.text
     after = await row(str(unpaid.id))
     assert after.address == "26 Wall St, New York" and after.version == unpaid.version + 1
-    total = float(after.amount + after.taxes)
+    total = float(after.goods_total + after.amount + after.taxes)
     assert total == card["card"]["new"]["total"]
     assert (await client.get("/api/assistant/messages")).json()[-1]["text"] == (
         f"Done. {unpaid.tracking_number} now goes to 26 Wall St, New York. The new total is ${total:,.2f}.")

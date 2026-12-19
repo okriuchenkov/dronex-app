@@ -7,15 +7,20 @@ import httpx
 import pytest
 from sqlalchemy import delete, func, select
 
+from app import clock, payments, stock
 from app import demo as demo_module
 from app.db import session_factory
 from app.limits import Rule
 from app.main import app
-from app.models import Attempt, Card, Order, Promo, Shop, Stock, User
+from app.models import Attempt, Card, Order, OrderItem, Payment, Product, Promo, Shop, Stock, User, Variant
 from app.routers import auth as auth_router
 from app.seed import DEMO_EMAIL, fill_demo, seed, seed_catalog
+from app.seed_data import SHOWCASE
+from app.stock import HOLD
+from helpers import assert_never_oversold
 from test_auth import PASSWORD, register
 from test_me import send
+from test_orders import WORTH
 
 EMAIL = re.compile(r"demo-[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}@demo\.dronex\.invalid")
 
@@ -180,3 +185,89 @@ async def test_demo_has_past_wind(client):
         await seed("demo-pass-1")
         julia = await s.scalar(select(Order).where(Order.tracking_number == "FG345633445PN"))
         assert julia.events != [{"at": 0.01, "kind": "wind", "delayS": 90}]
+
+
+async def seeded_lines(s, user_id):
+    """Each of the user's orders with its lines, each line with the shelf row it took."""
+    orders = list(await s.scalars(select(Order).where(Order.user_id == user_id)))
+    rows = {r.id: r for r in await s.scalars(select(Stock).where(Stock.id.in_(
+        [i.stock_id for o in orders for i in o.items])))}
+    return orders, rows
+
+
+async def assert_lines(s, user_id, owner):
+    orders, rows = await seeded_lines(s, user_id)
+    assert len(orders) == 24
+    names = dict((await s.execute(select(Variant.id, Product.name).join(Product, Product.id == Variant.product_id))).all())
+    labels = dict((await s.execute(select(Variant.id, Variant.label))).all())
+    for o in orders:
+        assert 1 <= len(o.items) <= 3, o.tracking_number
+        for i in o.items:
+            row = rows[i.stock_id]
+            assert row.user_id == owner and row.shop_id == o.shop_id  # its own shop, on the right shelves
+            assert (i.product, i.variant, i.unit_price) == (names[row.variant_id], labels[row.variant_id], row.price)
+        assert o.goods_total == sum(i.unit_price * i.quantity for i in o.items) > 0
+        pays = list(await s.scalars(select(Payment).where(Payment.order_id == o.id)))
+        if o.payment_status == "unpaid":
+            assert not pays and o.held_until == o.created_at + HOLD
+        else:
+            assert [p.amount_usd for p in pays] == [payments.total_usd(o)]
+            assert payments.total_usd(o) == o.goods_total + o.amount - o.discount + o.taxes
+    await assert_never_oversold(s)
+
+
+async def test_a_guests_seeded_orders_have_lines_from_its_own_shelves(client):
+    body = await demo(client)
+    async with session_factory() as s:
+        uid = await s.scalar(select(User.id).where(User.email == body["email"]))
+        await assert_lines(s, uid, uid)
+    unpaid = next(o for o in (await client.get("/api/orders")).json() if o["status"] == "awaiting_payment")
+    assert unpaid["lines"] and unpaid["goods"] > 0
+    assert datetime.fromisoformat(unpaid["heldUntil"]) < datetime.now(UTC)  # "Reservation expired"; Pay re-arms it
+
+
+async def test_julias_seeded_orders_hold_shared_stock_seed_after_seed(client):
+    """Julia buys from the shared shelves; seeding again and again tops them up, so they are never oversold."""
+    for _ in range(3):
+        await seed("demo-pass-1")
+        async with session_factory() as s:
+            julia = await s.scalar(select(User.id).where(User.email == DEMO_EMAIL))
+            await assert_lines(s, julia, None)
+    for r in await rows_of(None):  # a seeded line never takes a showcase row ("4 left", "2 left", "Out of stock")
+        assert (r.shop, r.product, r.label) not in SHOWCASE or r.held == 0
+
+
+async def rows_of(owner):
+    async with session_factory() as s:
+        held = (select(OrderItem.stock_id, func.sum(OrderItem.quantity).label("n")).group_by(OrderItem.stock_id).subquery())
+        return (await s.execute(
+            select(Shop.name.label("shop"), Product.name.label("product"), Variant.label.label("label"),
+                   func.coalesce(held.c.n, 0).label("held"))
+            .select_from(Stock).join(Shop, Shop.id == Stock.shop_id).join(Variant, Variant.id == Stock.variant_id)
+            .join(Product, Product.id == Variant.product_id).outerjoin(held, held.c.stock_id == Stock.id)
+            .where(Stock.user_id.is_not_distinct_from(owner)))).all()
+
+
+async def test_a_guests_checkout_changes_no_other_shelves(client):
+    await seed("demo-pass-1")
+    a = await demo(client)
+    async with from_ip("10.0.0.2") as other:
+        await demo(other)
+    async with session_factory() as s:
+        me = await s.scalar(select(User.id).where(User.email == a["email"]))
+        theirs = select(Stock.id).where(Stock.user_id.is_distinct_from(me))
+        before = (await s.execute(select(Stock.id, Stock.quantity).where(Stock.id.in_(theirs)))).all()
+        others = [i for i, _ in before]
+        left = await stock.available(s, others, clock.now())
+        mine = await s.scalar(select(Stock.id).join(Variant, Variant.id == Stock.variant_id)
+                              .join(Product, Product.id == Variant.product_id)
+                              .where(Stock.user_id == me, Product.name == "Cough syrup").limit(1))
+    assert (await client.post("/api/cart/items", json={"stockId": str(mine), "quantity": 5})).status_code == 200
+    r = await client.post("/api/orders", json={"address": WORTH})
+    assert r.status_code == 201, r.text
+    async with session_factory() as s:
+        assert (await s.execute(select(Stock.id, Stock.quantity).where(Stock.id.in_(theirs)))).all() == before
+        assert await stock.available(s, others, clock.now()) == left
+        assert (await stock.available(s, [mine], clock.now()))[mine] == 30 - 5 - await s.scalar(
+            select(func.coalesce(func.sum(OrderItem.quantity), 0)).join(Order, Order.id == OrderItem.order_id)
+            .where(OrderItem.stock_id == mine, Order.payment_status == "paid"))

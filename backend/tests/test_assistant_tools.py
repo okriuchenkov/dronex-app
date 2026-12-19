@@ -127,7 +127,7 @@ async def test_cancelled_order(client, clock):
         pays = (await tools.get_order_payments(c, o.tracking_number))["payments"]
     assert [(p["kind"], p["provider"], p["status"]) for p in pays] == [
         ("payment", "demo_card", "reversed"), ("refund", "demo_card", "success")]
-    assert pays[0]["amount"] == 24.84 and pays[0]["at"]["time"] == "12:00 PM"
+    assert pays[0]["amount"] == 42.84 and pays[0]["at"]["time"] == "12:00 PM"  # goods 18 + 22 + 2.84
 
 
 async def test_times_in_zone(client, clock):
@@ -248,7 +248,7 @@ async def test_propose_address_change(client, clock):
     card = a.card
     assert (card["title"], card["orderId"], card["trackingNumber"]) == ("Address change", str(o.id), o.tracking_number)
     assert (card["from"], card["to"]) == (o.address, WALL["label"])  # the old address only on the card
-    assert card["now"]["total"] == float(o.amount + o.taxes) and card["new"]["total"] > 0
+    assert card["now"]["total"] == float(o.goods_total + o.amount + o.taxes) and card["new"]["total"] > 0
     assert card["now"]["flightMinutes"] >= 1 and card["takeoffInMinutes"] == 0
 
 
