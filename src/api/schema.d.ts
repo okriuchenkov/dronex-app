@@ -507,8 +507,30 @@ export interface paths {
          * Cancel
          * @description Cancel with a full refund while the drone is still at the shop (now < departs_at). The promo is not given back.
          *     Demo card: refunded at once. mono: mono is asked to refund; "cancelling" till its answer (payments.apply_mono).
+         *     An order of goods never paid (M6b) is dropped instead: no payment, no refund (order_actions.cancel_unpaid).
+         *     A delivery-only order (no lines) answers as before.
          */
         post: operations["cancel_api_orders__order_id__cancel_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/orders/{order_id}/back-to-cart": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Back To Cart
+         * @description The goods of an unpaid order no longer fit: cancel it and put its lines that are still available in the cart.
+         */
+        post: operations["back_to_cart_api_orders__order_id__back_to_cart_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2468,6 +2490,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["OrderOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    back_to_cart_api_orders__order_id__back_to_cart_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                order_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CartOut"];
                 };
             };
             /** @description Validation Error */

@@ -391,3 +391,23 @@ def test_user_fks_are_the_database_ones():
             return set(await s.scalars(text(
                 "SELECT conname FROM pg_constraint WHERE contype = 'f' AND confrelid = 'users'::regclass")))
     assert asyncio.run(names()) == USER_FKS
+
+
+async def test_deleting_an_account_with_an_unpaid_order_frees_its_goods(client):
+    """Review focus 4 (M6b): the goods of an unpaid order are free for others the moment the account is gone."""
+    from test_cart import PARA10, add, rows
+    from test_checkout import checkout, never_oversold, set_stock
+    async with session_factory() as s, s.begin():
+        await seed_catalog(s)
+    [para] = await rows(*PARA10)
+    await set_stock(para, quantity=1)
+    await register(client, "a@x.io")
+    await add(client, para)
+    assert (await checkout(client)).status_code == 201
+    async with other_client() as b:
+        await register(b, "b@x.io")
+        await add(b, para)
+        assert (await checkout(b)).status_code == 409
+        assert (await delete_me(client)).status_code == 204
+        assert (await checkout(b)).status_code == 201
+    await never_oversold()
