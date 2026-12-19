@@ -13,7 +13,7 @@ async function addCards(page: Page, cards: { brand: 'visa' | 'mastercard'; last4
 }
 const twoVisas = [{ brand: 'visa' as const, last4: '0055' }, { brand: 'visa' as const, last4: '8668' }];
 
-test('Julia sees her personal data, accounts and cards', async ({ page }) => {
+test('Julia sees her personal data, accounts and cards', { tag: '@screens' }, async ({ page }) => {
   await loginAs(page);
   await page.goto('/profile');
   await expect(page.getByText('Julia Mayer').first()).toBeVisible();
@@ -49,7 +49,7 @@ test('profile, edit profile and edit cards: a failed load says so and "Try again
   }
 });
 
-test('edit profile: errors (empty name, e-mail change needs the password), new name kept after reload', async ({ page }) => {
+test('edit profile: errors (empty name, e-mail change needs the password), new name kept after reload', { tag: '@screens' }, async ({ page }) => {
   const user = await signUp(page);
   await page.goto('/profile');
   await page.getByRole('link', { name: 'Edit personal information' }).click();
@@ -100,7 +100,7 @@ test('edit profile: errors (empty name, e-mail change needs the password), new n
   await expect.poll(() => menu.locator('img').evaluate((i: HTMLImageElement) => i.complete && i.naturalWidth)).toBeGreaterThan(0);
 });
 
-test('remove card is only marked until "Save changes"; leaving without saving removes nothing', async ({ page }) => {
+test('remove card is only marked until "Save changes"; leaving without saving removes nothing', { tag: '@screens' }, async ({ page }) => {
   await signUp(page);
   await addCards(page, twoVisas);
   await page.goto('/profile');
@@ -142,7 +142,7 @@ test('"Save changes" removes cards and moves the default; kept after reload', as
   await expect(page.getByRole('radio', { name: /8668/ })).toBeChecked();
 });
 
-test('remove all cards, saved with "Save changes", shows "Add credit card" after reload', async ({ page }) => {
+test('remove all cards, saved with "Save changes", shows "Add credit card" after reload', { tag: '@screens' }, async ({ page }) => {
   await signUp(page);
   await addCards(page, twoVisas);
   await page.goto('/profile/cards');
@@ -173,7 +173,7 @@ test('add card: the number from the hint adds a card', async ({ page }) => {
   await expect(page.getByText('4242')).toBeVisible();
 });
 
-test('add card: errors at the fields, only {holder, brand, last4, exp} leave the browser', async ({ page }) => {
+test('add card: errors at the fields, only {holder, brand, last4, exp} leave the browser', { tag: '@screens' }, async ({ page }) => {
   // Every request of the whole scenario: neither the number nor the CVV may appear in a URL or a body.
   const sent: { method: string; url: string; body: string }[] = [];
   page.on('request', (r) => sent.push({ method: r.method(), url: r.url(), body: r.postData() ?? '' }));
@@ -255,7 +255,7 @@ test('add card: errors at the fields, only {holder, brand, last4, exp} leave the
   }
 });
 
-test('edit cards: spinner while loading (no "Add credit card" flash), Mastercard shown with its logo', async ({ page }) => {
+test('edit cards: spinner while loading (no "Add credit card" flash), Mastercard shown with its logo', { tag: '@screens' }, async ({ page }) => {
   await signUp(page);
   await addCards(page, [{ brand: 'visa', last4: '0055' }, { brand: 'mastercard', last4: '4444' }]);
   let release = () => {};
@@ -327,7 +327,7 @@ const openDelete = async (page: Page) => {
   return dialog;
 };
 
-test('delete account: a wrong password stays at the field, the right one signs out and frees the e-mail', async ({ page }) => {
+test('delete account: a wrong password stays at the field, the right one signs out and frees the e-mail', { tag: '@screens' }, async ({ page }) => {
   const user = await signUp(page);
   await page.goto('/profile/edit');
   await expect(page.getByRole('button', { name: 'Save changes' })).toBeVisible();
@@ -364,7 +364,7 @@ test('delete account: a wrong password stays at the field, the right one signs o
   expect(again.status()).toBe(201); // the old e-mail is free again
 });
 
-test('delete account: a delivery on the way is refused with the server text', async ({ page }) => {
+test('delete account: a delivery on the way is refused with the server text', { tag: '@screens' }, async ({ page }) => {
   await signUp(page);
   const card = await newCard(page);
   await newOrder(page, { cardId: card.id }); // paid, not delivered yet
@@ -376,7 +376,7 @@ test('delete account: a delivery on the way is refused with the server text', as
   await shot(page, 'delete-account-refused');
 });
 
-test('delete account: the processing text and the limit text are shown as the server sends them', async ({ page }) => {
+test('delete account: the processing text and the limit text are shown as the server sends them', { tag: '@screens' }, async ({ page }) => {
   await signUp(page);
   const dialog = await openDelete(page);
   for (const [status, message] of [[409, 'A payment is still being processed. Try again in a few minutes.'], [429, 'Too many attempts. Try again in 10 minutes.']] as const) {
@@ -389,7 +389,7 @@ test('delete account: the processing text and the limit text are shown as the se
   }
 });
 
-test('delete account: the request in flight shows the busy state', async ({ page }) => {
+test('delete account: the request in flight shows the busy state', { tag: '@screens' }, async ({ page }) => {
   await signUp(page);
   const dialog = await openDelete(page);
   let release!: () => void;

@@ -5,7 +5,7 @@ import { DELIVERY_TIMEOUT, shot } from '../helpers';
 // The whole M2 path in one session, by clicks only, for a user who has just registered through the form (Julia is not changed):
 // register → profile → add a card → Order delivery → pay with a promo → track to Delivered → history → notification → log out.
 // Real clock: the server decides when the flight (FLIGHT_SCALE: seconds) ends.
-test('journey: register → card → order delivery → pay with promo → track to Delivered → history → notification → log out', async ({ page }) => {
+test('journey: register → card → order delivery → pay with promo → track to Delivered → history → notification → log out', { tag: '@screens' }, async ({ page }) => {
   test.slow(); // the whole path against the real API: Argon2 on sign-up, payment, a flight
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));

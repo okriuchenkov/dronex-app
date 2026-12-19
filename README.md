@@ -83,7 +83,7 @@ npx playwright install chromium       # once, for e2e
 npm run lint && npm run build && npm run test:e2e
 ```
 
-e2e starts the API and a separate database `dronex_e2e_<h>` itself and deletes it after the run. CI (`.github/workflows/ci.yml`) runs the same checks on every pull request: `backend` (pytest) and `web` (lint, build, e2e).
+e2e starts the API and a separate database `dronex_e2e_<h>` itself and deletes it after the run. It builds the app and tests the built one (`next start`); `PW_DEV=1 npm run test:e2e` runs against `next dev` instead, for debugging. Every test runs in the dark theme; tests tagged `@screens` (the ones that call `shot(...)`) also run in the light one. One theme only: `npm run test:e2e -- --project=dark` (or `--project=light`). CI (`.github/workflows/ci.yml`) runs the same checks on every pull request: `backend` (pytest) and `web` (lint, build, e2e).
 
 ### Email: Mailpit and Resend
 

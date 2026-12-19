@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 
 import { shot } from '../helpers';
 
-test('UI kit showcase', async ({ page }) => {
+test('UI kit showcase', { tag: '@screens' }, async ({ page }) => {
   await page.goto('/design-system');
   await expect(page.getByRole('button', { name: 'Pay $24.84' })).toBeVisible();
   const disabled = page.getByRole('button', { name: 'Disabled' });
