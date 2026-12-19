@@ -107,8 +107,9 @@ async def get_order_payments(ctx: RunContext[Deps], order: str) -> dict:
     rows = await d.db.scalars(select(Payment).where(Payment.order_id == row[0].id, Payment.user_id == d.user_id)
                               .order_by(Payment.created_at, Payment.kind))
     return {"id": str(row[0].id), "trackingNumber": row[0].tracking_number,
-            "payments": [{"kind": p.kind, "provider": PROVIDER_LABELS[p.provider], "amount": float(p.amount_usd), "status": p.status,
-                          "at": _time(d, p.created_at)} for p in rows]}
+            "payments": [{"kind": p.kind, "provider": PROVIDER_LABELS.get(p.provider, "card"),
+                          "amount": float(p.amount_usd), "status": p.status, "at": _time(d, p.created_at)}
+                         for p in rows]}
 
 
 async def list_promos(ctx: RunContext[Deps]) -> dict:

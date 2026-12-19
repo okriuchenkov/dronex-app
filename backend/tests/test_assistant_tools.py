@@ -115,7 +115,7 @@ async def test_cancellation_window(client, clock):
         assert (await tools.cancellation_status(c, delivered["id"]))["reason"] == "delivered"
 
 
-async def test_cancelled_order(client, clock):
+async def test_cancelled_order(client, clock, monkeypatch):
     clock.set(T0)
     me = await demo(client)
     o = by_prefix(await own_orders(me["email"]), "FD")
@@ -130,6 +130,9 @@ async def test_cancelled_order(client, clock):
     assert [(p["kind"], p["provider"], p["status"]) for p in pays] == [
         ("payment", "card", "reversed"), ("refund", "card", "success")]
     assert pays[0]["amount"] == 42.84 and pays[0]["at"]["time"] == "12:00 PM"  # goods 18 + 22 + 2.84
+    monkeypatch.delitem(tools.PROVIDER_LABELS, "demo_card")  # a code missing from the map is "card", not a KeyError
+    async with ctx(me["email"]) as c:
+        assert (await tools.get_order_payments(c, o.tracking_number))["payments"][0]["provider"] == "card"
 
 
 def test_provider_labels():  # the model repeats what it gets: never the internal codes (#316)
