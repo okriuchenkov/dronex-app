@@ -4,23 +4,24 @@ import logging
 import time
 import uuid
 from datetime import datetime, timedelta
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import StreamingResponse
-from pydantic import AfterValidator, Field
+from pydantic import AfterValidator, Field, StrictBool
 from pydantic_ai.exceptions import (ModelHTTPError, ModelQuotaExceededError, ModelRateLimitError, ModelUnavailableError,
                                     RunTimedOut, UsageLimitExceeded)
 from sqlalchemy import delete, select
 from sqlalchemy.exc import IntegrityError
 
-from app import assistant, clock, limits
+from app import assistant, assistant_actions, clock, limits
 from app.assistant import DeltaEvent, Deps, DoneEvent, StatusEvent
 from app.auth import CurrentUser
 from app.db import SessionDep, session_factory
 from app.errors import ApiError, user_gone
 from app.limits import Rule, client_ip
 from app.models import AssistantMessage, User
+from app.order_actions import parse_id
 from app.schemas import Api, Text
 from app.settings import settings
 
@@ -215,3 +216,37 @@ async def messages(user: AssistantUser, db: SessionDep) -> list[MessageOut]:
 async def clear(user: AssistantUser, db: SessionDep) -> None:
     await db.execute(delete(AssistantMessage).where(AssistantMessage.user_id == user.id))
     await db.commit()
+
+
+class DecisionIn(Api):
+    confirm: StrictBool  # the button: true = do it, false = keep as is
+
+
+class LineOut(Api):
+    order_id: str
+    ok: bool
+    text: str  # done: what happened; refused: the server's reason
+    amount: float | None  # cancel: refunded now (none while mono processes it); change_address: the new total
+
+
+class ActionOut(Api):
+    id: str
+    kind: Literal["change_address", "cancel"]
+    status: Literal["pending", "running", "done", "declined", "expired", "failed"]
+    card: dict
+    lines: list[LineOut]  # one per order, once done
+    message: str | None  # failed: what the user should do
+
+
+@router.post("/actions/{action_id}")
+async def decide(action_id: str, body: DecisionIn, user: AssistantUser, db: SessionDep) -> ActionOut:
+    """The card's button. No model request and no message limit. The action runs at most once: a second press, a
+    press after 5 minutes or after "Keep as is" runs nothing and answers the action's current state."""
+    aid = parse_id(action_id)
+    a = aid and await assistant_actions.decide(db, user.id, aid, body.confirm)
+    if not a:
+        raise ApiError(404, "Action not found")
+    status = assistant_actions.shown(a, clock.now())
+    return ActionOut(id=str(a.id), kind=a.kind, status=status, card=a.card,
+                     lines=(a.result or []) if status == "done" else [],
+                     message=assistant_actions.CHECK if status == "failed" else None)
