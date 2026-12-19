@@ -2,7 +2,7 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 
-import { decideAction, getCart, listMessages, useApi, type ActionOut, type Cart } from '@/api';
+import { decideAction, listMessages, type ActionOut } from '@/api';
 
 import { Icon } from '../Icon/Icon';
 import { categoryIcon } from '../ParcelCard/ParcelCard';
@@ -27,7 +27,8 @@ function outcome(a: ActionOut): { tone: Tone; title: string; text: string } {
     if (a.status === 'expired') return { tone: 'mute', title: 'This card expired', text: 'Ask again and I will make a new one.' };
     if (a.status === 'failed') return { tone: 'bad', title: 'Something went wrong', text: a.message ?? 'Check your cart.' };
     if (!lines[0]?.ok) return { tone: 'bad', title: 'Couldn’t add it', text: lines[0]?.text ?? 'Check your cart.' };
-    return { tone: 'ok', title: 'Added to the cart', text: `Added from ${a.card.shop}. Nothing is reserved until checkout.` };
+    const n = lines[0].items; // stored with the result (#335); a card from before has none
+    return { tone: 'ok', title: 'Added to the cart', text: `${n ? `Your cart has ${items(n)} from ${a.card.shop}.` : `Added from ${a.card.shop}.`} Nothing is reserved until checkout.` };
   }
   if (a.status === 'declined') return { tone: 'mute', title: 'Kept as is', text: 'Nothing was changed.' };
   if (a.status === 'expired') return { tone: 'mute', title: 'This request has expired', text: 'Nothing was changed. Ask again if you still need it.' };
@@ -46,33 +47,17 @@ function outcome(a: ActionOut): { tone: Tone; title: string; text: string } {
   return { tone: 'ok', title: only ? 'Order cancelled' : `${lines.length} orders cancelled`, text: only && !refunded ? lines[0].text : money };
 }
 
-const unitsOf = (c: Cart, shop: string) => (c.shop?.name === shop ? c.lines.reduce((n, l) => n + l.quantity, 0) || undefined : undefined);
 const items = (n: number) => `${n} ${n === 1 ? 'item' : 'items'}`;
-// The cart's count right now, only for a card confirmed on this screen (`confirmed`): the cart is read after the answer
-// and again after every change (useApi), so it never states a number from before. Cards from history have no number.
-const Held = ({ shop }: { shop: string }) => {
-  const { data } = useApi(() => getCart(), []);
-  const n = data && unitsOf(data, shop);
-  return <>{n ? `Your cart has ${items(n)} from ${shop}.` : `Added from ${shop}.`} Nothing is reserved until checkout.</>;
-};
-
-// What a replace removes: the cart now, again after every change (useApi refetches on invalidate()), only while the card waits.
-const Removes = ({ shop }: { shop: string }) => {
-  const { data } = useApi(() => getCart(), []);
-  const n = data && unitsOf(data, shop);
-  return <span>{n ? `${items(n)} will be removed.` : 'Its items will be removed.'}</span>;
-};
 
 interface Props {
   action: ActionOut;
   expiresAt: number; // ms on this device's clock: Date.now() + the server's expiresInSeconds when the card arrived
-  confirmed?: boolean; // Confirm was pressed on this screen (not a card from history): the done text may state the cart's count
-  onChange: (a: ActionOut, confirmedHere?: boolean) => void; // a state that came from the server
+  onChange: (a: ActionOut) => void; // a state that came from the server
   onExpire: () => void; // the countdown ended here: the card hides its buttons, nothing is fetched
 }
 
 // The confirmation card of the chat: the server's text, never the model's. Only the buttons confirm.
-export const ActionCard = ({ action, expiresAt, confirmed, onChange, onExpire }: Props) => {
+export const ActionCard = ({ action, expiresAt, onChange, onExpire }: Props) => {
   const [busy, setBusy] = useState<'yes' | 'no'>();
   const [lost, setLost] = useState(false);
   const sent = useRef(false); // state is a render behind: two fast clicks would both get through
@@ -95,7 +80,7 @@ export const ActionCard = ({ action, expiresAt, confirmed, onChange, onExpire }:
     setBusy(confirm ? 'yes' : 'no');
     setLost(false);
     try {
-      onChange(await decideAction(action.id, confirm), confirm);
+      onChange(await decideAction(action.id, confirm));
     } catch {
       const a = await refresh();
       if (!a || a.status === 'pending') setLost(true);
@@ -170,7 +155,7 @@ export const ActionCard = ({ action, expiresAt, confirmed, onChange, onExpire }:
           {!out && action.card.replacesCartFrom && (
             <div className={s.notice}>
               <Icon src="/icons/alert.svg" size={20} />
-              <div><b>Replaces your cart from {action.card.replacesCartFrom}</b><Removes shop={action.card.replacesCartFrom} /></div>
+              <div><b>Replaces your cart from {action.card.replacesCartFrom}</b><span>{action.card.replacesItems ? `${items(action.card.replacesItems)} will be removed.` : 'Its items will be removed.'}</span></div>
             </div>
           )}
           {!out && <p className={s.hint}>{action.card.note}.</p>}
@@ -191,7 +176,7 @@ export const ActionCard = ({ action, expiresAt, confirmed, onChange, onExpire }:
         <>
         <div className={`${s.res} ${s[out.tone]}`} role="status">
           <Icon src={TONE_ICON[out.tone]} size={22} />
-          <div><b>{out.title}</b><small>{isCart && out.tone === 'ok' && confirmed ? <Held shop={action.card.shop} /> : out.text}</small></div>
+          <div><b>{out.title}</b><small>{out.text}</small></div>
         </div>
         {isCart && out.tone === 'ok' && <Link href="/cart" className={`${s.btn} ${s.ghost}`}>Open cart</Link>}
         </>

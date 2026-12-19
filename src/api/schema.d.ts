@@ -1003,6 +1003,8 @@ export interface components {
             text: string;
             /** Amount */
             amount: number | null;
+            /** Items */
+            items?: number | null;
         };
         /** LoginIn */
         LoginIn: {

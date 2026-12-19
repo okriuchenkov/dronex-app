@@ -284,7 +284,8 @@ async def propose_add_to_cart(ctx: RunContext[Deps], product: str, variant: str,
     replaces = current if current and current.id != str(sh.id) else None
     card = {"title": "Add to cart", "product": p.name, "variant": v.label, "shop": sh.name, "image": p.image,
             "price": float(s.price), "quantity": quantity, "total": float(s.price * quantity),
-            "note": "Not reserved until checkout", "replacesCartFrom": replaces and replaces.name}
+            "note": "Not reserved until checkout", "replacesCartFrom": replaces and replaces.name,
+            "replacesItems": replaces and sum(q for _, q in cart.fingerprint(mine))}  # units the replace removes
     # replace: the shop whose cart the card names; the button replaces that cart only (assistant_actions._add_to_cart)
     d.proposal = ("add_to_cart", {"stock": str(sid), "quantity": quantity, "replace": replaces and replaces.id,
                                          "cart": replaces and cart.fingerprint(mine)}, card)
