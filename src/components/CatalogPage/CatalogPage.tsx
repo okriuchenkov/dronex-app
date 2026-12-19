@@ -85,8 +85,7 @@ export const CatalogPage = () => {
                 <Link href={`/catalog/${p.id}`} className={s.card}>
                   <span className={s.photo}><Image src={p.image} alt="" fill sizes="167px" /></span>
                   <span className={s.name}>{p.name}</span>
-                  {/* ponytail: the list API has no variant price range, so "from" is always true as a lower bound */}
-                  <b className={s.price}>from {usd(p.fromPrice)}</b>
+                  <b className={s.price}>{p.toPrice > p.fromPrice && 'from '}{usd(p.fromPrice)}</b>
                   <small className={s.shops}>{p.shopCount === 1 ? p.shopName : `${p.shopCount} shops`}</small>
                 </Link>
               </li>

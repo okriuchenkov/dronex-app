@@ -1220,6 +1220,8 @@ export interface components {
             image: string;
             /** Fromprice */
             fromPrice: number;
+            /** Toprice */
+            toPrice: number;
             /** Shopcount */
             shopCount: number;
             /** Shopname */
@@ -1320,6 +1322,8 @@ export interface components {
             name: string;
             /** Address */
             address: string;
+            /** Category */
+            category: string;
         };
         /** StageOut */
         StageOut: {

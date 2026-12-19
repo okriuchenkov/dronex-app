@@ -10,6 +10,7 @@ import { AppHeader } from '../AppHeader/AppHeader';
 import { EmptyState } from '../EmptyState/EmptyState';
 import { Icon } from '../Icon/Icon';
 import { LoadError } from '../LoadError/LoadError';
+import { categoryIcon, categoryName } from '../ParcelCard/ParcelCard';
 import { QuantityStepper } from '../QuantityStepper/QuantityStepper';
 import { Spinner } from '../Spinner/Spinner';
 
@@ -59,7 +60,8 @@ export const CartPage = () => {
           <>
             {cart.shop && (
               <div className={s.shop}>
-                <span className={s.shopText}><b>{cart.shop.name}</b><small>{cart.shop.address}</small></span>
+                <span className={s.disc} data-theme="dark"><Icon src={categoryIcon[cart.shop.category as keyof typeof categoryIcon]} size={26} /></span>
+                <span className={s.shopText}><b>{cart.shop.name}</b><small>{categoryName[cart.shop.category as keyof typeof categoryName]} · {cart.shop.address}</small></span>
               </div>
             )}
             <ul className={s.lines}>
