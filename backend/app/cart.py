@@ -35,6 +35,11 @@ class CartOut(Api):
     fits: bool  # false when a line wants more than is available: checkout is off
 
 
+def fingerprint(c: CartOut) -> list[list]:
+    """What a replace card promised to drop: the (stock id, quantity) lines, sorted."""
+    return sorted([ln.stock_id, ln.quantity] for ln in c.lines)
+
+
 async def lock(db: AsyncSession, user: User) -> None:
     """The cart lock: the user's row FOR NO KEY UPDATE (key_share without read). Inserts referencing users take
     FOR KEY SHARE, which it does not block."""
