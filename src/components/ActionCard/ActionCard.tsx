@@ -2,7 +2,7 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 
-import { decideAction, getCart, listMessages, type ActionOut } from '@/api';
+import { decideAction, getCart, listMessages, useApi, type ActionOut, type Cart } from '@/api';
 
 import { Icon } from '../Icon/Icon';
 import { categoryIcon } from '../ParcelCard/ParcelCard';
@@ -19,7 +19,7 @@ type Tone = 'ok' | 'bad' | 'mute';
 const TONE_ICON = { ok: '/icons/check-circle.svg', bad: '/icons/alert.svg', mute: '/icons/dash-circle.svg' };
 
 // What the footer says once the card is no longer waiting. Texts: docs/design/m6/notes.md.
-function outcome(a: ActionOut, items?: number): { tone: Tone; title: string; text: string } {
+function outcome(a: ActionOut, count?: number): { tone: Tone; title: string; text: string } {
   const lines = a.lines;
   const ok = lines.filter((l) => l.ok);
   if (a.kind === 'add_to_cart') { // texts: docs/design/m6b/notes.md
@@ -27,7 +27,7 @@ function outcome(a: ActionOut, items?: number): { tone: Tone; title: string; tex
     if (a.status === 'expired') return { tone: 'mute', title: 'This card expired', text: 'Ask again and I will make a new one.' };
     if (a.status === 'failed') return { tone: 'bad', title: 'Something went wrong', text: a.message ?? 'Check your cart.' };
     if (!lines[0]?.ok) return { tone: 'bad', title: 'Couldn’t add it', text: lines[0]?.text ?? 'Check your cart.' };
-    const mine = items ? `Your cart has ${items} ${items === 1 ? 'item' : 'items'} from ${a.card.shop}.` : `Added from ${a.card.shop}.`;
+    const mine = count ? `Your cart has ${items(count)} from ${a.card.shop}.` : `Added from ${a.card.shop}.`;
     return { tone: 'ok', title: 'Added to the cart', text: `${mine} Nothing is reserved until checkout.` };
   }
   if (a.status === 'declined') return { tone: 'mute', title: 'Kept as is', text: 'Nothing was changed.' };
@@ -47,6 +47,19 @@ function outcome(a: ActionOut, items?: number): { tone: Tone; title: string; tex
   return { tone: 'ok', title: only ? 'Order cancelled' : `${lines.length} orders cancelled`, text: only && !refunded ? lines[0].text : money };
 }
 
+const unitsOf = (c: Cart, shop: string) => (c.shop?.name === shop ? c.lines.reduce((n, l) => n + l.quantity, 0) || undefined : undefined);
+const items = (n: number) => `${n} ${n === 1 ? 'item' : 'items'}`;
+// The cart's count after a confirm pressed in this session, by action id: a card that is rebuilt from the stored chat still shows it.
+// Cards from history have none and say no number: only the card's own press reads the cart, right after the answer.
+const counted = new Map<string, number>();
+
+// What a replace removes: the cart now, again after every change (useApi refetches on invalidate()), only while the card waits.
+const Removes = ({ shop }: { shop: string }) => {
+  const { data } = useApi(() => getCart(), []);
+  const n = data && unitsOf(data, shop);
+  return <span>{n ? `${items(n)} will be removed.` : 'Its items will be removed.'}</span>;
+};
+
 interface Props {
   action: ActionOut;
   expiresAt: number; // ms on this device's clock: Date.now() + the server's expiresInSeconds when the card arrived
@@ -58,7 +71,6 @@ interface Props {
 export const ActionCard = ({ action, expiresAt, onChange, onExpire }: Props) => {
   const [busy, setBusy] = useState<'yes' | 'no'>();
   const [lost, setLost] = useState(false);
-  const [units, setUnits] = useState<number>(); // items in the cart (the shop's, see below), for the notice and the result
   const sent = useRef(false); // state is a render behind: two fast clicks would both get through
   const [now, setNow] = useState(() => Date.now());
   const waiting = action.status === 'pending';
@@ -79,7 +91,12 @@ export const ActionCard = ({ action, expiresAt, onChange, onExpire }: Props) => 
     setBusy(confirm ? 'yes' : 'no');
     setLost(false);
     try {
-      onChange(await decideAction(action.id, confirm));
+      const a = await decideAction(action.id, confirm);
+      if (confirm && a.kind === 'add_to_cart' && a.lines[0]?.ok) { // the count is read after the answer, never before the press
+        const n = await getCart().then((c) => unitsOf(c, a.card.shop), () => undefined);
+        if (n) counted.set(a.id, n);
+      }
+      onChange(a);
     } catch {
       const a = await refresh();
       if (!a || a.status === 'pending') setLost(true);
@@ -102,12 +119,6 @@ export const ActionCard = ({ action, expiresAt, onChange, onExpire }: Props) => 
   }, [action.status, action.id]);
 
   const isCart = action.kind === 'add_to_cart';
-  const wantsCart = isCart && (waiting ? !!action.card.replacesCartFrom : action.status === 'done' && !!action.lines[0]?.ok);
-  useEffect(() => { // the card carries no count: ask the cart (what a replace removes; what the cart holds now)
-    if (!wantsCart) return;
-    const shop = waiting ? action.card.replacesCartFrom : action.card.shop; // a cart of another shop is not the one the card is about
-    getCart().then((c) => setUnits(c.shop?.name === shop ? c.lines.reduce((n, l) => n + l.quantity, 0) || undefined : undefined), () => {});
-  }, [wantsCart, action.status]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const isCancel = action.kind === 'cancel';
   const card = action.card;
@@ -116,7 +127,7 @@ export const ActionCard = ({ action, expiresAt, onChange, onExpire }: Props) => 
   const verb = isCancel ? (many ? `Cancel ${orders.length} orders` : 'Cancel order') : isCart ? 'Add to cart' : 'Change address';
   const label = action.kind === 'cancel' ? (many ? card.title : `${card.title} ${orders[0].trackingNumber}`)
     : action.kind === 'add_to_cart' ? `${card.title}, ${action.card.product}` : `${card.title}, order ${action.card.trackingNumber}`;
-  const out = !waiting && action.status !== 'running' ? outcome(action, units) : undefined;
+  const out = !waiting && action.status !== 'running' ? outcome(action, counted.get(action.id)) : undefined;
   const past = !!out && out.tone !== 'ok' ? s.past : '';
   const lineOf = (id: string) => action.lines.find((l) => l.orderId === id);
 
@@ -160,7 +171,7 @@ export const ActionCard = ({ action, expiresAt, onChange, onExpire }: Props) => 
           {!out && action.card.replacesCartFrom && (
             <div className={s.notice}>
               <Icon src="/icons/alert.svg" size={20} />
-              <div><b>Replaces your cart from {action.card.replacesCartFrom}</b><span>{units ? `${units} ${units === 1 ? 'item' : 'items'} will be removed.` : 'Its items will be removed.'}</span></div>
+              <div><b>Replaces your cart from {action.card.replacesCartFrom}</b><Removes shop={action.card.replacesCartFrom} /></div>
             </div>
           )}
           {!out && <p className={s.hint}>{action.card.note}.</p>}

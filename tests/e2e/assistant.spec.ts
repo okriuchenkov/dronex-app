@@ -371,6 +371,27 @@ test('add to cart: shops, the card, Confirm, the cart has it, Open cart', { tag:
   await expect(page.getByRole('listitem').filter({ hasText: 'Paracetamol 500 mg' })).toBeVisible();
 });
 
+test('add to cart: a replace never shows the removed count as the new cart; an old card says no number', async ({ page }) => {
+  await tryDemo(page);
+  await addToCart(page, 'Ibuprofen 200 mg', '20 tablets', 'Meds Pharmacy', 3);
+  await page.goto('/assistant');
+  await send(page, 'Add one pack of paracetamol');
+  const c = card(page, 'Add to cart, Paracetamol 500 mg');
+  await expect(c).toBeVisible(wait);
+  await expect(c.getByText('Replaces your cart from Meds Pharmacy')).toBeVisible();
+  await expect(c.getByText('3 items will be removed.')).toBeVisible();
+  await c.getByRole('button', { name: 'Add to cart' }).click();
+  const result = c.getByRole('status');
+  await expect(result).toContainText('Added to the cart', wait);
+  await expect(result).toHaveText(/Your cart has 1 item from Seaport Drugstore\. Nothing is reserved until checkout\./); // never "3 items"
+  await expect(c).not.toContainText('3 items');
+
+  await addToCart(page, 'Paracetamol 500 mg', '10 tablets', 'Seaport Drugstore', 2); // the same shop's cart changes
+  await page.reload();
+  await expect(result).toContainText('Added from Seaport Drugstore. Nothing is reserved until checkout.', wait);
+  await expect(result).not.toContainText(/\d+ items?/);
+});
+
 test('add to cart: a fast double click adds once', async ({ page }) => {
   await tryDemo(page);
   await page.goto('/assistant');
