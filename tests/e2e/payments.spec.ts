@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page, type WebSocketRoute } from '@playwright/test';
 
 import { newCard, newOrder, shot, signUp, silentSocket } from '../helpers';
 
@@ -190,4 +190,46 @@ test('cancel refused (409): the order was cancelled elsewhere, the screen shows 
   expect((await page.request.post(`/api/orders/${order.id}/cancel`)).status()).toBe(200); // "another tab"
   await page.getByRole('dialog', { name: 'Cancel this order?' }).getByRole('button', { name: 'Cancel order' }).click();
   await expect(page.getByText('Order cancelled', { exact: true })).toBeVisible();
+});
+
+// A realtime message refetches /home's orders; a tap on Pay while that runs must not be lost (Pay used to be disabled meanwhile).
+async function tapDuringRefetch(page: Page, trackingNumber: string, beforeRelease?: () => Promise<void>) {
+  let socket: WebSocketRoute | undefined;
+  await page.routeWebSocket(/\/ws\?ticket=/, (ws) => { socket = ws; });
+  await page.goto('/home');
+  const pay = page.getByRole('button', { name: `Pay ${trackingNumber}` });
+  await expect(pay).toBeVisible();
+  await expect.poll(() => socket).toBeTruthy();
+  await beforeRelease?.();
+  let release!: () => void;
+  const held = new Promise<void>((r) => (release = r));
+  const refetch = page.waitForRequest((r) => r.method() === 'GET' && r.url().endsWith('/api/orders'));
+  await page.route('**/api/orders', async (r) => { await held; await r.continue(); });
+  socket!.send(JSON.stringify({ type: 'delivered', orderId: 'x', trackingNumber: 'x' }));
+  await refetch;
+  await pay.click({ force: true }); // a finger does not wait for the button to be enabled
+  return release;
+}
+
+test('a tap on Pay during a background refetch still opens the payment sheet', async ({ page }) => {
+  await signUp(page);
+  await newCard(page);
+  const order = await newOrder(page);
+  const release = await tapDuringRefetch(page, order.trackingNumber);
+  release();
+  await expect(page.getByRole('dialog', { name: 'Payment' })).toBeVisible();
+});
+
+test('a tap on Pay during a refetch opens no sheet when the fresh list shows the order paid', async ({ page }) => {
+  await signUp(page);
+  const card = await newCard(page);
+  const order = await newOrder(page);
+  const release = await tapDuringRefetch(page, order.trackingNumber, async () => {
+    expect((await page.request.post(`/api/orders/${order.id}/pay`, { data: { cardId: card.id } })).status()).toBe(200); // the page does not know yet
+  });
+  await page.waitForTimeout(300); // the old list would have opened the sheet by now
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  release();
+  await expect(page.getByRole('button', { name: `Pay ${order.trackingNumber}` })).toHaveCount(0);
+  await expect(page.getByRole('dialog')).toHaveCount(0);
 });

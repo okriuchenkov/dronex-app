@@ -109,7 +109,7 @@ test.describe('fresh user', () => {
     await expect(sheet).toBeHidden();
   });
 
-  test('pay stays locked while the list reloads after a payment', async ({ page }) => {
+  test('a tap on Pay while the list reloads after a payment opens no sheet', async ({ page }) => {
     let hold = false;
     let release = () => {};
     const held = new Promise<void>((r) => (release = r));
@@ -123,7 +123,9 @@ test.describe('fresh user', () => {
     await sheet.locator('button[type=submit]').click();
     await reload; // wait for the refetch itself (held below), not for time
     await expect(sheet).toBeHidden(); // payment answered, the list refetch is still pending
-    await expect(page.getByRole('button', { name: `Pay ${order.trackingNumber}` })).toBeDisabled();
+    await page.getByRole('button', { name: `Pay ${order.trackingNumber}` }).click({ force: true }); // the old list still shows Pay
+    await page.waitForTimeout(300); // the old list would have opened the sheet by now
+    await expect(page.getByRole('dialog')).toHaveCount(0);
     release();
     await expect(section(page, 'Expecting payment').getByText('All paid')).toBeVisible();
   });
