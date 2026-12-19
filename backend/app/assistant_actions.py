@@ -64,6 +64,7 @@ async def _add_to_cart(action: AssistantAction) -> dict:
         return line
     items = ", ".join(f"{x.quantity} × {x.product}, {x.variant}" for x in got.lines)
     return line | {"ok": True, "amount": got.goods_total,
+                   "items": sum(x.quantity for x in got.lines),  # #335: the card states it from history
                    "text": f"Your cart from {got.shop.name}: {items}. Goods ${got.goods_total:,.2f}."}
 
 

@@ -15,7 +15,7 @@ export interface CancelCard {
 }
 export interface AddToCartCard {
   title: string; product: string; variant: string; shop: string; image: string; price: number; quantity: number;
-  total: number; note: string; replacesCartFrom: string | null;
+  total: number; note: string; replacesCartFrom: string | null; replacesItems: number | null; // units the replace removes; null: no replace, or a card from before
 }
 type ActionBase = Omit<components['schemas']['ActionOut'], 'card' | 'kind'>;
 export type ActionOut = ({ kind: 'change_address'; card: AddressCard } | { kind: 'cancel'; card: CancelCard }
