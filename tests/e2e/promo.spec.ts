@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page, type WebSocketRoute } from '@playwright/test';
 
 import { demoOrderId, loginAs, newCard, newOrder, payBodies, shot, signUp, silentSocket } from '../helpers';
 
@@ -260,4 +260,27 @@ test('demo pays FD554385773PW with a promo: in flight, after a reload too; only 
   // runs after every other test: nothing else changed Julia's cards (journey adds its card to a fresh user)
   expect(await (await page.request.get('/api/cards')).json()).toHaveLength(2);
   expect(errors).toEqual([]);
+});
+
+// A realtime message refetches the unpaid orders; a tap while that runs must not be lost (the cards used to be disabled meanwhile).
+test('a tap on a promo during a background refetch still opens the payment sheet', async ({ page }) => {
+  await signUp(page);
+  await newCard(page);
+  const order = await newOrder(page);
+  let socket: WebSocketRoute | undefined;
+  await page.routeWebSocket(/\/ws\?ticket=/, (ws) => { socket = ws; });
+  await page.goto('/promo');
+  const card = page.getByRole('button', { name: /American Eagle/ });
+  await expect(card).toBeVisible();
+  await expect.poll(() => socket).toBeTruthy(); // the socket is connected
+  // hold the refetch of the unpaid orders open, so the tap lands while it runs
+  let release!: () => void;
+  const held = new Promise<void>((r) => (release = r));
+  const refetch = page.waitForRequest((r) => r.url().includes('/api/orders?status=awaiting_payment'));
+  await page.route('**/api/orders?status=awaiting_payment', async (r) => { await held; await r.continue(); });
+  socket!.send(JSON.stringify({ type: 'delivered', orderId: 'x', trackingNumber: 'x' }));
+  await refetch;
+  await card.click({ force: true }); // a finger does not wait for the button to be enabled
+  release();
+  await expect(page.getByRole('dialog', { name: 'Payment' })).toContainText(order.trackingNumber);
 });

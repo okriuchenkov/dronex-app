@@ -30,6 +30,7 @@ export const PromoPage = ({ orderId }: { orderId?: string }) => {
   const [paying, setPaying] = useState<{ order: Order; promo?: Promo }>();
   const [choosing, setChoosing] = useState<{ orders: Order[]; promo: Promo }>();
   const [note, setNote] = useState('');
+  const [tapped, setTapped] = useState<Promo>();
   const order = awaiting?.find((o) => o.id === orderId);
   // A promo is for its own shop's orders (shop names are unique); the server refuses any other order with a 422.
   const usable = promos?.filter((p) => !order || p.shop === order.shop) ?? [];
@@ -44,6 +45,13 @@ export const PromoPage = ({ orderId }: { orderId?: string }) => {
     if (orders.length > 1) setChoosing({ orders, promo });
   }
 
+  // A tap during a refetch (a realtime message starts one) is not lost: it is applied to the fresh list when it arrives.
+  // `awaiting` keeps the old list meanwhile and a just-paid order would still be in it.
+  if (tapped && !loading) {
+    setTapped(undefined);
+    apply(tapped);
+  }
+
   const card = (p: Promo, off?: boolean) => (
     <li key={p.id}>
       <button
@@ -51,9 +59,7 @@ export const PromoPage = ({ orderId }: { orderId?: string }) => {
         className={`${s.card} ${off ? s.off : p.used ? s.used : ''}`}
         // not `disabled`: the card stays focusable, a tap or Enter says why it does not apply
         aria-disabled={off || undefined}
-        onClick={() => (off ? setNote(`This promo is for ${p.shop} orders. Order ${order!.trackingNumber} is from ${order!.shop}.`) : apply(p))}
-        // inert while the orders refetch too: `awaiting` keeps the old list, a just-paid order would still be in it
-        disabled={loading}
+        onClick={() => (off ? setNote(`This promo is for ${p.shop} orders. Order ${order!.trackingNumber} is from ${order!.shop}.`) : (loading ? setTapped(p) : apply(p)))}
       >
         <Image className={s.logo} src={p.logo} width={48} height={48} alt="" />
         <span className={s.info}>
