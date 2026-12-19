@@ -10,11 +10,11 @@ A Dronex delivery costs $5 plus $2 for each kilometre between the shop and your 
 
 ## Goods and the cart
 
-Dronex delivers goods from a shop as well as parcels. A cart holds goods of one shop only: goods of another shop are refused unless you replace the cart. A line holds 1 to 10 items, and a cart holds at most 20 lines. The cart reserves nothing: it shows how much of each item is left, and the goods are taken only when you check out. Prices of goods already include tax. At checkout Dronex adds the delivery price and the tax on the delivery, and a promo lowers the delivery price only, never the goods. The order total is the goods, plus the delivery, minus the promo discount, plus the tax on the delivery.
+Dronex delivers goods from a shop as well as parcels. A cart holds goods of one shop only, and one order cannot take goods from two shops: goods of another shop are refused unless you replace the cart. A line holds 1 to 10 items, and a cart holds at most 20 lines. The cart reserves nothing: it shows how much of each item is left, and the goods are taken only when you check out. Prices of goods already include tax. At checkout Dronex adds the delivery price and the tax on the delivery, and a promo lowers the delivery price only, never the goods. The order total is the goods, plus the delivery, minus the promo discount, plus the tax on the delivery.
 
 ## The hold on goods
 
-When you check out, Dronex holds the goods of your order for 15 minutes, so nobody else buys them while you pay. Pressing Pay starts the hold again. If the hold is over and the goods are still on the shelf, the payment goes on; if someone else took them, the payment is refused as out of stock. While a plata by mono payment is open, the goods stay held. A paid order keeps its goods. A cancelled order gives them back at once, and an unpaid order whose hold is over no longer keeps them.
+When you check out, Dronex holds the goods of your order for 15 minutes, so nobody else buys them while you pay: they are reserved for you, and the app shows how long the reservation lasts. Pressing Pay starts the hold again. If the hold is over and the goods are still on the shelf, the payment goes on; if someone else took them, the payment is refused as out of stock. While a plata by mono payment is open, the goods stay held. A paid order keeps its goods. A cancelled order gives them back at once, and an unpaid order whose hold is over no longer keeps them.
 
 ## Out of stock
 
