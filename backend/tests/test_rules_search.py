@@ -18,6 +18,7 @@ from app.models import RuleChunk
 from app.settings import settings
 
 BACKEND = Path(__file__).resolve().parent.parent
+SECTIONS = len(re.findall(r"^## ", rules.PATH.read_text(), re.M))  # the file grows: count it, do not hardcode
 NO_MATCH = "weather forecast tomorrow"  # none of these words is in the rules
 
 
@@ -69,11 +70,11 @@ def test_tests_have_no_embedder():
 
 async def test_second_run_makes_no_requests(db, model):
     await rules.index(db)
-    assert len(model.requests) == 1 and len(model.requests[0]) == 12  # one request for the whole file
+    assert len(model.requests) == 1 and len(model.requests[0]) == SECTIONS  # one request for the whole file
     await rules.index(db)
     assert len(model.requests) == 1
     rows = (await db.scalars(select(RuleChunk))).all()
-    assert len(rows) == 12 and all(r.embedding is not None and r.model == settings.rules_embedding_model for r in rows)
+    assert len(rows) == SECTIONS and all(r.embedding is not None and r.model == settings.rules_embedding_model for r in rows)
 
 
 async def test_one_changed_section_makes_one_request(db, model, monkeypatch, tmp_path):
@@ -86,7 +87,7 @@ async def test_one_changed_section_makes_one_request(db, model, monkeypatch, tmp
     await rules.index(db)
     assert len(model.requests) == 2 and len(model.requests[1]) == 1 and "exactly two ways" in model.requests[1][0]
     rows = {r.heading: r for r in (await db.scalars(select(RuleChunk).execution_options(populate_existing=True)))}
-    assert len(rows) == 10 and "Demo accounts" not in rows
+    assert len(rows) == SECTIONS - 2 and "Demo accounts" not in rows
     assert "exactly two ways" in rows["Payment methods"].text
 
 
@@ -97,7 +98,7 @@ async def test_another_models_vectors_are_not_compared(db, model, monkeypatch):
     monkeypatch.setattr(settings, "rules_embedding_model", "google:another")
     assert await headings(db, question) == []
     await rules.index(db)
-    assert len(model.requests[-1]) == 12  # everything is embedded again
+    assert len(model.requests[-1]) == SECTIONS  # everything is embedded again
     assert (await headings(db, question))[0] == "Cancelling and refunds"
 
 
@@ -137,7 +138,7 @@ async def test_at_most_three_sections(db, model):
 async def test_without_a_key_text_only(db):
     await rules.index(db)  # conftest: no embedder
     rows = (await db.scalars(select(RuleChunk))).all()
-    assert len(rows) == 12 and all(r.embedding is None and r.model is None for r in rows)
+    assert len(rows) == SECTIONS and all(r.embedding is None and r.model is None for r in rows)
     assert await headings(db, "headwind") == ["Delays"]
     assert await headings(db, NO_MATCH) == []
 
