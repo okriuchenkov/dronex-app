@@ -374,8 +374,8 @@ Tasks 1, 2 and 3 can run in parallel; then 6 and 7, and 8 next to them.
 **Steps:**
 
 - [ ] Failing e2e tests first.
-- [ ] Cart: “Checkout”, disabled while `fits` is false; the demo action “Simulate: another buyer takes the last ones”, for demo accounts only (`getMe().isDemo`).
-- [ ] Checkout: `AddressField`, then goods + delivery + taxes + total from the cart quote, the takeoff estimate (`WaitingLine`), Confirm with one idempotency key per checkout as today. `409 out_of_stock` shows the refusal state; “Set to 2” and “Remove” change the cart and return to it.
+- [ ] Cart: “Checkout”, disabled while `fits` is false; the demo action “Simulate: another buyer takes the last ones”, for demo accounts only (`getMe().isDemo`), in the cart and on checkout step 3 (`docs/design/m6b/`).
+- [ ] Checkout: `AddressField`, then goods + delivery + taxes + total from the cart quote, the takeoff estimate (`WaitingLine`), Confirm with one idempotency key per checkout as today. `409 out_of_stock` shows the refusal state; “Set to 2” and “Remove” change the cart and stay on step 3: the refusal goes when every line fits and the totals follow (mockup states 36–38).
 - [ ] Payment sheet: a goods line in the totals; “Pay $X” and ₴ include goods (the client total must equal `payments.total_usd`). A `409 out_of_stock` at payment shows its message (the full state comes in Task 10).
 - [ ] Home: the new-order link goes to `/catalog`; `/order` redirects there.
 
