@@ -15,7 +15,7 @@ from pydantic_ai.exceptions import (ModelHTTPError, ModelQuotaExceededError, Mod
 from sqlalchemy import delete, select, update
 from sqlalchemy.exc import IntegrityError
 
-from app import assistant, assistant_actions, clock, limits
+from app import assistant, assistant_actions, clock, limits, tracing
 from app.assistant import DeltaEvent, Deps, DoneEvent, StatusEvent
 from app.auth import CurrentUser
 from app.db import SessionDep, session_factory
@@ -185,6 +185,7 @@ async def _turn(user_id: uuid.UUID, slot: list, question: str, tz: str | None, h
                         await asyncio.sleep(RETRY_S[i])
             except Exception as e:
                 code = _code(e)
+                tracing.note(error_code=code)
                 # The type and status only: the message can carry the provider's response, never logged with the key
                 log.warning("assistant turn failed: %s %s -> %s", type(e).__name__,
                             getattr(e, "status_code", ""), code)
@@ -199,6 +200,7 @@ async def _turn(user_id: uuid.UUID, slot: list, question: str, tz: str | None, h
                     await limits.forgive(db, attempts)
                 yield _sse("error", {"code": code, "message": TEXTS[code]})
                 return
+            tracing.note(intent=done.reply.intent)
             button = await assistant.checked_button(done.reply, deps)
             # Only headings search_rules returned in this turn, once each, in the model's order.
             sources = list(dict.fromkeys(h for h in done.reply.sources if h in deps.sources))
@@ -257,8 +259,8 @@ async def chat(body: ChatIn, user: AssistantUser, db: SessionDep, request: Reque
     except BaseException:
         _release(user.id, slot)
         raise
-    return StreamingResponse(_turn(user.id, slot, body.message, body.time_zone,
-                                   assistant.history_messages(rows[::-1]), attempts),
+    return StreamingResponse(tracing.stream(_turn(user.id, slot, body.message, body.time_zone,
+                                                  assistant.history_messages(rows[::-1]), attempts), user),
                              media_type="text/event-stream", headers={"X-Accel-Buffering": "no"})
 
 
@@ -322,11 +324,13 @@ def _result(a: AssistantAction, status: str, names: dict[str, str]) -> str:
 async def decide(action_id: str, body: DecisionIn, user: AssistantUser, db: SessionDep) -> ActionOut:
     """The card's button. No model request and no message limit. The action runs at most once: a second press, a
     press after 5 minutes or after "Keep as is" runs nothing and answers the action's current state."""
-    aid = parse_id(action_id)
+    aid, started = parse_id(action_id), time.time_ns()
     a, claimed = await assistant_actions.decide(db, user.id, aid, body.confirm) if aid else (None, False)
     if not a:
         raise ApiError(404, "Action not found")
     out = _action_out(a)
+    if claimed and body.confirm:
+        tracing.action(user, a.kind, out.status, started)
     if claimed:  # only the press that ran it tells the chat what happened
         ids = ([] if a.kind == "add_to_cart" else [a.payload["order"]] if a.kind == "change_address"
                else a.payload["orders"])
