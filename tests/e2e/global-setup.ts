@@ -2,7 +2,7 @@ import type { FullConfig } from '@playwright/test';
 
 // The fresh e2e database (dronex_e2e_<h>, migrations, demo seed) is made by the API webServer command in playwright.config.ts.
 // Pages of the app, dynamic segments filled with any id.
-const routes = ['/sign', '/register', '/restore', '/restore/new', '/home', '/order', '/order/x/paid', '/track/x', '/profile', '/profile/cards',
+const routes = ['/sign', '/register', '/restore', '/restore/new', '/home', '/order', '/order/x/paid', '/catalog', '/cart', '/checkout', '/track/x', '/profile', '/profile/cards',
   '/profile/cards/new', '/profile/edit', '/history', '/notifications', '/transactions', '/promo', '/settings', '/language', '/support', '/assistant'];
 
 export default async function globalSetup(config: FullConfig) {

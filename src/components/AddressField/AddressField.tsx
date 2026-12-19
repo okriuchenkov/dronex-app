@@ -3,7 +3,7 @@ import { useId, useLayoutEffect, useRef, useState } from 'react';
 import { suggestAddresses, useApi, type AddressSuggestion } from '@/api';
 
 import { Icon } from '../Icon/Icon';
-import { Problem } from '../OrderDeliveryPage/Problem';
+import { Problem } from '../Problem/Problem';
 import s from './AddressField.module.css';
 
 interface AddressFieldProps {

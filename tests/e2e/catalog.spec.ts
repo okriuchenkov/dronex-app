@@ -1,21 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 
-import { newOrder, shot, signUp } from '../helpers';
-
-interface Offer { stockId: string; shop: { name: string }; flightMinutes: number | null }
-interface Detail { variants: { label: string; offers: Offer[] }[] }
-
-// The shelf row of a showcase product (seed: backend/app/seed_data.py), through the API.
-async function stockOf(page: Page, product: string, variant: string, shop: string): Promise<string> {
-  const [{ id }] = await (await page.request.get(`/api/products?q=${encodeURIComponent(product)}`)).json();
-  const detail: Detail = await (await page.request.get(`/api/products/${id}`)).json();
-  return detail.variants.find((v) => v.label === variant)!.offers.find((o) => o.shop.name === shop)!.stockId;
-}
-
-async function addToCart(page: Page, product: string, variant: string, shop: string, quantity = 1): Promise<void> {
-  const stockId = await stockOf(page, product, variant, shop);
-  expect((await page.request.post('/api/cart/items', { data: { stockId, quantity } })).status()).toBe(200);
-}
+import { addToCart, newOrder, shot, signUp } from '../helpers';
 
 // A shop row of the product screen: the radio and its label text
 const row = (page: Page, shop: string) => page.locator('label').filter({ hasText: shop });
@@ -102,7 +87,6 @@ test('search, product with three pharmacies, add to cart, the count on the entry
   await expect(line).toContainText('10 tablets');
   await expect(line).toContainText(/\$3\.4[56] each/);
   await expect(page.getByText('Goods · 2 items')).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Checkout' })).toHaveCount(0); // Task 9
   await shot(page, 'cart');
 
   // stepper and remove work on the line
@@ -180,7 +164,7 @@ test('out of stock in the cart and on the product', { tag: '@screens' }, async (
 
   // out of stock in every shop: no seed variant is, so the answer is emptied (the screen's own rule is what is tested)
   await page.route(/\/api\/products\/[^/]+$/, async (route) => {
-    const detail: Detail & { variants: { offers: { available: number }[] }[] } = await (await route.fetch()).json();
+    const detail: { variants: { offers: { available: number }[] }[] } = await (await route.fetch()).json();
     for (const v of detail.variants) for (const o of v.offers) o.available = 0;
     await route.fulfill({ json: detail });
   });

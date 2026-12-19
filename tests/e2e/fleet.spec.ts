@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 
-import { newDemo, newOrder, planOrder, shot, signUp, newCard } from '../helpers';
+import { addToCart, checkoutTo34Worth, newDemo, newOrder, planOrder, shot, signUp, newCard } from '../helpers';
 
 // M5d: the fleet on the screens (waiting for a drone, the drone's name, a breakdown). A fresh demo account in every test:
 // DX-01 and DX-02 are in the air for hours, so the first new order takes DX-03 and the second waits for it.
@@ -13,11 +13,9 @@ async function twoOrders(page: Page) {
 }
 
 async function orderSummary(page: Page) {
-  await page.goto('/order');
-  await page.getByRole('button', { name: /American Eagle/ }).click();
-  await page.getByPlaceholder('Enter delivery address').fill('worth');
-  await page.getByRole('button', { name: /34 Worth St/ }).click();
-  await expect(page.getByRole('heading', { name: 'Order summary' })).toBeVisible();
+  await addToCart(page, 'Paracetamol 500 mg', '10 tablets', 'Meds Pharmacy');
+  await page.goto('/cart');
+  await checkoutTo34Worth(page);
 }
 
 test('the second order waits for the drone: order screen, map, home, then takeoff', { tag: '@screens' }, async ({ page }) => {
