@@ -286,3 +286,29 @@ test('a tap on a promo during a background refetch still opens the payment sheet
   release();
   await expect(page.getByRole('dialog', { name: 'Payment' })).toContainText(order.trackingNumber);
 });
+
+// The stale list still holds an order that was just paid: a tap during the refetch must not open a sheet for it.
+test('a tap during a refetch is not applied to the stale list with a just-paid order', async ({ page }) => {
+  await signUp(page);
+  const card = await newCard(page);
+  const order = await newOrder(page);
+  let socket: WebSocketRoute | undefined;
+  await page.routeWebSocket(/\/ws\?ticket=/, (ws) => { socket = ws; });
+  await page.goto('/promo');
+  const tile = page.getByRole('button', { name: /American Eagle/ });
+  await expect(tile).toBeVisible();
+  await expect.poll(() => socket).toBeTruthy();
+  expect((await page.request.post(`/api/orders/${order.id}/pay`, { data: { cardId: card.id } })).status()).toBe(200); // the page does not know yet
+  let release!: () => void;
+  const held = new Promise<void>((r) => (release = r));
+  const refetch = page.waitForRequest((r) => r.url().includes('/api/orders?status=awaiting_payment'));
+  await page.route('**/api/orders?status=awaiting_payment', async (r) => { await held; await r.continue(); });
+  socket!.send(JSON.stringify({ type: 'delivered', orderId: 'x', trackingNumber: 'x' }));
+  await refetch;
+  await tile.click({ force: true });
+  await page.waitForTimeout(300); // the old list would have opened the sheet by now
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  release();
+  await expect(status(page)).toHaveText('No American Eagle orders awaiting payment');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+});

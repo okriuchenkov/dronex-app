@@ -47,6 +47,7 @@ export const PromoPage = ({ orderId }: { orderId?: string }) => {
 
   // A tap during a refetch (a realtime message starts one) is not lost: it is applied to the fresh list when it arrives.
   // `awaiting` keeps the old list meanwhile and a just-paid order would still be in it.
+  // (a failed refetch also ends `loading`: the tap is then applied to the old data, which is acceptable)
   if (tapped && !loading && !promosLoading) {
     setTapped(undefined);
     const fresh = promos?.find((p) => p.id === tapped);
