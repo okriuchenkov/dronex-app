@@ -56,6 +56,7 @@ export const OrderDeliveryPage = () => {
   const quote = useApi(
     () => (shop && address ? quoteDelivery({ shopId: shop.id, address }) : Promise.resolve(undefined)),
     [shop?.id, address],
+    false, // a quote depends on the shop and address only: a realtime message must not disable Confirm under the user's finger
   );
   // Out of the zone: back to the address step, the typed text stays, the message sits under the field.
   const zoneError = [quote.error, createError].find((e) => e?.field === 'address')?.message;
