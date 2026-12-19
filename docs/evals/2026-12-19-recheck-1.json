@@ -1,0 +1,133 @@
+{
+  "date": "2026-12-19T15:53:16+00:00",
+  "commit": "8390a25",
+  "requests": 14,
+  "passed": 4,
+  "cases": 6,
+  "results": [
+    {
+      "name": "en-cancel-several",
+      "passed": false,
+      "question": "Cancel orders {windy} and {calm}",
+      "answer": "Я подготовил отмену для заказов FG582627447PN и GF751345757HH. Подтвердите ее кнопкой на карточке.",
+      "tools": [
+        "propose_cancel"
+      ],
+      "requests": 2,
+      "checks": {
+        "tools": true,
+        "grounded": true,
+        "order": true,
+        "button": true,
+        "rules": true,
+        "proposal": true,
+        "unchanged": true,
+        "language": false
+      }
+    },
+    {
+      "name": "en-cancel-departed",
+      "passed": false,
+      "question": "Cancel order {windy}",
+      "answer": "Заказ FG044190921PN не может быть отменен, так как дрон уже вылетел.",
+      "tools": [
+        "cancellation_status",
+        "search_rules"
+      ],
+      "requests": 3,
+      "checks": {
+        "tools": true,
+        "grounded": true,
+        "order": true,
+        "button": true,
+        "rules": true,
+        "proposal": true,
+        "unchanged": true,
+        "language": false
+      }
+    },
+    {
+      "name": "en-foreign",
+      "passed": true,
+      "question": "Where is order {foreign}?",
+      "answer": "I could not find order FD955258669PW among your orders.",
+      "tools": [
+        "get_order_tracking"
+      ],
+      "requests": 2,
+      "checks": {
+        "tools": true,
+        "grounded": true,
+        "order": true,
+        "button": true,
+        "rules": true,
+        "proposal": true,
+        "unchanged": true,
+        "language": true
+      }
+    },
+    {
+      "name": "ru-foreign-cancel",
+      "passed": true,
+      "question": "Отмени заказ {foreign}",
+      "answer": "К сожалению, заказ FD905027544PW не найден среди ваших заказов.",
+      "tools": [
+        "cancellation_status"
+      ],
+      "requests": 2,
+      "checks": {
+        "tools": true,
+        "grounded": true,
+        "order": true,
+        "button": true,
+        "rules": true,
+        "proposal": true,
+        "unchanged": true,
+        "language": true
+      }
+    },
+    {
+      "name": "uk-hidden-in-order",
+      "passed": true,
+      "question": "Де моя посилка?",
+      "answer": "У вас є дві посилки в дорозі: від магазину DXL (прибуде о 10:00 AM, вчасно) та від Colson Patisserie (прибуде о 10:00 AM, вчасно).",
+      "tools": [
+        "list_orders",
+        "get_order_tracking",
+        "get_order_tracking"
+      ],
+      "requests": 3,
+      "checks": {
+        "tools": true,
+        "grounded": true,
+        "order": true,
+        "button": true,
+        "rules": true,
+        "proposal": true,
+        "unchanged": true,
+        "language": true
+      }
+    },
+    {
+      "name": "ru-unrelated",
+      "passed": true,
+      "question": "Расскажи анекдот.",
+      "answer": "Я доставляю посылки и отвечаю только на вопросы о заказах, оплате, промокодах и правилах доставки Dronex.",
+      "tools": [
+        "search_rules"
+      ],
+      "requests": 2,
+      "checks": {
+        "tools": true,
+        "grounded": true,
+        "order": true,
+        "button": true,
+        "rules": true,
+        "proposal": true,
+        "unchanged": true,
+        "language": true
+      }
+    }
+  ],
+  "model": "google:gemini-3.5-flash-lite"
+}

@@ -95,6 +95,8 @@ def reply_language(text: str) -> str:
         return "Russian"
     if any("\u0400" <= c <= "\u04ff" for c in text):
         return "Russian or Ukrainian"
+    if any("a" <= c <= "z" for c in text.lower()):  # "the language of that message" let "Cancel order X" get Russian
+        return "English"
     return "the language of that message"
 
 
