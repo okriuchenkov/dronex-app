@@ -1,6 +1,6 @@
 """The assistant through POST /api/assistant/chat with scripted models: tools, the checked button, the final text."""
-import logging
 import json
+import logging
 import uuid
 from datetime import UTC, datetime
 from types import SimpleNamespace
@@ -342,11 +342,13 @@ async def test_tool_calls_limited_per_message(client, caplog):
     with model(scripted([("list_promos", {})] * 12, reply)):
         assert (await ask(client, "Promos?"))[-1] == ("done", {"text": "Checked."})
     caplog.set_level(logging.INFO)
-    with model(scripted([("search_rules", {"question": "secret-arg"})] * 13, reply)):
+    with model(scripted([("search_rules", {"question": "secret-arg"})] * 12
+                       + [("my card is 4111 hallucinated", {})], reply)):
         last = (await ask(client, "Promos?"))[-1][1]
     assert last["code"] == "assistant_steps" and "Too many steps" in last["message"]
     # the limit and the tool names are logged, never the arguments or the question
     assert "tool_calls_limit" in caplog.text and "['search_rules', 'search_rules'" in caplog.text
+    assert "'other'" in caplog.text and "hallucinated" not in caplog.text
     assert "secret-arg" not in caplog.text and "Promos?" not in caplog.text
     assert len(await rows(me["email"])) == 2
 

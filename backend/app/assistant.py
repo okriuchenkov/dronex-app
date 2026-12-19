@@ -189,7 +189,11 @@ async def run_turn(deps: Deps, question: str, history: list[ModelMessage],
                             yield DeltaEvent(answer[len(sent):])
                             sent = answer
                     # recorded here, not in the call events: those never come when a limit stops the calls
-                    deps.tool_names += [p.tool_name for p in response.parts if isinstance(p, ToolCallPart)]
+                    # The name comes from the model: only registered ones are kept, the rest is logged as "other".
+                    from app.assistant_tools import TOOLS
+                    known = {t.name for t in TOOLS}
+                    deps.tool_names += [p.tool_name if p.tool_name in known else "other"
+                                        for p in response.parts if isinstance(p, ToolCallPart)]
             elif Agent.is_call_tools_node(node):
                 async with node.stream(run.ctx) as events:
                     async for e in events:
