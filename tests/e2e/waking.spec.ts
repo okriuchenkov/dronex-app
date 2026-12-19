@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 
 import { loginAs, shot, signUp } from '../helpers';
 
-test('slow API shows the waking screen once, the demo request is sent once', async ({ page }) => {
+test('slow API shows the waking screen once, the demo request is sent once', { tag: '@screens' }, async ({ page }) => {
   let calls = 0;
   await page.route('**/api/auth/demo', async (r) => {
     calls++;
@@ -33,7 +33,7 @@ test('GET 503 is retried, POST is not', async ({ page }) => {
   });
   await page.goto('/home');
   await expect(page.getByRole('article').first()).toBeVisible();
-  expect(gets).toBeGreaterThanOrEqual(3); // 503, 503, 200 (dev strict mode may ask twice)
+  expect(gets).toBeGreaterThanOrEqual(3); // 503, 503, 200 (`next dev` strict mode may ask twice)
 
   let posts = 0;
   await page.route('**/api/auth/demo', (r) => {

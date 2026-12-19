@@ -2,9 +2,11 @@ import { execFileSync } from 'node:child_process';
 
 import { expect, test, type Page } from '@playwright/test';
 
-// Screenshot (after icons and images load, animations stopped: spinners in the start frame) to test-results/screens/<name>-<project>.png + no horizontal overflow.
+// Screenshot of a test tagged @screens (after icons and images load, animations stopped: spinners in the start frame) to test-results/screens/<name>-<project>.png + no horizontal overflow.
 export async function shot(page: Page, name: string): Promise<void> {
   const project = test.info().project.name;
+  // Only tests tagged @screens also run in the light theme (playwright.config.ts): without the tag there would be no light screenshot.
+  if (project === 'dark') expect(test.info().tags, "a test that calls shot() needs { tag: '@screens' }").toContain('@screens');
   // Icons are CSS mask-image SVGs and <img>s load lazily: wait until every one is decoded, or the shot races them.
   // No rAF/timers here: some tests run with page.clock paused.
   await page.evaluate(async () => {

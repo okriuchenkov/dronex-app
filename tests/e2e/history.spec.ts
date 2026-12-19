@@ -14,7 +14,7 @@ test.beforeEach(async ({ page }) => {
 
 const cards = (page: Page) => page.getByRole('article');
 
-test('months, sticky month, Load more by 10 with focus kept, end of list', async ({ page }) => {
+test('months, sticky month, Load more by 10 with focus kept, end of list', { tag: '@screens' }, async ({ page }) => {
   await page.goto('/home');
   await page.getByRole('link', { name: 'Show all' }).click();
   await expect(page).toHaveURL('/history');
@@ -53,7 +53,7 @@ test('months, sticky month, Load more by 10 with focus kept, end of list', async
   await expect.poll(() => april.evaluate((e) => Math.round(e.getBoundingClientRect().top))).toBe(0);
 });
 
-test('pages by cursor: no repeats; search by number or shop runs over the whole history', async ({ page }) => {
+test('pages by cursor: no repeats; search by number or shop runs over the whole history', { tag: '@screens' }, async ({ page }) => {
   const cursors: string[] = [];
   page.on('request', (r) => r.url().includes('/api/history') && new URL(r.url()).searchParams.has('cursor') && cursors.push(new URL(r.url()).searchParams.get('cursor')!));
   await page.goto('/history');
@@ -105,7 +105,7 @@ test('typing waits for a pause; the answer to an older query never replaces the 
   expect(queries.filter((q) => q.length === 1 || q === 'y' || q === 'yy' || q === 'yy5')).toEqual([]); // keystrokes did not each hit the server
 });
 
-test('a new user has an empty history', async ({ page }) => {
+test('a new user has an empty history', { tag: '@screens' }, async ({ page }) => {
   await signUp(page);
   await page.goto('/history');
   await expect(page.getByText('No deliveries yet')).toBeVisible();
@@ -113,7 +113,7 @@ test('a new user has an empty history', async ({ page }) => {
   await shot(page, 'history-empty');
 });
 
-test('Load more error keeps the loaded cards; Try again recovers', async ({ page }) => {
+test('Load more error keeps the loaded cards; Try again recovers', { tag: '@screens' }, async ({ page }) => {
   await page.goto('/history');
   await expect(cards(page)).toHaveCount(10);
   let fail = true;

@@ -24,7 +24,7 @@ test('tracking gets ticks over the WebSocket: no tracking polling while it is op
   expect(polled.length).toBeLessThanOrEqual(first + 1); // the socket's first tick names the order: one more look, then none
 });
 
-test('a flight event shows as a row and moves Estimated time', async ({ page }) => {
+test('a flight event shows as a row and moves Estimated time', { tag: '@screens' }, async ({ page }) => {
   test.slow();
   const order = await paidOrder(page);
   setEvent(order.id, 0.3, 'wind', 120);
@@ -57,7 +57,7 @@ test('a dropped WebSocket: tracking is polled every 2 s, then it reconnects with
   expect(polled.length).toBeLessThanOrEqual(after + 1);
 });
 
-test('Delivered toast over another screen, hides by itself', async ({ page }) => {
+test('Delivered toast over another screen, hides by itself', { tag: '@screens' }, async ({ page }) => {
   test.slow();
   const order = await paidOrder(page);
   const errors: string[] = [];
@@ -100,7 +100,7 @@ test('an open but silent WebSocket: tracking falls back to polling, no notice wh
   await expect(page.getByText('No live updates. Trying again…')).toBeHidden();
 });
 
-test('a silent WebSocket and a failing API: the notice shows in both themes, the last ETA stays, it clears on an answer', async ({ page }) => {
+test('a silent WebSocket and a failing API: the notice shows in both themes, the last ETA stays, it clears on an answer', { tag: '@screens' }, async ({ page }) => {
   const order = await paidOrder(page);
   await silentAfterFirstTick(page);
   await page.goto(`/track/${order.id}`);

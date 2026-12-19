@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 
 import { shot } from '../helpers';
 
-test('theme follows system and persists user choice', async ({ page }, info) => {
+test('theme follows system and persists user choice', { tag: '@screens' }, async ({ page }, info) => {
   await page.goto('/design-system');
   await expect(page.locator('html')).toHaveAttribute('data-theme', info.project.name);
   await shot(page, 'design-system');

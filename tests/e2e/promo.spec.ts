@@ -1,10 +1,10 @@
 import { expect, test, type Page } from '@playwright/test';
 
-import { demoOrderId, loginAs, newCard, newOrder, payBodies, shot, signUp } from '../helpers';
+import { demoOrderId, loginAs, newCard, newOrder, payBodies, shot, signUp, silentSocket } from '../helpers';
 
 const section = (page: Page, name: string) => page.locator('section', { has: page.getByRole('heading', { name }) });
 
-test('promos from the server; another shop\'s promo is not applied; a promo used meanwhile is refused in words; a used promo is not offered again', async ({ page }) => {
+test('promos from the server; another shop\'s promo is not applied; a promo used meanwhile is refused in words; a used promo is not offered again', { tag: '@screens' }, async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await signUp(page);
@@ -78,13 +78,14 @@ const status = (page: Page) => page.locator('main p[role=status]');
 const others = (page: Page) => page.getByRole('heading', { name: 'Not for this order' });
 
 // #246: the promo goes to the order whose sheet the user came from, not to the newest order of the shop.
-test('from the sheet of the older of two orders: its shop\'s promo pays that order; another shop\'s promo opens nothing and says why; Back reopens the sheet', async ({ page }) => {
+test('from the sheet of the older of two orders: its shop\'s promo pays that order; another shop\'s promo opens nothing and says why; Back reopens the sheet', { tag: '@screens' }, async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await signUp(page);
   await newCard(page);
   const older = await newOrder(page);
   const newer = await newOrder(page); // same shop (American Eagle), newer: the old screen would have picked it
+  await silentSocket(page); // the first tick refetches the orders: the cards are disabled meanwhile, and one focused just then loses the focus before Enter
   await page.goto('/home');
   await page.getByRole('button', { name: `Pay ${older.trackingNumber}` }).click();
   const sheet = page.getByRole('dialog', { name: 'Payment' });
@@ -153,7 +154,7 @@ test('from the sheet of the older of two orders: its shop\'s promo pays that ord
   expect(errors).toEqual([]);
 });
 
-test('from the tab bar: one unpaid order of the shop opens its sheet, two ask which order', async ({ page }) => {
+test('from the tab bar: one unpaid order of the shop opens its sheet, two ask which order', { tag: '@screens' }, async ({ page }) => {
   await signUp(page);
   const older = await newOrder(page);
   const newer = await newOrder(page);
@@ -192,7 +193,7 @@ test('from the tab bar: one unpaid order of the shop opens its sheet, two ask wh
   await expect(sheet.getByText('Discount:')).toBeVisible();
 });
 
-test('an order id in the address that is not the user\'s unpaid order is ignored; a shop without a promo says so', async ({ page }) => {
+test('an order id in the address that is not the user\'s unpaid order is ignored; a shop without a promo says so', { tag: '@screens' }, async ({ page }) => {
   await signUp(page);
   const card = await newCard(page);
   const paid = await newOrder(page, { cardId: card.id });

@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 
 import { DEMO_EMAIL, DEMO_PASSWORD, shot, signUp } from '../helpers';
 
-test('onboarding: logo, Get started → /sign, Sign up → /register', async ({ page }) => {
+test('onboarding: logo, Get started → /sign, Sign up → /register', { tag: '@screens' }, async ({ page }) => {
   await page.goto('/');
   await expect(page.getByRole('img', { name: 'DRONEX' })).toBeVisible();
   await expect(page.locator('main')).toHaveAttribute('data-theme', 'dark'); // same look in both themes
@@ -14,7 +14,7 @@ test('onboarding: logo, Get started → /sign, Sign up → /register', async ({ 
   await expect(page).toHaveURL('/register');
 });
 
-test('sign in as demo: Next disabled until filled, password toggle, then /home with orders', async ({ page }) => {
+test('sign in as demo: Next disabled until filled, password toggle, then /home with orders', { tag: '@screens' }, async ({ page }) => {
   await page.goto('/sign');
   const next = page.getByRole('button', { name: 'Next', exact: true });
   const email = page.getByPlaceholder('E-mail');
@@ -66,7 +66,7 @@ test('sign in: after 5 wrong passwords the 6th try is refused by the attempt lim
   await expect(page).toHaveURL('/sign');
 });
 
-test('register: API field error shown at the field, then /home with the empty state', async ({ page }) => {
+test('register: API field error shown at the field, then /home with the empty state', { tag: '@screens' }, async ({ page }) => {
   const pageErrors: string[] = [];
   page.on('pageerror', (e) => pageErrors.push(e.message));
   await page.goto('/register');
@@ -92,7 +92,7 @@ test('register: API field error shown at the field, then /home with the empty st
   await shot(page, 'home-new-user');
 });
 
-test('Log in / Sign up switch screens, Forgot password → restore → Return', async ({ page }) => {
+test('Log in / Sign up switch screens, Forgot password → restore → Return', { tag: '@screens' }, async ({ page }) => {
   await page.goto('/sign');
   await page.getByRole('link', { name: 'Sign up' }).click();
   await expect(page).toHaveURL('/register');

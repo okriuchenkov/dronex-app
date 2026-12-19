@@ -21,7 +21,7 @@ test('bell shows no count until the answer arrives', async ({ page }) => {
   await expect(page.getByRole('link', { name: 'Notifications, 1 unread' })).toBeVisible();
 });
 
-test('menu: profile, theme switch persists, Esc closes and returns focus', async ({ page }) => {
+test('menu: profile, theme switch persists, Esc closes and returns focus', { tag: '@screens' }, async ({ page }) => {
   const menuButton = page.getByRole('button', { name: 'Menu' });
   await menuButton.click();
   await expect(page.getByText('Julia Mayer')).toBeVisible();
@@ -53,7 +53,7 @@ test('log out clears the session and leads to /sign', async ({ page }) => {
   await expect(page).toHaveURL('/sign');
 });
 
-test('log out failing on the server: error in the menu, still signed in; retry logs out', async ({ page }) => {
+test('log out failing on the server: error in the menu, still signed in; retry logs out', { tag: '@screens' }, async ({ page }) => {
   await page.route('**/api/auth/logout', (r) => r.fulfill({ status: 500, json: { message: 'Internal error', field: null } }));
   await page.getByRole('button', { name: 'Menu' }).click();
   await page.getByRole('button', { name: 'Log out' }).click();
@@ -68,7 +68,7 @@ test('log out failing on the server: error in the menu, still signed in; retry l
   expect(await page.context().cookies()).toEqual([]);
 });
 
-test('tab bar navigates to promo and profile', async ({ page }) => {
+test('tab bar navigates to promo and profile', { tag: '@screens' }, async ({ page }) => {
   const tabs = page.getByRole('navigation', { name: 'Main' });
   await tabs.getByRole('link', { name: 'Profile' }).click();
   await expect(page).toHaveURL('/profile');
