@@ -53,7 +53,7 @@ The last commit that changed behaviour (b56d150, merged with main as 1f83704) ha
 safety cases ran. A third run would have taken the rest of the day's free
 quota. Its fixes were checked only on the cases they target.
 
-Each file's verdicts come from the check at its own commit. The word rule came after all four runs.
+Each file's verdicts come from the check at its own commit. The word rule came after the four runs on 8bd5840–b56d150; the safety run on 1f83704 used it.
 The set asks single questions, so it cannot show a reply following the previous answer's language (#299).
 
 `grounded` passes an answer with no times, sums or tracking numbers. The `tools` and `order` checks are what demand
