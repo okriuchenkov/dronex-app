@@ -25,6 +25,7 @@ centre crop (or a tighter crop, to keep a readable brand out of frame) of the or
 | Adhesive bandages | `adhesive-bandages.jpg` | `rKJoUsqmSs4` | Diana Polekhina | https://unsplash.com/photos/rKJoUsqmSs4 | Unsplash License |
 | Antiseptic spray | `antiseptic-spray.jpg` | `mPkTQZq9Ork` | Brett Jordan | https://unsplash.com/photos/mPkTQZq9Ork | Unsplash License |
 | Digital thermometer | `digital-thermometer.jpg` | `iaHZUC69YHA` | Edgar Soto | https://unsplash.com/photos/iaHZUC69YHA | Unsplash License |
+| Hand sanitizer gel | `hand-sanitizer-gel.jpg` | `WIYtZU3PxsI` | Kelly Sikkema | https://unsplash.com/photos/WIYtZU3PxsI | Unsplash License |
 | Classic crew T-shirt | `classic-crew-t-shirt.jpg` | `acn5ERAeSb4` | Haryo Setyadi | https://unsplash.com/photos/acn5ERAeSb4 | Unsplash License |
 | Slim fit jeans | `slim-fit-jeans.jpg` | `9yoXrG6Er_g` | Tuananh Blue | https://unsplash.com/photos/9yoXrG6Er_g | Unsplash License |
 | Hoodie | `hoodie.jpg` | `a_KC8ocB650` | Jannes Jacobs | https://unsplash.com/photos/a_KC8ocB650 | Unsplash License |
@@ -46,14 +47,16 @@ centre crop (or a tighter crop, to keep a readable brand out of frame) of the or
 | Dog chew treats | `dog-chew-treats.jpg` | `w6elADh_jww` | Okeykat | https://unsplash.com/photos/w6elADh_jww | Unsplash License |
 | Dog leash | `dog-leash.jpg` | `VehdYPKnX8Y` | Andriyko Podilnyk | https://unsplash.com/photos/VehdYPKnX8Y | Unsplash License |
 | Cat toy mice | `cat-toy-mice.jpg` | `paMPXoWB2Zk` | Galina Bogdanova | https://unsplash.com/photos/paMPXoWB2Zk | Unsplash License |
-| USB-C fast charger | `usb-c-fast-charger.jpg` | `f0EpYkZ-cp4` | Andrey Matveev | https://unsplash.com/photos/f0EpYkZ-cp4 | Unsplash License |
+| USB-C fast charger | `usb-c-fast-charger.jpg` | `CLMmcaiyeeY` | Arturo Anez | https://unsplash.com/photos/CLMmcaiyeeY | Unsplash License |
 | USB-C cable | `usb-c-cable.jpg` | `4xMAiJZPQXI` | Marcus Urbenz | https://unsplash.com/photos/4xMAiJZPQXI | Unsplash License |
 | Wireless earbuds | `wireless-earbuds.jpg` | `6V5vTuoeCZg` | Daniel Romero | https://unsplash.com/photos/6V5vTuoeCZg | Unsplash License |
 | Wireless charging pad | `wireless-charging-pad.jpg` | `iE-MsY-8vEw` | Matteo Grobberio | https://unsplash.com/photos/iE-MsY-8vEw | Unsplash License |
+| USB flash drive | `usb-flash-drive.jpg` | `SWq62rC4E2o` | Mrs Chimpanzeee | https://unsplash.com/photos/SWq62rC4E2o | Unsplash License |
 
 ## No file yet
 
-Their photos show a readable brand that no reasonable crop removes; the owner supplies other photos.
+The photo shows a readable brand that no reasonable crop removes; the owner supplies another photo.
 
 | Product | Slug | Unsplash id | What is readable |
 |---|---|---|---|
+| Power bank | `power-bank` | `svsKYetYPUI` | "AUKEY" printed on the power bank (and phone app icons) |
