@@ -1,6 +1,6 @@
 import { expect, test, type Page, type WebSocketRoute } from '@playwright/test';
 
-import { addToCart, newCard, newDemo, newOrder, setHold, shot, signUp, silentSocket } from '../helpers';
+import { addToCart, bareOrder, newCard, newDemo, newOrder, setHold, shot, signUp, silentSocket } from '../helpers';
 
 // Payment screens on the real API; plata by mono is the stand-in (tests/e2e/mono_stub.py).
 
@@ -279,10 +279,10 @@ test('the sheet shows the order lines and the goods row; Cancel order drops it, 
 });
 
 test('an order without lines (from before M6b) is cancelled the same way', async ({ page }) => {
-  await signUp(page);
-  const order = await newOrder(page);
+  const order = bareOrder((await signUp(page)).email);
   const sheet = await openSheet(page, order.trackingNumber);
   await expect(sheet.getByRole('list', { name: 'Order lines' })).toHaveCount(0);
+  await expect(sheet.getByText('Amount:')).toBeVisible(); // the old order's one price line
   await sheet.getByRole('button', { name: 'Cancel order' }).click();
   await page.getByRole('dialog', { name: 'Cancel this order?' }).getByRole('button', { name: 'Cancel order' }).click();
   await expect(sheet).toBeHidden();

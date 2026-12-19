@@ -80,6 +80,11 @@ export async function newOrder(page: Page, pay?: { cardId: string; promoId?: str
   return order;
 }
 
+// An unpaid order without lines, as the orders from before M6b still in the database (the API cannot make one any more): see e2e_db.py.
+export function bareOrder(email: string): { id: string; trackingNumber: string } {
+  return JSON.parse(execFileSync('uv', ['run', '--quiet', '--directory', 'backend', 'python', '../tests/e2e/e2e_db.py', 'bare', email]).toString());
+}
+
 // A paid order waits 30 s before the drone leaves (backend flight.HOLD_S), then flies seconds (FLIGHT_SCALE).
 export const DELIVERY_TIMEOUT = 45_000;
 

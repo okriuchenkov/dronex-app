@@ -85,7 +85,7 @@ test.describe('fresh user', () => {
     await sheet.getByRole('radio', { name: /Saved card/ }).check();
     await expect(sheet.getByText(`**** ${card.last4}`)).toBeVisible();
     await sheet.getByPlaceholder('Enter CVV').fill('123');
-    await sheet.getByRole('button', { name: `Pay ${usd(Math.round((order.amount + order.taxes) * 100) / 100)}` }).dblclick();
+    await sheet.getByRole('button', { name: `Pay ${usd(Math.round((order.goods + order.amount + order.taxes) * 100) / 100)}` }).dblclick();
     await expect(sheet).toBeHidden();
     await expect(section(page, 'Expecting payment').getByText('All paid')).toBeVisible();
     expect(bodies).toEqual([{ method: 'card', cardId: card.id, version: 1 }]); // one request, no CVV, no empty promoId

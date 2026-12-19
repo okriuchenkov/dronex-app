@@ -152,7 +152,7 @@ test('a second tab with the WebSocket sees the new price without a reload', asyn
     { label: '26 Wall St, New York', lng: -74.01, lat: 40.707 },
   ];
   let version = 1;
-  let latest: { amount: number; taxes: number; address: string } | undefined;
+  let latest: { goods: number; amount: number; taxes: number; address: string } | undefined;
   await expect(async () => {
     const r = await page.request.patch(`/api/orders/${order.id}/address`, { data: { address: places[version % 2], version } });
     expect(r.status()).toBe(200);
@@ -161,7 +161,7 @@ test('a second tab with the WebSocket sees the new price without a reload', asyn
     await expect(sheet.getByText(latest!.address)).toBeVisible({ timeout: 2000 });
   }).toPass({ timeout: 20_000 });
   await expect(sheet.getByRole('alert')).toContainText('The order has changed.');
-  const total = latest!.amount + latest!.taxes;
+  const total = latest!.goods + latest!.amount + latest!.taxes;
   await expect(sheet.getByRole('button', { name: /^Pay \$/ })).toHaveText(`Pay $${total.toFixed(2)}`);
 });
 
@@ -212,7 +212,7 @@ test('a selected promo stays selected after the address changes; its discount is
   const now = await (await page.request.get(`/api/orders/${order.id}`)).json();
   const cents = Math.round(now.amount * 100);
   const discount = Math.floor((cents * 5 + 50) / 100); // half up, as the server
-  const total = (cents - discount + Math.round(now.taxes * 100)) / 100;
+  const total = (Math.round(now.goods * 100) + cents - discount + Math.round(now.taxes * 100)) / 100; // the promo takes delivery only
   await expect(sheet.getByText('DXL -5% on delivery')).toBeVisible(); // still selected
   await expect(sheet.getByText(`−$${(discount / 100).toFixed(2)}`)).toBeVisible();
   await expect(sheet.getByRole('button', { name: /^Pay \$/ })).toHaveText(`Pay $${total.toFixed(2)}`);
