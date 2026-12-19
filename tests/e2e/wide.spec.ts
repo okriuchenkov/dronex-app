@@ -33,7 +33,7 @@ test('wide screen: dark field around the column', { tag: '@screens' }, async ({ 
   await shot(page, 'wide-home');
   const order = await newOrder(page, { cardId: (await newCard(page)).id });
   await page.goto(`/track/${order.id}`);
-  await expect(page.getByText('Estimated time')).toBeVisible();
+  await expect(page.getByText('Estimated time', { exact: true })).toBeVisible();
   await check();
   await shot(page, 'wide-track');
   await page.goto('/design-system');

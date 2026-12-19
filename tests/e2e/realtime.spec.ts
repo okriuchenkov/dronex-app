@@ -18,7 +18,7 @@ test('tracking gets ticks over the WebSocket: no tracking polling while it is op
   page.on('websocket', (ws) => ws.on('framereceived', (f) => /"type":\s*"tick"/.test(String(f.payload)) && ticks++));
   const polled = trackingRequests(page);
   await page.goto(`/track/${order.id}`);
-  await expect(page.getByText('Estimated time')).toBeVisible();
+  await expect(page.getByText('Estimated time', { exact: true })).toBeVisible();
   const first = polled.length; // the first look
   await expect.poll(() => ticks, { timeout: 15_000 }).toBeGreaterThanOrEqual(3);
   expect(polled.length).toBeLessThanOrEqual(first + 1); // the socket's first tick names the order: one more look, then none
@@ -49,7 +49,7 @@ test('a dropped WebSocket: tracking is polled every 2 s, then it reconnects with
   });
   const polled = trackingRequests(page);
   await page.goto(`/track/${order.id}`);
-  await expect(page.getByText('Estimated time')).toBeVisible();
+  await expect(page.getByText('Estimated time', { exact: true })).toBeVisible();
   await expect.poll(() => attempts, { timeout: 15_000 }).toBe(3);
   expect(polled.length).toBeGreaterThanOrEqual(2); // the first look and a poll while it was down
   const after = polled.length;
@@ -94,7 +94,7 @@ test('an open but silent WebSocket: tracking falls back to polling, no notice wh
   await silentAfterFirstTick(page);
   const polled = trackingRequests(page);
   await page.goto(`/track/${order.id}`);
-  await expect(page.getByText('Estimated time')).toBeVisible();
+  await expect(page.getByText('Estimated time', { exact: true })).toBeVisible();
   const first = polled.length;
   await expect.poll(() => polled.length, { timeout: 15_000 }).toBeGreaterThan(first + 1);
   await expect(page.getByText('No live updates. Trying again…')).toBeHidden();
@@ -140,7 +140,7 @@ test('ticks come back: the notice goes away and polling stops', async ({ page })
   const state = await controlledTicks(page);
   const polled = trackingRequests(page);
   await page.goto(`/track/${order.id}`);
-  await expect(page.getByText('Estimated time')).toBeVisible();
+  await expect(page.getByText('Estimated time', { exact: true })).toBeVisible();
   state.mode = 'mute';
   await down(page);
   const notice = page.getByRole('status').filter({ hasText: noticeText });
@@ -158,7 +158,7 @@ test('a delivered tick and a failing API: the notice never shows', async ({ page
   const order = await paidOrder(page);
   const state = await controlledTicks(page);
   await page.goto(`/track/${order.id}`);
-  await expect(page.getByText('Estimated time')).toBeVisible();
+  await expect(page.getByText('Estimated time', { exact: true })).toBeVisible();
   await down(page);
   state.mode = 'delivered'; // one delivered tick, then it goes quiet
   await expect(page.locator('li[aria-current="step"]').filter({ hasText: 'Delivered' })).toBeVisible();
