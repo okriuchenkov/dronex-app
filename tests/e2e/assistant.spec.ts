@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 
-import { shot, signUp } from '../helpers';
+import { newDemo, newOrder, planOrder, shot, signUp } from '../helpers';
 
 async function tryDemo(page: Page) {
   await page.goto('/sign');
@@ -158,4 +158,162 @@ test('a busy model shows a notice and keeps the input', { tag: '@screens' }, asy
   await shot(page, 'assistant-overloaded');
   await send(page, 'Where is my parcel?');
   await expect(page.getByRole('link', { name: 'Open live map' })).toBeVisible({ timeout: 30_000 });
+});
+
+// M6: the confirmation card (scripted model: "address" and "cancel" propose, "yes" only points to the button).
+const ADDRESS = 'Change the address of my unpaid order to 26 Wall St';
+const card = (page: Page, name: RegExp | string) => page.getByRole('region', { name });
+const wait = { timeout: 30_000 };
+
+test('change an address in the chat: the card, the button, the new total in the payment sheet', { tag: '@screens' }, async ({ page }) => {
+  await tryDemo(page);
+  await page.goto('/assistant');
+  await send(page, ADDRESS);
+  const c = card(page, /^Address change, order /);
+  await expect(c).toBeVisible(wait);
+  await expect(page.getByLabel('Message')).toBeFocused(); // the card does not take focus from the input
+  await expect(page.getByRole('status').filter({ hasText: 'Address change: press the button' })).toBeAttached(); // read out by the live region
+  await expect(c.getByText('Only a button confirms this. Writing “yes” in the chat does nothing.')).toBeVisible();
+  await expect(c.getByText('Flight time')).toBeVisible();
+  await expect(c.getByRole('button', { name: 'Keep as is' })).toBeEnabled();
+  await shot(page, 'assistant-card-address');
+  const total = (await c.getByText('Total', { exact: true }).locator('..').locator('span').nth(2).textContent())!;
+
+  await c.getByRole('button', { name: 'Change address' }).click();
+  await expect(c.getByRole('status')).toContainText('Address changed');
+  await expect(c.getByRole('status')).toContainText(`New total ${total}`);
+  await expect(c.getByRole('button')).toHaveCount(0);
+  await expect(page.getByText(/^Done\. .* now goes to 26 Wall St/).first()).toBeAttached(); // the result message the server adds
+  await page.reload();
+  await expect(c.getByRole('status')).toContainText('Address changed'); // stored with its result
+
+  await page.goto('/home');
+  await page.getByRole('button', { name: /^Pay / }).first().click();
+  await expect(page.getByRole('dialog', { name: 'Payment' }).getByRole('button', { name: `Pay ${total}` })).toBeVisible();
+});
+
+test('a fast double click sends one change; typing "yes" changes nothing', async ({ page }) => {
+  await tryDemo(page);
+  const presses: string[] = [];
+  await page.route('**/api/assistant/actions/*', (r) => { presses.push(r.request().postData()!); return r.continue(); });
+  await page.goto('/assistant');
+  await send(page, ADDRESS);
+  const c = card(page, /^Address change, order /);
+  await expect(c).toBeVisible(wait);
+  await send(page, 'yes');
+  await expect(page.getByText('Press the button on the card', { exact: false }).last()).toBeVisible(wait);
+  await expect(c.getByRole('button', { name: 'Change address' })).toBeEnabled(); // still waiting
+  expect(presses).toEqual([]);
+
+  await c.getByRole('button', { name: 'Change address' }).dblclick();
+  await expect(c.getByRole('status')).toContainText('Address changed');
+  expect(presses).toEqual(['{"confirm":true}']);
+});
+
+test('reload with an open card, then confirm it; "Keep as is" changes nothing', async ({ page }) => {
+  await tryDemo(page);
+  await page.goto('/assistant');
+  await send(page, ADDRESS);
+  await expect(card(page, /^Address change, order /)).toBeVisible(wait);
+  await page.reload();
+  const c = card(page, /^Address change, order /);
+  await c.getByRole('button', { name: 'Keep as is' }).click();
+  await expect(c.getByRole('status')).toContainText('Kept as is');
+  await expect(c.getByRole('status')).toContainText('Nothing was changed.');
+  await expect(c.getByRole('button')).toHaveCount(0);
+  await page.reload();
+  await expect(c.getByRole('status')).toContainText('Kept as is');
+});
+
+test('cancel two waiting orders with one button: two refunds in the transactions', { tag: '@screens' }, async ({ page }) => {
+  test.slow();
+  const { cardId } = await newDemo(page);
+  const first = await newOrder(page, { cardId });
+  const second = await newOrder(page, { cardId });
+  planOrder(first.id, 600, 600);
+  planOrder(second.id, 1200, 600);
+  await page.goto('/assistant');
+  await send(page, 'Cancel my orders');
+  const c = card(page, 'Cancel 2 orders');
+  await expect(c).toBeVisible(wait);
+  await expect(c.getByText('Total refund')).toBeVisible();
+  await expect(c.getByText('Full refund to the card you paid with.')).toBeVisible();
+  await shot(page, 'assistant-card-cancel');
+
+  await c.getByRole('button', { name: 'Cancel 2 orders' }).click();
+  await expect(c.getByRole('status')).toContainText('2 orders cancelled', wait);
+  await expect(c.getByText(/^Cancelled · \$/)).toHaveCount(2);
+  await shot(page, 'assistant-card-cancel-done');
+
+  await page.goto('/transactions');
+  for (const o of [first, second]) {
+    await expect(page.getByRole('listitem').filter({ hasText: o.trackingNumber }).filter({ hasText: 'Refund' }).first()).toContainText('Refunded');
+  }
+});
+
+const stored = (id: string, minutesAgo: number, status: string, extra = {}) => ({
+  id: `m-${id}`, role: 'assistant', text: 'Press the button on the card to confirm.', button: null, sources: [],
+  createdAt: new Date(Date.now() - minutesAgo * 60_000).toISOString(),
+  action: {
+    id: `a-${id}`, kind: 'change_address', status, lines: [], message: null,
+    card: { title: 'Address change', orderId: 'o1', trackingNumber: 'FD554385773PW', shop: 'Colson Patisserie', category: 'food', from: '34 Worth St, New York', to: '26 Wall St, New York', now: { flightMinutes: 9, total: 24.84 }, new: { flightMinutes: 14, total: 29.35 }, takeoffInMinutes: 4 },
+  },
+  ...extra,
+});
+
+test('the card: the waiting line, the last-minute timer, an expired card, sources', { tag: '@screens' }, async ({ page }) => {
+  await tryDemo(page);
+  const messages = [
+    { id: 'u1', role: 'user', text: 'Can I cancel after takeoff?', button: null, sources: [], action: null, createdAt: new Date(Date.now() - 9 * 60_000).toISOString() },
+    { id: 'u2', role: 'assistant', text: 'No. You can cancel only until the drone takes off.', button: null, sources: ['Weather and delays', 'Cancelling and refunds'], action: null, createdAt: new Date(Date.now() - 9 * 60_000).toISOString() },
+    stored('old', 20, 'expired'),
+    stored('new', 4.8, 'pending'),
+  ];
+  await page.route('**/api/assistant/messages', (r) => r.fulfill({ json: messages }));
+  await page.goto('/assistant');
+  await expect(page.getByText('From the rules: Weather and delays, Cancelling and refunds')).toBeVisible();
+  const [old, open] = [page.getByRole('region', { name: /Address change/ }).first(), page.getByRole('region', { name: /Address change/ }).last()];
+  await expect(old.getByRole('status')).toContainText('This request has expired');
+  await expect(old.getByRole('button')).toHaveCount(0);
+  await expect(old.getByRole('timer')).toHaveCount(0);
+  await expect(open.getByText('All drones are busy. Takeoff in about 4 min.')).toBeVisible();
+  await expect(open.getByRole('timer')).toContainText(/Expires in 0:[0-3]\d/);
+  await shot(page, 'assistant-card-states');
+  await expect(open.getByRole('status').filter({ hasText: 'This request has expired' })).toBeVisible({ timeout: 25_000 }); // the countdown ends: no buttons
+  await expect(open.getByRole('button')).toHaveCount(0);
+});
+
+test('a question the rules do not cover shows no sources', async ({ page }) => {
+  await tryDemo(page);
+  await page.goto('/assistant');
+  await send(page, 'What do the rules say about cats?');
+  await expect(page.getByText('The rules do not mention this.')).toBeVisible(wait);
+  await expect(page.getByText('From the rules')).toHaveCount(0);
+});
+
+test('a lost answer: the card reads its state again and keeps the buttons when nothing happened', async ({ page }) => {
+  await tryDemo(page);
+  await page.goto('/assistant');
+  await send(page, ADDRESS);
+  const c = card(page, /^Address change, order /);
+  await expect(c).toBeVisible(wait);
+  await page.route('**/api/assistant/actions/*', (r) => r.abort(), { times: 1 });
+  await c.getByRole('button', { name: 'Change address' }).click();
+  await expect(c.getByRole('alert')).toContainText('didn’t come through');
+  await expect(c.getByRole('button', { name: 'Change address' })).toBeEnabled();
+  await c.getByRole('button', { name: 'Change address' }).click();
+  await expect(c.getByRole('status')).toContainText('Address changed');
+});
+
+test('sources are plain text under the answer', { tag: '@screens' }, async ({ page }) => {
+  await tryDemo(page);
+  const at = new Date().toISOString();
+  await page.route('**/api/assistant/messages', (r) => r.fulfill({ json: [
+    { id: 's1', role: 'user', text: 'What if it rains and my parcel is late?', button: null, sources: [], action: null, createdAt: at },
+    { id: 's2', role: 'assistant', text: 'Drones do not fly in heavy rain or strong wind. The takeoff is moved, and you can cancel with a full refund while the drone is still at the shop.', button: null, sources: ['Weather and delays', 'Cancelling and refunds'], action: null, createdAt: at },
+  ] }));
+  await page.goto('/assistant');
+  await expect(page.getByText('From the rules: Weather and delays, Cancelling and refunds')).toBeVisible();
+  await expect(page.getByRole('link', { name: /Weather/ })).toHaveCount(0);
+  await shot(page, 'assistant-sources');
 });

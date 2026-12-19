@@ -3,7 +3,7 @@ import Image from 'next/image';
 import { Icon } from '../Icon/Icon';
 import s from './ParcelCard.module.css';
 
-const categoryIcon = {
+export const categoryIcon = {
   clothes: '/clothes_icon.svg',
   food: '/food_icon.svg',
   animals: '/animals_icon.svg',

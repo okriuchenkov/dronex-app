@@ -2,10 +2,11 @@
 
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 
-import { ApiError, chat, clearChat, listMessages, useApi, type AssistantMessage } from '@/api';
+import { ApiError, chat, clearChat, listMessages, useApi, type ActionOut, type AssistantMessage } from '@/api';
 
+import { ActionCard } from '../ActionCard/ActionCard';
 import { Button } from '../Button/Button';
 import { ConfirmDialog } from '../ConfirmDialog/ConfirmDialog';
 import { Icon } from '../Icon/Icon';
@@ -16,7 +17,7 @@ import s from './AssistantPage.module.css';
 const SUGGESTIONS = ['Where is my parcel?', 'Why is it late?', 'Can I still cancel?', 'What did I pay?'];
 const LIMITS = ['assistant_user_limit', 'assistant_ip_limit', 'assistant_service_limit', 'assistant_resting'];
 
-type Item = Omit<AssistantMessage, 'id'> & { id: string; pending?: boolean };
+type Item = Omit<AssistantMessage, 'id' | 'createdAt'> & { id: string; pending?: boolean; since?: number }; // since: when a live card arrived (a stored one has createdAt)
 interface Problem { code: string; message: string; question?: string; cut?: boolean } // cut: a partial answer is on screen
 
 const Avatar = ({ big }: { big?: boolean }) => (
@@ -31,6 +32,7 @@ export const AssistantPage = ({ initial }: { initial: string }) => {
   const [status, setStatus] = useState(''); // the tool line of the running turn
   const [running, setRunning] = useState(false);
   const [problem, setProblem] = useState<Problem>();
+  const [announce, setAnnounce] = useState(''); // a polite live region: a card that appears is read out, focus stays in the input
   const [asking, setAsking] = useState(false);
   const [clearing, setClearing] = useState(false);
   const scroller = useRef<HTMLDivElement>(null);
@@ -42,7 +44,7 @@ export const AssistantPage = ({ initial }: { initial: string }) => {
   useEffect(() => {
     if (stored && !loaded.current) {
       loaded.current = true;
-      setItems(stored);
+      setItems(stored.map((m) => ({ ...m, since: m.action ? Date.parse(m.createdAt) : undefined })));
     }
   }, [stored]);
   useEffect(() => () => abort.current?.abort(), []);
@@ -69,7 +71,7 @@ export const AssistantPage = ({ initial }: { initial: string }) => {
     setRunning(true);
     const id = crypto.randomUUID();
     // a retry drops the old question and whatever answered it (nothing, or a partial answer)
-    setItems((all) => [...(retry ? all.slice(0, all.findLastIndex((m) => m.role === 'user')) : all), { id, role: 'user', text: question, button: null }, { id: `${id}a`, role: 'assistant', text: '', button: null, pending: true }]);
+    setItems((all) => [...(retry ? all.slice(0, all.findLastIndex((m) => m.role === 'user')) : all), { id, role: 'user', text: question, button: null, sources: [], action: null }, { id: `${id}a`, role: 'assistant', text: '', button: null, sources: [], action: null, pending: true }]);
     abort.current = new AbortController();
     let streamed = false;
     await chat(question, (e) => {
@@ -79,6 +81,12 @@ export const AssistantPage = ({ initial }: { initial: string }) => {
         patch((m) => ({ ...m, text: m.text + e.text }));
       }
       else if (e.type === 'button') patch((m) => ({ ...m, button: { kind: e.kind, orderId: e.orderId } }));
+      else if (e.type === 'sources') patch((m) => ({ ...m, sources: e.sources }));
+      else if (e.type === 'confirm') {
+        const action: ActionOut = e; // the event is the action plus its type tag
+        patch((m) => ({ ...m, action, since: Date.now() }));
+        setAnnounce(action.card.title);
+      }
       else if (e.type === 'done') patch((m) => ({ ...m, text: e.text, pending: false })); // the stored answer, not the streamed one
       else if (e.type === 'error') {
         // nothing shown: the question was not saved, the bubble goes; a partly shown answer stays
@@ -90,6 +98,13 @@ export const AssistantPage = ({ initial }: { initial: string }) => {
     busy.current = false;
     setRunning(false);
   }
+
+  // a decided card: the server added its result message to the chat, so read the conversation again (not mid-turn: the live bubble has no stored id)
+  const setAction = (id: string, action: ActionOut) => {
+    setItems((all) => all.map((m) => (m.id === id ? { ...m, action } : m)));
+    if (action.status === 'pending' || action.status === 'running' || busy.current) return;
+    listMessages().then((all) => { if (!busy.current) setItems(all.map((m) => ({ ...m, since: m.action ? Date.parse(m.createdAt) : undefined }))); }, () => {});
+  };
 
   async function clear() {
     setClearing(true);
@@ -151,19 +166,23 @@ export const AssistantPage = ({ initial }: { initial: string }) => {
           </>
         )}
         {items.map((m) => (
-          <div key={m.id} className={`${s.msg} ${m.role === 'user' ? s.u : ''}`}>
+          <Fragment key={m.id}>
+          <div className={`${s.msg} ${m.role === 'user' ? s.u : ''}`}>
             {m.role === 'assistant' && <Avatar />}
             {m.pending && !m.text ? (
               <div className={s.stat} role="status"><span className={s.spinner} aria-hidden="true" />{status || 'Thinking…'}</div>
             ) : (
               <div className={s.bub}>
                 {m.text}{m.pending && <span className={s.caret} aria-hidden="true" />}
+                {m.sources.length > 0 && <p className={s.src}>From the rules: {m.sources.join(', ')}</p>}
                 {m.button && (
                   <Link href={`/track/${m.button.orderId}`} className={s.abtn}>{m.button.kind === 'live_map' ? 'Open live map' : 'Open order'}</Link>
                 )}
               </div>
             )}
           </div>
+          {m.action && <ActionCard action={m.action} since={m.since ?? 0} onChange={(a) => setAction(m.id, a)} />}
+          </Fragment>
         ))}
         {problem && (notice ? (
           <div className={s.notice} role="status">
@@ -183,6 +202,7 @@ export const AssistantPage = ({ initial }: { initial: string }) => {
           </>
         ))}
       </div>
+      <p className={s.sr} role="status">{announce && `${announce}: press the button on the card to confirm.`}</p>
       {stored && (
         <form className={s.inw} onSubmit={(e) => { e.preventDefault(); send(text); }}>
           <div className={s.inp}>
