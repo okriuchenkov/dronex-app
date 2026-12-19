@@ -645,6 +645,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/assistant/actions/{action_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Decide
+         * @description The card's button. No model request and no message limit. The action runs at most once: a second press, a
+         *     press after 5 minutes or after "Keep as is" runs nothing and answers the action's current state.
+         */
+        post: operations["decide_api_assistant_actions__action_id__post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/health": {
         parameters: {
             query?: never;
@@ -666,6 +687,29 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** ActionOut */
+        ActionOut: {
+            /** Id */
+            id: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "change_address" | "cancel";
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "pending" | "running" | "done" | "declined" | "expired" | "failed";
+            /** Card */
+            card: {
+                [key: string]: unknown;
+            };
+            /** Lines */
+            lines: components["schemas"]["LineOut"][];
+            /** Message */
+            message: string | null;
+        };
         /** AddressChangeIn */
         AddressChangeIn: {
             address: components["schemas"]["AddressIn"];
@@ -727,6 +771,11 @@ export interface components {
             /** Timezone */
             timeZone?: string | null;
         };
+        /** DecisionIn */
+        DecisionIn: {
+            /** Confirm */
+            confirm: boolean;
+        };
         /** DeleteIn */
         DeleteIn: {
             /** Currentpassword */
@@ -758,6 +807,17 @@ export interface components {
             items: components["schemas"]["OrderOut"][];
             /** Nextcursor */
             nextCursor: string | null;
+        };
+        /** LineOut */
+        LineOut: {
+            /** Orderid */
+            orderId: string;
+            /** Ok */
+            ok: boolean;
+            /** Text */
+            text: string;
+            /** Amount */
+            amount: number | null;
         };
         /** LoginIn */
         LoginIn: {
@@ -2243,6 +2303,41 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    decide_api_assistant_actions__action_id__post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                action_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DecisionIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ActionOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
             };
         };
     };

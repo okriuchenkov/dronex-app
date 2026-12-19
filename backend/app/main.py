@@ -6,7 +6,7 @@ from contextlib import asynccontextmanager, suppress
 
 from fastapi import FastAPI
 
-from app import cleanup, errors, realtime
+from app import assistant_actions, cleanup, errors, realtime
 from app.payments import reconcile_forever
 from app.routers import assistant, auth, cards, history, me, notices, password_reset, payments, promos, shops
 from app.routers import orders as orders_router
@@ -37,6 +37,10 @@ for _name in ("uvicorn.error", "uvicorn.access"):
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
+    try:  # the LangGraph checkpointer's own tables (not in Alembic); about 10 ms when they exist
+        await assistant_actions.setup()
+    except Exception as e:  # the API still starts: an action then ends as `failed`. The type only, never the URL
+        _log.warning("checkpoint tables not set up: %s", type(e).__name__)
     await cleanup.run_safely()  # schedule on the host: the Deploy milestone
     broadcast = asyncio.create_task(realtime.run())
     reconcile = asyncio.create_task(reconcile_forever())  # lost mono webhooks; off without MONO_TOKEN

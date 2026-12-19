@@ -15,7 +15,7 @@ from pydantic import model_validator
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
-from app import clock, fleet, flight, limits, mono, orders, payments
+from app import clock, fleet, flight, limits, mono, order_actions, orders, payments
 from app.auth import CurrentUser
 from app.db import SessionDep
 from app.errors import ApiError
@@ -352,30 +352,5 @@ async def payment_check(order_id: str, user: CurrentUser, db: SessionDep) -> Ord
 async def cancel(order_id: str, user: CurrentUser, db: SessionDep) -> OrderOut:
     """Cancel with a full refund while the drone is still at the shop (now < departs_at). The promo is not given back.
     Demo card: refunded at once. mono: mono is asked to refund; "cancelling" till its answer (payments.apply_mono)."""
-    order = await own(db, order_id, user, lock=True)
-    if order.payment_status != "paid":
-        raise ApiError(409, "This order is not paid")
-    now = clock.now()  # read after the row lock: the edge is decided at the moment the cancel actually happens
-    if now >= order.departs_at:
-        raise ApiError(409, "The drone has already left")
-    paid = await db.scalar(select(Payment).where(Payment.order_id == order.id, Payment.kind == "payment",
-                                                 Payment.status == "success"))
-    if not paid:  # paid by M4.1 code just before transactions existed: nothing to refund from
-        raise ApiError(409, "This order cannot be cancelled")
-    refund = Payment(id=uuid.uuid4(), order_id=order.id, user_id=user.id, provider=paid.provider, kind="refund",
-                     status="success", amount_usd=paid.amount_usd, amount_uah_kop=paid.amount_uah_kop,
-                     card_last4=paid.card_last4, created_at=now)
-    if paid.provider == "mono":
-        try:  # the row lock is held meanwhile: a webhook about this order waits and then sees "cancelling"
-            answer = await asyncio.to_thread(mono.cancel_invoice, paid.invoice_id, str(refund.id))
-        except mono.MonoError as e:
-            log.warning("mono cancel failed: %s", type(e).__name__)
-            answer = {}
-        if not isinstance(answer, dict) or answer.get("status") not in ("processing", "success"):
-            raise ApiError(502, "Could not cancel, try again")
-        refund.status, order.payment_status = "processing", "cancelling"
-    else:  # demo_card / demo_seed: no provider, the refund is instant; the payment is refunded, like mono's
-        paid.status, order.payment_status = "reversed", "cancelled"
-    db.add(refund)
-    await db.commit()
+    order = await order_actions.cancel(db, user, order_id)
     return out(order, await db.get(Shop, order.shop_id))

@@ -23,6 +23,9 @@ from app.settings import settings
 # No outbound calls but the model's: pydantic-ai otherwise checks PyPI-like versions daily and may print a banner.
 os.environ.setdefault("PYDANTIC_AI_NO_VERSION_CHECK", "1")
 os.environ.setdefault("PYDANTIC_AI_NO_BANNER", "1")
+# langgraph (app/assistant_actions.py) brings langsmith: its tracing stays off whatever the host's environment says.
+# Assigned, not setdefault, and both names: langsmith reads TRACING_V2 first.
+os.environ["LANGSMITH_TRACING"] = os.environ["LANGSMITH_TRACING_V2"] = "false"
 
 MAX_REQUESTS = 4  # model requests per message
 TURN_S = 30.0
