@@ -5,7 +5,7 @@ from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from pydantic.alias_generators import to_camel
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import IntegrityError, TimeoutError as PoolTimeout
 from starlette.datastructures import Headers, MutableHeaders
 from starlette.websockets import WebSocketClose
 from starlette.exceptions import HTTPException
@@ -61,6 +61,10 @@ def install(app: FastAPI) -> None:
         if user_gone(e):  # an insert of a request that authenticated before the account deletion committed
             return _err(401, "Sign in again")
         raise e  # any other: a 500 from _crash, logged
+
+    @app.exception_handler(PoolTimeout)
+    async def _pool_busy(_: Request, __: PoolTimeout):  # every pooled connection stayed taken for pool_timeout
+        return _err(503, "The service is busy, try again", headers={"Retry-After": "5"})
 
     @app.exception_handler(Exception)
     async def _crash(_: Request, __: Exception):
