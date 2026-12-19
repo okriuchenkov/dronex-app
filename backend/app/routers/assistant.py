@@ -260,7 +260,7 @@ async def chat(body: ChatIn, user: AssistantUser, db: SessionDep, request: Reque
         _release(user.id, slot)
         raise
     return StreamingResponse(tracing.stream(_turn(user.id, slot, body.message, body.time_zone,
-                                                  assistant.history_messages(rows[::-1]), attempts), user),
+                                                  assistant.history_messages(rows[::-1], body.message), attempts), user),
                              media_type="text/event-stream", headers={"X-Accel-Buffering": "no"})
 
 

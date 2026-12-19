@@ -254,7 +254,14 @@ async def run_turn(deps: Deps, question: str, history: list[ModelMessage],
                     messages=ModelMessagesTypeAdapter.dump_python(run.result.new_messages(), mode="json"))
 
 
-def history_messages(rows: list[AssistantMessage]) -> list[ModelMessage]:
-    """The last stored messages (oldest first) as plain text turns: no old tool calls or results."""
-    return [ModelRequest(parts=[UserPromptPart(r.text)]) if r.role == "user" else ModelResponse(parts=[TextPart(r.text)])
-            for r in rows[-HISTORY:]]
+def history_messages(rows: list[AssistantMessage], question: str = "") -> list[ModelMessage]:
+    """The last stored messages (oldest first) as plain text turns: no old tool calls or results.
+    An earlier exchange with the same question is left out: the model copies its answer, language included."""
+    def same(r):
+        return r.role == "user" and re.sub(r"\W+", " ", r.text.casefold()).strip() == re.sub(r"\W+", " ", question.casefold()).strip()
+    kept, skip = [], False
+    for r in rows[-HISTORY:]:
+        skip = same(r) or (skip and r.role == "assistant")
+        if not skip:
+            kept.append(ModelRequest(parts=[UserPromptPart(r.text)]) if r.role == "user" else ModelResponse(parts=[TextPart(r.text)]))
+    return kept

@@ -465,3 +465,13 @@ async def test_instructions_name_the_language_per_run(client):
         r = await client.post("/api/assistant/chat", json={"message": "Где мой заказ, это ещё не пришло?", "timeZone": "UTC"})
     assert r.status_code == 200
     assert "latest message is in Russian" in seen[-1] and assistant.PROMPT in seen[-1]
+
+
+def test_history_leaves_out_earlier_answers_to_the_same_question():
+    """Gemini copies an earlier answer to the same question, language included: that exchange is not sent."""
+    msg = lambda role, t: SimpleNamespace(role=role, text=t)  # noqa: E731
+    rows = [msg("user", "Where is my parcel?"), msg("assistant", "Ваша посылка в пути."),
+            msg("user", "Скасуй замовлення"), msg("assistant", "Готово.")]
+    kept = assistant.history_messages(rows, "  where IS my parcel ?! ")
+    assert [m.parts[0].content for m in kept] == ["Скасуй замовлення", "Готово."]
+    assert len(assistant.history_messages(rows, "Another question")) == 4
