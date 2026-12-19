@@ -117,16 +117,17 @@ def out_of_stock(lines: list[dict]) -> ApiError:
     return ApiError(409, "Some items are no longer available", code="out_of_stock", extra={"lines": lines})
 
 
-async def rearm(db: AsyncSession, user, order_id: str) -> None:
+async def rearm(db: AsyncSession, user, order_id: str) -> bool:
     """The first step of every payment, in a short transaction of its own (commits): an unpaid order with lines holds
     its goods for another HOLD. Locks: the order, then its shelf rows; the clock is read after them. A hold that is
     over counts the stock again: not enough is 409 out_of_stock and the order stays unpaid. Anything else (paid,
-    pending, no lines) changes nothing and lets the payment answer as today."""
+    pending, no lines) changes nothing and lets the payment answer as today. True when the hold was armed: the
+    payment checks it under its own lock (`not_rearmed`)."""
     order = await own(db, order_id, user, lock=True)
     ids = [it.stock_id for it in order.items]
     if order.payment_status != "unpaid" or not ids:
         await db.commit()  # the order's lock goes now (a rollback would expire `user` for the payment after it)
-        return
+        return False
     await stock.lock(db, ids)
     now = clock.now()
     if order.held_until <= now:
@@ -138,6 +139,15 @@ async def rearm(db: AsyncSession, user, order_id: str) -> None:
             raise out_of_stock(short)
     order.held_until = now + stock.HOLD
     await db.commit()
+    return True
+
+
+def not_rearmed(order: Order, rearmed: bool) -> None:
+    """Under the payment's own order lock: an unpaid order of goods this payment did not re-arm went pending → unpaid
+    (failed or expired invoice) after the re-arm looked, and its goods may be someone else's now. Pressing Pay again
+    re-arms it."""
+    if order.payment_status == "unpaid" and order.items and not rearmed:
+        raise ApiError(409, ORDER_CHANGED, code="order_changed")
 
 
 async def own(db: AsyncSession, order_id: str, user, lock: bool = False) -> Order:

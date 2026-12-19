@@ -507,7 +507,8 @@ export interface paths {
          * Cancel
          * @description Cancel with a full refund while the drone is still at the shop (now < departs_at). The promo is not given back.
          *     Demo card: refunded at once. mono: mono is asked to refund; "cancelling" till its answer (payments.apply_mono).
-         *     An order never paid (M6b) is dropped instead: no payment, no refund (order_actions.cancel_unpaid).
+         *     An order of goods never paid (M6b) is dropped instead: no payment, no refund (order_actions.cancel_unpaid).
+         *     A delivery-only order (no lines) answers as before.
          */
         post: operations["cancel_api_orders__order_id__cancel_post"];
         delete?: never;

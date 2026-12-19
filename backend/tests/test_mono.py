@@ -872,3 +872,73 @@ async def test_no_shelf_lock_while_mono_creates_the_invoice(client, clock, fake,
     release.set()
     assert (await paying).status_code == 200
     await never_oversold()
+
+
+async def expired_in_the_gap(client, clock, fake):
+    """The last pack in a pending mono order whose hold is over; returns (order_id, gap). gap() is what lands between
+    a payment's re-arm decision and its own order lock: the invoice expires (webhook) and another user checks out."""
+    from app.seed import seed_catalog
+    from test_cart import PARA10, add, rows
+    from test_checkout import checkout, set_stock
+    from test_me import other_client
+    async with session_factory() as s, s.begin():
+        await seed_catalog(s)
+    clock.set(NOW)
+    [para] = await rows(*PARA10)
+    await set_stock(para, quantity=1)
+    await register(client, "a@x.io")
+    card = (await client.post("/api/cards", json={"holder": "A B", "brand": "visa", "last4": "4242", "exp": "09/30"})).json()["id"]
+    await add(client, para)
+    order_id = (await checkout(client)).json()["id"]
+    r = await pay_mono(client, order_id)
+    inv = r.json()["pageUrl"].rsplit("/", 1)[1]
+    clock.set((await row(order_id)).held_until + timedelta(minutes=1))
+
+    async def gap():
+        async with other_client() as b:
+            assert (await webhook(b, fake, invoice(inv, "expired", 3))).status_code == 200
+            await register(b, "b@x.io")
+            await add(b, para)
+            assert (await checkout(b)).status_code == 201
+    return order_id, card, gap
+
+
+async def test_card_payment_after_an_invoice_expired_in_its_gap_is_refused(client, clock, fake, monkeypatch):
+    """Review of #272: the re-arm saw `pending` and did nothing; the invoice expired and another user took the pack
+    before the payment's own lock. The payment must not go through on goods it no longer holds."""
+    from app import order_actions
+    from test_checkout import never_oversold
+    order_id, card, gap = await expired_in_the_gap(client, clock, fake)
+    real = order_actions.rearm
+
+    async def rearm_then_gap(*a):
+        result = await real(*a)
+        await gap()
+        return result
+    monkeypatch.setattr(order_actions, "rearm", rearm_then_gap)
+    r = await pay(client, order_id, {"method": "card", "cardId": card})
+    assert r.status_code == 409 and r.json()["code"] == "order_changed", r.text
+    assert (await row(order_id)).payment_status == "unpaid"
+    await never_oversold()
+
+
+async def test_mono_payment_after_an_invoice_expired_in_its_gap_is_refused(client, clock, fake, monkeypatch):
+    """The same for mono: the unlocked read saw `pending` (no re-arm), the invoice expired and the pack went to
+    another user before the locked read. No new invoice on goods the order no longer holds."""
+    from app.routers import orders as orders_router
+    from test_checkout import never_oversold
+    order_id, _card, gap = await expired_in_the_gap(client, clock, fake)
+    real, seen = orders_router.own, []
+
+    async def own_then_gap(db, oid, user, lock=False):
+        o = await real(db, oid, user, lock)
+        if not lock and not seen:  # pay_mono's first, unlocked read
+            seen.append(o.payment_status)
+            await gap()
+        return o
+    monkeypatch.setattr(orders_router, "own", own_then_gap)
+    r = await pay_mono(client, order_id)
+    assert seen == ["pending"]
+    assert r.status_code == 409 and r.json()["code"] == "order_changed", r.text
+    assert len(fake.created) == 1 and (await row(order_id)).payment_status == "unpaid"
+    await never_oversold()

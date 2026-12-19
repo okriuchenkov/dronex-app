@@ -292,10 +292,11 @@ async def pay(order_id: str, body: PayIn, request: Request, user: CurrentUser, d
         return await pay_mono(order_id, body, request, user, db)
     # Before the order's lock (hit commits); refused requests count too, as on the mono path.
     await limits.hit(db, [(DEMO_CARD, str(user.id)), (DEMO_CARD_IP, client_ip(request))])
-    await order_actions.rearm(db, user, order_id)  # commits: the shelf locks are gone before the fleet's
+    rearmed = await order_actions.rearm(db, user, order_id)  # commits: the shelf locks are gone before the fleet's
     # Row lock: a second payment of the same order waits here and then sees it paid.
     order = await own(db, order_id, user, lock=True)
     not_payable(order)
+    order_actions.not_rearmed(order, rearmed)
     same_version(order, body.version)
     card_id = body.card_id and parse_id(body.card_id)
     card = card_id and await db.scalar(select(Card).where(Card.id == card_id, Card.user_id == user.id))
@@ -314,16 +315,18 @@ async def pay(order_id: str, body: PayIn, request: Request, user: CurrentUser, d
 async def pay_mono(order_id: str, body: PayIn, request: Request, user, db: SessionDep) -> PageOut:
     if not settings.mono_token:
         raise ApiError(503, "Payments are not available")
+    rearmed = False
     if (await own(db, order_id, user)).payment_status != "pending":  # giving back a live invoice is not limited
         await limits.hit(db, [(MONO_INVOICE, str(user.id)), (MONO_INVOICE_IP, client_ip(request))])  # commits
         # Commits, so no shelf lock is held while mono is called below. A pending order holds while its invoice is open.
-        await order_actions.rearm(db, user, order_id)
+        rearmed = await order_actions.rearm(db, user, order_id)
     # Held while mono creates the invoice: a parallel Pay waits here, then gets the same page (Review Focus 5).
     order = await own(db, order_id, user, lock=True)
     if order.payment_status == "pending":
         # ponytail: the page is given back until reconcile() learns the invoice expired (≤ a minute after it did).
         return PageOut(page_url=(await open_invoice(db, order)).page_url)
     not_payable(order)
+    order_actions.not_rearmed(order, rearmed)  # it was pending when looked at, and is not any more
     same_version(order, body.version)
     await hold_promo(db, order, user, body.promo_id)
     await commit_promo(db)

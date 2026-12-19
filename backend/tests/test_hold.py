@@ -45,6 +45,11 @@ async def last_pack(buyers, n=2):
     return para, r.json()["id"], cs
 
 
+async def later(request, seconds):
+    await asyncio.sleep(seconds)
+    return await request
+
+
 async def holders(stock_id):
     async with session_factory() as s:
         return await s.scalar(select(func.count()).select_from(OrderItem).join(Order).where(
@@ -58,9 +63,17 @@ async def test_payment_at_the_edge_of_the_hold_and_a_checkout(buyers, clock, mon
     clock.set(NOW)
     para, order_id, (a, b) = await last_pack(buyers)
     card = (await add_card(a))["id"]
-    start, t0 = HELD - timedelta(milliseconds=run % 5 * 3), time.monotonic()
+    # Even runs: the payment is sent first, some ms before the edge, and wins. Odd runs: the checkout is sent 1 ms before
+    # the edge and the payment a few ms after it (its path to the shelf lock is shorter than checkout's), so the checkout
+    # takes the pack and the payment's re-arm finds the hold over and the pack gone.
+    checkout_first = run % 2
+    start = HELD - timedelta(milliseconds=1 if checkout_first else 2 + run % 5 * 3)
+    t0 = time.monotonic()
     monkeypatch.setattr(clock_module, "now", lambda: start + timedelta(seconds=time.monotonic() - t0))
-    p, c = await asyncio.gather(pay(a, order_id, card), checkout(b))
+    if checkout_first:
+        c, p = await asyncio.gather(checkout(b), later(pay(a, order_id, card), 0.003 + run % 5 / 1000))
+    else:
+        p, c = await asyncio.gather(pay(a, order_id, card), checkout(b))
     assert (p.status_code, c.status_code) in ((200, 409), (409, 201)), (p.text, c.text)
     if p.status_code == 409:
         assert p.json() == refusal((para, "Paracetamol 500 mg", "10 tablets", 1, 0))
