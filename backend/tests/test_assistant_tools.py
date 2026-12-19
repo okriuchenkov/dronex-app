@@ -434,7 +434,18 @@ async def test_propose_add_to_cart(client):
                          "quantity": 2, "replace": None, "cart": None}
     assert a.card == {"title": "Add to cart", "product": PARA[0], "variant": PARA[1], "shop": "Meds Pharmacy",
                       "image": "/products/paracetamol-500-mg.jpg", "price": 3.2, "quantity": 2, "total": 6.4,
-                      "note": "Not reserved until checkout", "replacesCartFrom": None}
+                      "note": "Not reserved until checkout", "replacesCartFrom": None, "replacesItems": None}
+
+
+async def test_replace_card_counts_the_removed_units(client):
+    """#335: replacesItems is the units of the dropped lines, not the lines."""
+    me = await demo(client)
+    await add_to_cart(me["email"], "Meds Pharmacy", *PARA, 3)
+    await add_to_cart(me["email"], "Meds Pharmacy", "Ibuprofen 200 mg", "10 tablets")
+    async with ctx(me["email"]) as c:
+        await tools.find_products(c, "paracetamol")
+        await tools.propose_add_to_cart(c, *PARA, "Seaport Drugstore", 1)
+        assert proposed(c).card["replacesItems"] == 4 == sum(q for _, q in proposed(c).payload["cart"])
 
 
 async def test_propose_add_to_cart_replaces_another_shops_cart(client):
@@ -447,6 +458,7 @@ async def test_propose_add_to_cart_replaces_another_shops_cart(client):
         a = proposed(c)
     assert a.payload["replace"] == await shop_id("Meds Pharmacy") and a.card["replacesCartFrom"] == "Meds Pharmacy"
     assert len(a.payload["cart"]) == 1 and a.payload["cart"][0][1] == 1  # the lines the card drops
+    assert a.card["replacesItems"] == 1
     async with ctx(me["email"]) as c:  # the same shop: nothing is replaced
         await tools.find_products(c, "paracetamol")
         await tools.propose_add_to_cart(c, *PARA, "Meds Pharmacy", 1)

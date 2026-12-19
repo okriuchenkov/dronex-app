@@ -125,7 +125,7 @@ async def test_cancel_refunds_in_full_and_ends_the_thread(client, clock):
     total = owed(await row(o))
     assert r.json() == {"id": a, "kind": "cancel", "status": "done", "card": {"title": "what the user sees"},
                         "message": None, "expiresInSeconds": 0,
-                        "lines": [{"orderId": o, "ok": True, "text": f"${total:.2f} refunded.", "amount": total}]}
+                        "lines": [{"orderId": o, "ok": True, "text": f"${total:.2f} refunded.", "amount": total, "items": None}]}
     [refund] = await refunds(o)
     assert float(refund.amount_usd) == total and (await row(o)).payment_status == "cancelled"
     assert await thread_rows() == ""
@@ -186,7 +186,7 @@ async def test_address_change(client, clock):
     assert (after.address, after.lng, after.lat, after.version) == (*WALL.values(), o["version"] + 1)
     total = owed(after)
     assert r["status"] == "done" and r["lines"] == [{
-        "orderId": o["id"], "ok": True, "text": f"New total ${total:.2f}. Pay on the order screen.", "amount": total}]
+        "orderId": o["id"], "ok": True, "text": f"New total ${total:.2f}. Pay on the order screen.", "amount": total, "items": None}]
 
 
 async def test_address_changed_by_the_button_meanwhile_is_refused(client, clock):
@@ -198,7 +198,7 @@ async def test_address_changed_by_the_button_meanwhile_is_refused(client, clock)
     r = (await press(client, a)).json()
     assert r["status"] == "done"
     assert r["lines"] == [{"orderId": o["id"], "ok": False, "text": "The order has changed. Check the new price.",
-                           "amount": None}]
+                           "amount": None, "items": None}]
     after = await row(o["id"])
     assert (after.address, after.version) == (PINE["label"], o["version"] + 1)
 
@@ -293,7 +293,7 @@ async def test_mono_order_ends_in_cancelling(client, clock, fake, monkeypatch): 
     a = await propose_cancel(o)
     r = (await press(client, a)).json()
     assert r["status"] == "done"
-    assert r["lines"] == [{"orderId": o, "ok": True, "text": "Your refund is being processed.", "amount": None}]
+    assert r["lines"] == [{"orderId": o, "ok": True, "text": "Your refund is being processed.", "amount": None, "items": None}]
     assert (await row(o)).payment_status == "cancelling" and [c["invoiceId"] for c in fake.cancels] == [inv]
 
 
@@ -537,7 +537,7 @@ async def test_add_to_cart_says_what_is_in_the_cart(client, clock):
     a = await propose_add(client, me["email"], "Meds Pharmacy", 2)
     r = (await press(client, a)).json()
     assert r["status"] == "done" and r["kind"] == "add_to_cart"
-    assert r["lines"] == [{"orderId": None, "ok": True, "amount": 6.4,
+    assert r["lines"] == [{"orderId": None, "ok": True, "amount": 6.4, "items": 2,
                            "text": "Your cart from Meds Pharmacy: 2 × Paracetamol 500 mg, 10 tablets. Goods $6.40."}]
     listed = (await client.get("/api/assistant/messages")).json()
     assert listed[-1]["text"] == ("Done. Your cart from Meds Pharmacy: 2 × Paracetamol 500 mg, 10 tablets. "
@@ -551,7 +551,8 @@ async def test_add_to_cart_replaces_another_shops_cart(client, clock):
     await add_to_cart(me["email"], "Meds Pharmacy", *PARA)
     await add_to_cart(me["email"], "Meds Pharmacy", "Ibuprofen 200 mg", "10 tablets")
     a = await propose_add(client, me["email"], "Seaport Drugstore", 1, replace="Meds Pharmacy")
-    assert (await press(client, a)).json()["lines"][0]["ok"]
+    line = (await press(client, a)).json()["lines"][0]
+    assert line["ok"] and line["items"] == 1  # the new cart's units, not the 2 that were dropped
     assert await cart_lines(me["email"]) == [("Seaport Drugstore", "Paracetamol 500 mg", 1)]
 
 
