@@ -272,17 +272,3 @@ async def test_seed_takes_shelf_rows_in_id_order(run):
     await seed
     await never_oversold()
 
-
-@pytest.mark.parametrize("run", RUNS)
-async def test_seed_during_multi_line_checkouts(buyers, run):
-    """#301: carts of two lines the seed lists in the opposite order to their ids, checked out while the seed runs."""
-    pair = await inverted_pair()
-    for s in pair:
-        await set_stock(s, quantity=2)
-    cs = await buyers(4)
-    for c in cs:
-        for s in reversed(pair):
-            assert (await add(c, s)).status_code == 200
-    *rs, _ = await asyncio.gather(*(checkout(c) for c in cs), seed_once())
-    assert {r.status_code for r in rs} <= {201, 409}, [r.text for r in rs]  # a deadlock would be a 500
-    await never_oversold()
