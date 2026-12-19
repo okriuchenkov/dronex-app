@@ -165,6 +165,9 @@ async def test_registered_user_is_never_traced_demo_user_is(client, traced, monk
         uid = await s.scalar(select(User.id).where(User.email == me["email"]))
     assert turn["user.id"] == tracing.user_hash(uid)
     assert turn["model"] == "test" and turn["intent"] in ("where", "delay")
+    assert turn["langfuse.trace.input"] == "Where is my parcel?"  # what `chat` asks by default
+    assert turn["langfuse.trace.output"] == ev[-1][1]["text"]
+    assert {a.key: a.value.string_value for a in rs.resource.attributes}["deployment.environment"] == "development"
     names = [n for n, _ in got]
     assert any("list_orders" in n for n in names) and any(n.startswith("chat") and n != "chat turn" for n in names)
 
@@ -290,3 +293,13 @@ async def test_lifespan_sets_up_and_flushes_on_shutdown(client, monkeypatch, lan
         assert langfuse.got == []  # batched: sent within 5 s, or at shutdown
     assert tracing._provider is None
     assert [n for n, _ in spans(langfuse.got) if n == "chat turn"]
+
+
+def test_environment_is_production_on_render(monkeypatch, langfuse):
+    monkeypatch.setenv("RENDER", "true")
+    keys(monkeypatch, langfuse.url)
+    tracing.setup()
+    try:
+        assert tracing._provider.resource.attributes["deployment.environment"] == "production"
+    finally:
+        tracing.shutdown()
