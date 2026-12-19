@@ -1,9 +1,8 @@
 # Handover: milestone M6b (catalog, cart and stock)
 
-State as of 2026-12-19: all the M6b code is in `main` (`2767fb1`, #277 the last task). The coordinator's walk on that
-commit (section 6, steps 1–29) found no bug. No payment has been made by anyone in the check yet: the payment steps
-(mono's test card, a registered account, the app's demo card, the refusal at payment) are pending, see "Pending" in
-section 6. Spec: [`docs/spec/2026-12-19-m6b-catalog-cart-design.md`](../spec/2026-12-19-m6b-catalog-cart-design.md), plan:
+State as of 2026-12-20: all the M6b code is in `main` (`2767fb1`, #277 the last task). The coordinator's walk on that
+commit and the demo-card checks (section 6, steps 1–38) found no M6b bug; two findings older than M6b are listed in
+section 6. No mono payment and no registered-account check have been made yet, see "Pending" in section 6. Spec: [`docs/spec/2026-12-19-m6b-catalog-cart-design.md`](../spec/2026-12-19-m6b-catalog-cart-design.md), plan:
 [`docs/plans/2026-12-19-m6b-catalog-cart.md`](../plans/2026-12-19-m6b-catalog-cart.md), mockups:
 [`docs/design/m6b/`](../design/m6b/notes.md), decision: [ADR 0006](../adr/0006-stock-computed-from-orders.md), threat
 model: [`docs/security/threat-model.md`](../security/threat-model.md) ("Catalog, cart and stock (M6b)"), photo credits:
@@ -174,6 +173,29 @@ or e-mail was typed):
 | 28 | The hold note in the last 5 minutes (the order held until 21:31:40) | ✅ home card at 21:27:10: clock icon + "Reserved for 4:31 more"; payment sheet: "Reserved for 4:25 more. After that your goods may go to another buyer. Paying adds 15 minutes." Before 21:26:40 neither place showed a note |
 | 29 | After the hold ran out, at 21:32:06 | ✅ home card: alert icon + "Reservation expired"; the goods are back on the shelf: Paracetamol 10 tablets at Seaport Drugstore "Out of stock" → "1 left", Adhesive bandages "2 left". The order stays unpaid (left as it is) |
 
+**Demo-card checks** (same demo account, 21:48–22:07; the owner allowed pressing Pay with the app's demo card and typed
+the CVV himself each time; the coordinator typed no card data). The saved "Demo" card on the sheet reads "Simulation: no
+real charge. The order is paid instantly." and asks for a CVV (client check "CVV must be 3 or 4 digits"; Pay without it
+sends no request). The CVV is checked in the browser only and is neither sent to nor stored by the server: `payOrder` in
+`src/api/orders.ts` sends only the method, the card id, the version and the promo, and the API refuses a body with a
+`cvv` field with `422` (`PayIn._no_card_data`, `test_pay.py::test_card_details_are_refused`). At 21:48 the cart was set
+up for the refusal: bandages × 2 + ibuprofen, and "another buyer" left one bandage pack.
+
+| # | Step | Result |
+|---|---|---|
+| 30 | 21:54:16, Pay with the "Demo" card on the expired order DX265992112QP (2 bandage packs + 1 paracetamol) | ✅ the refusal after an expired hold: "Some products are no longer available. You were not charged. Back to the cart cancels this order and puts the products that are still in stock back into your cart." / "Adhesive bandages 20 strips. You asked for 2. Only 1 left." / Goods, Delivery, Taxes / "Back to the cart", "Close". No payment method, no Pay, no "Set to N" / "Remove" (as section 7 says) |
+| 31 | 21:54:27, "Back to the cart" | ✅ the order is `cancelled` (gone from home), the app goes to `/cart`, which holds what is still in stock: bandages × 1 (of the 2 ordered) and paracetamol × 1, "Goods · 2 items $5.68". The cart that was there before (bandages × 2, ibuprofen × 1) was replaced with no notice: the known limit in section 8 |
+| 32 | Two new orders for the next checks | ✅ DX956586558HS ($12.77, held until 22:09:55) and DX776477498DE (paracetamol 20 tablets, held until 22:10:38), both "Expecting payment" |
+| 33 | 22:01:21, Pay with the "Demo" card on DX956586558HS (bandages × 1 + paracetamol × 1) | ✅ `in_progress` at once, drone DX-03, takeoff slot 22:01:51 (30 s after payment); the app stays on `/home`, the order moves from "Expecting payment" to "Current activity" |
+| 34 | 22:01:33, "Track" | ✅ "Live tracking", the address, "Estimated time 12:04 AM", "Your drone DX-03", "Takeoff in 0:18", "You can cancel for a full refund until the drone takes off.", "Accepted", "Cancel order", the demo "Simulate a breakdown" |
+| 35 | 22:01:37–22:01:44, "Cancel order" → "Cancel this order? The drone hasn't taken off yet. You'll get a full refund of $12.77." → "Cancel order" | ✅ "Order cancelled. The payment was refunded. View transactions"; the API shows `cancelled`; `/transactions` has "Refund DX956586558HS, Saved card (demo), +$12.77, Refunded" above "Payment DX956586558HS, −$12.77, Refunded"; the bandage pack is back on the shelf (Seaport Drugstore "1 left" at 22:01:56) |
+| 36 | 22:03:00, Pay with the "Demo" card on DX776477498DE ($12.11, paracetamol 20 tablets × 1) | ✅ `in_progress`, drone DX-03, takeoff slot 22:03:30, ETA 22:06:38; the track page at 22:03:11: "Takeoff in 0:19", "Accepted 12:03 AM", "Cancel order" |
+| 37 | 22:03:30, takeoff | ✅ at 22:03:34 the countdown and "Cancel order" are gone, the status is "Sent 12:03 AM", the Mapbox map (375 × 812) shows the drone marker on the route leaving the shop; at 22:04:38 the marker is midway along the route |
+| 38 | 22:06:38, arrival | ✅ at 22:06:42 "Delivered 12:06 AM" (exactly the ETA), the toast "Delivered. DX776477498DE has arrived. View", the marker at the address; the API says `delivered` |
+
+State left in the demo account: no unpaid order, an empty cart; DX265992112QP cancelled (back to the cart),
+DX956586558HS cancelled with a refund, DX776477498DE delivered.
+
 **Render log during the walk** (read-only, 21:11–21:22): every request of the walk is there with the expected status:
 `POST /api/auth/demo` 201, `POST /api/cart/items` 200, `POST /api/cart/another-buyer` 200 (twice), `PATCH
 /api/cart/items/<id>` 200, `POST /api/orders/quote` 200, `POST /api/orders` 409 (the refusal) then 201,
@@ -181,6 +203,13 @@ or e-mail was typed):
 No traceback and no error line; one harmless library warning from the Google client ("there are non-text parts in the
 response: ['function_call']"). The lines carry the method, the path with ids and the status only: no key, no e-mail, no
 prompt text. Other visitors were active at the same time.
+
+**Render log for the demo-card checks** (read-only, 21:47–22:08): `POST /api/cart/items` 200,
+`POST /api/cart/another-buyer` 200 (21:48:26), `POST /api/orders/<id>/pay` 409 (21:54:13, the refusal),
+`POST /api/orders/<id>/back-to-cart` 200 (21:54:23), `POST /api/orders/quote` 200 and `POST /api/orders` 201 twice
+(21:54:55, 21:55:38), `POST /api/orders/<id>/pay` 200 (22:01:21), `POST /api/orders/<id>/cancel` 200 (22:01:41),
+`POST /api/orders/<id>/pay` 200 (22:03:00). No ERROR, Traceback or WARNING line. The lines carry the method, the path
+with ids and the status only.
 
 What did not work or was found:
 
@@ -191,12 +220,9 @@ What did not work or was found:
 
 ### Pending: to be filled by the coordinator
 
-1. Owner: an order with goods paid with mono's test card, the return to `/order/<id>/paid`, the map.
+1. Owner: mono's test card in a demo account for an order with goods, the return to `/order/<id>/paid`, the map.
 2. Owner: a registered test account, one checkout, a cancel before takeoff with its refund.
-3. Coordinator, after the owner's yes: payment by the app's demo card in a demo account (takeoff and the map for an
-   order with goods; a cancel before takeoff with the demo refund), and the refusal at payment after an expired hold
-   with "Back to the cart".
-4. The Render log for 1–3 (webhook, payment, refund): no key and no personal data.
+3. The Render log for 1–2 (webhook, payment, refund): no key and no personal data.
 
 ## 7. Deviations from the plan and the mockup
 
@@ -241,7 +267,8 @@ What did not work or was found:
 
 Written down, not fixed:
 
-- **"Back to the cart" silently replaces a cart that already has goods.** The rules text says so; the screen does not.
+- **"Back to the cart" silently replaces a cart that already has goods.** The rules text says so; the screen does not
+  (seen in production, step 31).
 - **The hold note runs on the phone's clock** (`HoldNote` ticks every second with `Date.now()`): a clock several minutes
   fast shows "Reservation expired" on a fresh hold. Display only; Pay works, the server decides.
 - After a cancel on the promo screen the sheet closes without a message.
@@ -273,12 +300,10 @@ Written down, not fixed:
 
 ## 9. What is unverified
 
-- A payment of an order with goods in production: with mono's test card and the return to `/order/<id>/paid` and the
-  map (the owner's part); with the app's demo card, takeoff and the map, and a cancel before takeoff with the demo refund
-  (the coordinator's, after the owner's yes). No payment was made in the check so far.
+- A mono test payment of an order with goods in production, and the return to `/order/<id>/paid` (the owner's part).
 - A registered account in production: one checkout and a cancel before takeoff with its refund (the owner's part).
-- The refusal at payment after an expired hold, with "Back to the cart", in production (e2e covers it).
-- "Takeoff in about N min" on checkout step 3: the e2e fleet is never busy, and in production the fleet was free.
+- "Takeoff in about N min" on checkout step 3: the e2e fleet is never busy, and in production the fleet was free (the
+  slot was 30 s after payment both times).
 - The hold note after a failed Pay attempt.
 - Keyboard focus on "Back to the cart" and "Close" in the refusal at payment.
 - A full load-test run: only a 2-user local run.
@@ -291,7 +316,9 @@ Written down, not fixed:
 Verified in production on 2026-12-19 (section 6) and no longer open: the assistant with the real model (product search,
 the `add_to_cart` card with no early "Open cart", the replace card, both rules questions found by the real embedder, the
 refusal to check out or pay), the "Setting…" state of the refusal, a really expired chat card, the hold note in its last
-5 minutes on the home card and the payment sheet, and the goods going back to the shelf when the hold ran out.
+5 minutes on the home card and the payment sheet, and the goods going back to the shelf when the hold ran out. Verified
+on 2026-12-19 with the app's demo card (steps 30–38): the refusal at payment after an expired hold with "Back to the
+cart", a payment of an order with goods with takeoff and the map, and a cancel before takeoff with the demo refund.
 
 ## 10. Open issues
 

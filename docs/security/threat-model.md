@@ -251,10 +251,12 @@ exceptions:
 
 - **An insert that references `users`, made while an order is locked.** Its foreign key takes `FOR KEY SHARE` on the
   user row at the flush, after the order: the `payments` row of a payment (`pay`: after the fleet; `pay_mono`: after
-  mono's answer), the `promo_redemptions` row when a promo is applied (`commit_promo`, before the fleet), and the refund
+  mono's answer), the `promo_redemptions` row when a promo is applied (`commit_promo`: before the fleet in `pay`, before the mono call in
+  `pay_mono`), and the refund
   row of a paid cancel (`cancel`) and of `apply_mono`. This lock does not conflict with the cart lock
   (`FOR NO KEY UPDATE`) or with the `FOR KEY SHARE` reads of `start_session` and the ticket; it conflicts only with a
-  `FOR UPDATE` or a `DELETE` of that user row. Account deletion avoids the cycle with `NOWAIT` on the orders
+  `FOR UPDATE`, a `DELETE`, or an `UPDATE` of a key column of that user row (the e-mail change in `routers/me.py`:
+  `users.email` is unique; it locks no order, so it only makes the payment wait). Account deletion avoids the cycle with `NOWAIT` on the orders
   ([#208](https://github.com/okriuchenkov/dronex-app/issues/208)); the card changes take the user row `FOR UPDATE` but no
   order, so they only wait; the demo cleanup is not guarded
   ([#349](https://github.com/okriuchenkov/dronex-app/issues/349), below and section 7).
@@ -297,8 +299,11 @@ Known deadlock, on production paths ([#349](https://github.com/okriuchenkov/dron
 account holds its order and then needs `FOR KEY SHARE` on the same `users` row for its `payments` insert (a paid cancel
 with its refund row does the same). It needs a visitor paying in a demo account older than a day (the account lives a
 day, its session 30 days) at the moment the cleanup runs. PostgreSQL aborts one side: the visitor's Pay answers `500`
-(nothing charged or half-written); or the startup log says `cleanup failed; continuing startup` and nothing is
-deleted until the next start; or ANOTHER visitor's "Try demo" answers `500` with its attempt already counted. The
+(with the demo card nothing is charged or half-written; when `pay_mono` loses after mono's call, mono has already
+created the invoice and no row of ours is kept for it: test mode, the visitor never gets the page, the invoice expires;
+when a paid mono cancel loses, mono has already been asked to refund, and since the cleanup then deletes the order,
+no row of ours records that refund); or the startup log says `cleanup failed; continuing startup` and nothing is
+deleted until the next start or the next "Try demo" (`demo.purge_old`); or ANOTHER visitor's "Try demo" answers `500` with its attempt already counted. The
 re-arm (the order → its shelf rows, no insert) meets the cascade in the same order as long as the foreign-key trigger
 of `orders.user_id` (migration `0001`) fires before the one of `stock.user_id` (`0018`); the code does not control that
 order, and it was not checked on the production database.
@@ -411,7 +416,7 @@ Audit of 2026-12-15, nothing was updated (updates are made only with the owner's
 | A password-reset confirm racing a deletion of the same account | The confirm locks its `password_resets` row, then the user; the deletion locks the user, then cascades into `password_resets`. If one person does both at the same instant, one request can get a `500`. Nothing is lost | Not worth an issue |
 | Hashed `attempts` rows of a deleted user stay for a day | The key is a sha256 and the cleanup removes it after a day | None |
 | Registered users from many IPs fill the shared fleet | Demo-card payments and mono invoices are each limited to 10 an hour per user and 30 an hour per IP (#241), which holds one account to about 10 minutes of delay an hour. Many accounts on many IPs get past it. See "Drone fleet (M5d)", "Shared-fleet abuse" | Accepted: test mode, demo visitors have their own fleets, a waiting order can be cancelled. Next step: a cap on a user's paid, undelivered orders |
-| The demo cleanup deadlocks with a payment in an old demo account ([#349](https://github.com/okriuchenkov/dronex-app/issues/349)) | The cycle: a payment holds its order and then takes `FOR KEY SHARE` on the `users` row for its `payments` insert (a paid cancel's refund row too); the cleanup (`cleanup.py` at API start, and `demo.purge_old` inside every "Try demo") deletes the `users` row and then reaches the orders by cascade. Both are production paths. It needs a visitor paying in a demo account older than a day (its session lives 30 days) at that moment. What is seen: a `500` at Pay with nothing charged; or `cleanup failed; continuing startup` in the log and nothing deleted until the next start; or a `500` for another visitor's "Try demo", whose attempt was already counted. A breakdown in that account (the fleet → orders) can meet the cascade too. The re-arm is safe only while the `orders.user_id` trigger fires before the `stock.user_id` one, which the code does not control and nobody checked on the production database | Tracked in #349 (fix ideas there: `SKIP LOCKED` and `NOWAIT` in the cleanup, as `delete_me` does, or the user row first in a payment) |
+| The demo cleanup deadlocks with a payment in an old demo account ([#349](https://github.com/okriuchenkov/dronex-app/issues/349)) | The cycle: a payment holds its order and then takes `FOR KEY SHARE` on the `users` row for its `payments` insert (a paid cancel's refund row too); the cleanup (`cleanup.py` at API start, and `demo.purge_old` inside every "Try demo") deletes the `users` row and then reaches the orders by cascade. Both are production paths. It needs a visitor paying in a demo account older than a day (its session lives 30 days) at that moment. What is seen: a `500` at Pay with nothing charged; or `cleanup failed; continuing startup` in the log and nothing deleted until the next start or the next "Try demo" (`demo.purge_old`); or a `500` for another visitor's "Try demo", whose attempt was already counted. A breakdown in that account (the fleet → orders) can meet the cascade too. The re-arm is safe only while the `orders.user_id` trigger fires before the `stock.user_id` one, which the code does not control and nobody checked on the production database | Tracked in #349 (fix ideas there: `SKIP LOCKED` and `NOWAIT` in the cleanup, as `delete_me` does, or the user row first in a payment) |
 | A mono cancel makes a breakdown wait while it holds the fleet lock | `cancel()` keeps the order's row lock while it calls mono (up to 10 s). A breakdown of that order's drone has already locked the fleet and waits for the order, so payments of the same fleet wait as well. Breakdowns exist only in demo accounts, so only that account's own 3 drones are held, never the shared fleet | Accepted. If breakdowns ever reach the shared fleet: `NOWAIT` on the orders in `break_down` |
 | One extra list refetch per WebSocket connect | Closed gap ([#236](https://github.com/okriuchenkov/dronex-app/issues/236), PR #240): a change made just before a socket's first tick used to go unannounced. Now the first tick of every connection sends one `order` message per order of the user, and the client merges the refetches with a 50 ms debounce (`src/api/realtime.ts`). The price: a page of a user with a live, unpaid or cancelled order refetches its lists once, about a second after load (twice if the frames come more than 50 ms apart) | Accepted. Load only, no data is at risk |
 | Many accounts or IPs keep the shared shelves held (M6b) | A checkout holds goods for 15 minutes without paying; the checkout limit is 20 an hour per user and 60 per IP, and only Pay prolongs a hold (within the payment limits). Many accounts on many IPs can still keep popular shared rows "Out of stock" for others. Demo visitors are not affected: they have their own shelves | Accepted: test mode, generated goods, the hold ends by itself. Next step if it happens: a cap on a user's unpaid orders that hold goods, checked in `checkout` |
@@ -444,7 +449,7 @@ Audit of 2026-12-15, nothing was updated (updates are made only with the owner's
 - **M6, the order agent and RAG: done** (the section "Order agent and rules (M6)"; [ADR 0005](../adr/0005-agent-actions-and-rag.md);
   the real-model and production check — [`m6.md`](../handover/m6.md)). Two actions only, each behind the card's button; no payment
   through the chat. The Render log of the check had no key, e-mail or prompt.
-- **M6b, catalog, cart and stock: built; documents and the coordinator's production walk done, the owner's payment
-  check pending** (the section "Catalog, cart and stock (M6b)"; [ADR 0006](../adr/0006-stock-computed-from-orders.md);
+- **M6b, catalog, cart and stock: built; documents, the coordinator's production walk and the demo-card checks done;
+  the owner's mono payment and registered-account check pending** (the section "Catalog, cart and stock (M6b)"; [ADR 0006](../adr/0006-stock-computed-from-orders.md);
   the production check — [`m6b.md`](../handover/m6b.md)). The assistant adds to the cart only behind the card's button and never checks
   out or pays.
