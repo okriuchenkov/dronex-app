@@ -5,7 +5,8 @@ import type { Order } from './types';
 export type Shop = components['schemas']['ShopOut'];
 export type AddressSuggestion = components['schemas']['Suggestion'];
 export type DeliveryQuote = components['schemas']['QuoteOut'];
-export interface DeliveryInput { shopId: string; address: AddressSuggestion }
+// No shopId: the cart's shop and goods (checkout). With one: the delivery of that shop only (the address change of an unpaid order).
+export interface DeliveryInput { shopId?: string; address: AddressSuggestion }
 
 export const listShops = () => api<Shop[]>('GET', '/shops');
 

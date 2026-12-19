@@ -102,6 +102,10 @@
 
 .sum { font: 400 18px var(--font-heading), sans-serif; }
 
+/* the button sits at the bottom of the screen, the reason under it */
+.foot { display: flex; flex-direction: column; gap: 8px; margin-top: auto; padding-top: 16px; }
+.reason { margin: 0; color: var(--color-text-secondary); font-size: 14px; text-align: center; }
+
 .error { margin: 12px 0 0; color: var(--color-link); font-size: 14px; }
 
 /* outline button pinned to the bottom, as in the mockup */

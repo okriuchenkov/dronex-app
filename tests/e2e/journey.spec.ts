@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-import { DELIVERY_TIMEOUT, shot } from '../helpers';
+import { DELIVERY_TIMEOUT, shot, tshirtToCart } from '../helpers';
 
 // The whole M2 path in one session, by clicks only, for a user who has just registered through the form (Julia is not changed):
 // register → profile → add a card → Order delivery → pay with a promo → track to Delivered → history → notification → log out.
@@ -42,10 +42,11 @@ test('journey: register → card → order delivery → pay with promo → track
   // Order delivery
   await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Home' }).click();
   await page.getByRole('link', { name: 'Order delivery' }).click();
-  await page.getByRole('button', { name: /American Eagle/ }).click();
+  await tshirtToCart(page);
+  await page.getByRole('button', { name: 'Checkout' }).click();
   await page.getByPlaceholder('Enter delivery address').fill('worth');
   await page.getByRole('button', { name: /34 Worth St/ }).click();
-  await expect(page.getByRole('heading', { name: 'Order summary' })).toBeVisible();
+  await expect(page.getByText(/^Step 3 of 3/)).toBeVisible();
   await shot(page, 'journey-05-order-summary');
   await page.getByRole('button', { name: 'Confirm' }).click();
   await expect(page).toHaveURL('/home');

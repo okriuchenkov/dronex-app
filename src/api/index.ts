@@ -16,5 +16,5 @@ export { chat, listMessages, clearChat, decideAction } from './assistant';
 export type { AssistantEvent, AssistantMessage, ActionOut } from './assistant';
 export { listProducts, getProduct } from './catalog';
 export type { ProductSummary, ProductDetail, Variant, Offer } from './catalog';
-export { getCart, addToCart, setLineQuantity, removeLine, otherShop } from './cart';
-export type { Cart, CartLine, ShopRef } from './cart';
+export { getCart, addToCart, setLineQuantity, removeLine, otherShop, anotherBuyer, shortLines } from './cart';
+export type { Cart, CartLine, ShopRef, ShortLine } from './cart';

@@ -116,3 +116,30 @@ export async function newDemo(page: Page): Promise<{ cardId: string }> {
 export function planOrder(orderId: string, departsInS: number, flightS: number): void {
   execFileSync('uv', ['run', '--quiet', '--directory', 'backend', 'python', '../tests/e2e/e2e_db.py', 'plan', orderId, String(departsInS), String(flightS)]);
 }
+
+interface Offer { stockId: string; shop: { name: string } }
+
+// The cart of the signed-in user gets a product, through the API: the shelf row of (product, variant, shop) as this user sees it (a demo has its own).
+export async function addToCart(page: Page, product: string, variant: string, shop: string, quantity = 1): Promise<void> {
+  const [{ id }] = await (await page.request.get(`/api/products?q=${encodeURIComponent(product)}`)).json();
+  const detail: { variants: { label: string; offers: Offer[] }[] } = await (await page.request.get(`/api/products/${id}`)).json();
+  const stockId = detail.variants.find((v) => v.label === variant)!.offers.find((o) => o.shop.name === shop)!.stockId;
+  expect((await page.request.post('/api/cart/items', { data: { stockId, quantity } })).status()).toBe(200);
+}
+
+// By clicks, from the catalog: a T-shirt (American Eagle, the one shop of it) into the cart, then the cart screen.
+export async function tshirtToCart(page: Page): Promise<void> {
+  await page.getByRole('searchbox', { name: 'Search products' }).fill('t-shirt');
+  await page.getByRole('link', { name: /Classic crew T-shirt/ }).click();
+  await page.getByRole('button', { name: 'Add to cart' }).click();
+  await page.getByRole('link', { name: 'Open cart' }).click();
+  await expect(page.getByRole('heading', { name: 'Cart' })).toBeVisible();
+}
+
+// The cart screen → Checkout → the address "34 Worth St" → step 3.
+export async function checkoutTo34Worth(page: Page): Promise<void> {
+  await page.getByRole('button', { name: 'Checkout' }).click();
+  await page.getByPlaceholder('Enter delivery address').fill('worth');
+  await page.getByRole('button', { name: /34 Worth St/ }).click();
+  await expect(page.getByText(/^Step 3 of 3/)).toBeVisible();
+}
