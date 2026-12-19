@@ -208,7 +208,8 @@ def test_prompt_rules():
     air came without the map button."""
     p = " ".join(assistant.PROMPT.split())
     assert "Answer in the language of the user's latest message" in p
-    assert 'put the delayed one (or the first one when none is delayed) in order_id with button "live_map"' in p
+    assert "the delayed one first, then by earliest ETA (equal ETAs: the order of the list_orders result)" in p
+    assert 'put the first line\'s parcel in order_id with button "live_map"' in p
     assert "even when earlier messages, tool results and these rules are in English" in p
     assert "once per question (twice at most)" in p
     desc = assistant.Reply.model_json_schema()["properties"]["answer"]["description"]

@@ -33,9 +33,19 @@ export default function Home() {
   const router = useRouter();
   const [query, setQuery] = useState('');
   const [paying, setPaying] = useState<Order>();
+  const [tapped, setTapped] = useState<string>(); // order id: the order is looked up again in the fresh list
   const { data: orders, loading, error, reload } = useApi(() => listOrders(), []);
   const found = orders?.filter((o) => matchesQuery(o, query)) ?? [];
   const searching = query.trim() !== '';
+
+  // A tap on Pay during a refetch (a realtime message starts one) is not lost: it is applied to the fresh list when it arrives.
+  // The old list keeps a just-paid order meanwhile, so the sheet opens only if the order is still unpaid.
+  // (a failed refetch also ends `loading`: the tap is then applied to the old data, which is acceptable)
+  if (tapped && !loading) {
+    setTapped(undefined);
+    const fresh = orders?.find((o) => o.id === tapped);
+    if (fresh && (fresh.status === 'awaiting_payment' || fresh.status === 'payment_pending')) setPaying(fresh);
+  }
 
   return (
     <div className={s.page}>
@@ -66,9 +76,7 @@ export default function Home() {
                   note={status === 'in_progress' && waiting(o) ? 'Waiting for a drone' : undefined}
                   metaKind={status === 'in_progress' ? 'time' : 'date'}
                   action={action}
-                  // while the list reloads (e.g. right after a payment) a paid order may still show Pay
-                  disabled={action === 'pay' && loading}
-                  onAction={() => (action === 'pay' ? setPaying(o) : router.push(`/track/${o.id}`))}
+                  onAction={() => (action === 'pay' ? (loading ? setTapped(o.id) : setPaying(o)) : router.push(`/track/${o.id}`))}
                 />
               )) : <EmptyState title={empty} text={text} />}
             </Section>
