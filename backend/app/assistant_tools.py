@@ -19,7 +19,7 @@ from app.errors import ApiError
 from app.models import Order, Payment, Product, Promo, PromoRedemption, Shop, Stock, User, Variant
 
 LIMIT = 20
-NOT_FOUND = {"error": "Order not found"}
+NOT_FOUND = {"error": "Order not found among the user's orders. Do not look it up again: tell the user."}
 SHOWN = "Shown to the user as a card, waiting for the button. Nothing has changed yet."
 ONE_PROPOSAL = "Only one proposal per message: a card is already shown"
 PAID_ADDRESS = ("A paid order cannot change its address. It can be cancelled before takeoff and ordered again to the "

@@ -18,7 +18,7 @@ from test_demo import catalog, demo, from_ip  # noqa: F401 (catalog: autouse fix
 from test_fleet import demo_with_waiting_order
 
 T0 = datetime(2026, 12, 17, 12, 0, tzinfo=UTC)
-NOT_FOUND = {"error": "Order not found"}
+NOT_FOUND = {"error": "Order not found among the user's orders. Do not look it up again: tell the user."}
 
 
 @asynccontextmanager
