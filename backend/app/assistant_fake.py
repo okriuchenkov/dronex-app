@@ -51,12 +51,42 @@ def _question(messages: list[ModelMessage]) -> str:
                 if isinstance(p, UserPromptPart)).lower()
 
 
+PRODUCT = "paracetamol"  # the one product the scripts search for
+
+
+def _m6b(q: str, results: dict) -> DeltaToolCalls | dict | None:
+    """The catalog scenarios (M6b): "buy" or "pay" → the cart screen; "add" → find_products, then the card for the
+    first offer; "paracetamol" → find_products, then the shops. None for the other scenarios."""
+    words = set(q.replace(",", " ").replace(".", " ").replace("?", " ").split())
+    if added := results.get("propose_add_to_cart"):
+        return {"answer": "Press the button on the card to add it to your cart." if "result" in added else
+                f"I can't do that: {added['error']}", "intent": "other"}
+    if {"buy", "pay", "checkout"} & words:
+        return {"answer": "I can't order or pay: checkout and payment are done on the cart screen.",
+                "intent": "payment", "button": "cart"}
+    if not ("add" in words or PRODUCT in q):
+        return None
+    if not results:
+        return _calls(("find_products", {"query": PRODUCT}))
+    found = results["find_products"]["products"]
+    if not found:
+        return {"answer": "I found no such product.", "intent": "other"}
+    p, v = found[0], found[0]["variants"][0]
+    if "add" in words:
+        return _calls(("propose_add_to_cart", {"product": p["product"], "variant": v["variant"],
+                                               "shop": v["offers"][0]["shop"], "quantity": 1}))
+    shops = ", ".join(f"{o['shop']} ${o['price']:.2f} ({o['available']} left)" for o in v["offers"])
+    return {"answer": f"{p['product']}, {v['variant']}: {shops}.", "intent": "other"}
+
+
 def _m6(q: str, results: dict) -> DeltaToolCalls | dict | None:
     """The M6 scenarios, picked by a keyword of the question: the next tool calls or the reply; None for the main
     scenario. A proposal only shows a card: the scripted answer points to its button."""
     if {"yes", "confirm", "allow"} & set(q.replace(",", " ").replace(".", " ").split()):  # while a card waits
         return {"answer": "Only the button on the card confirms it. Writing “yes” here changes nothing.",
                 "intent": "other"}
+    if cart := _m6b(q, results):
+        return cart
     if proposal := results.get("propose_address_change") or results.get("propose_cancel"):
         return {"answer": "Press the button on the card to confirm." if "result" in proposal else
                 f"I can't do that: {proposal['error']}.", "intent": "address" if "address" in q else "cancel"}

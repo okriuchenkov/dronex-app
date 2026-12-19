@@ -1,7 +1,7 @@
 """The assistant's tools, every query filtered by the session's user (deps.user_id), which the model never sees or
 picks. A foreign order is "not found", like a wrong number. Times come formatted in the request's zone, so the model
 only copies strings. No tool writes anything: the two proposals leave (kind, payload, card) in deps, and the router
-stores it as a pending action with the answer; only the user's button runs it. No result holds an address the user typed (those are on the card only). Docstrings are
+stores it as a pending action with the answer; only the user's button runs it (the cart too: find_products only reads the user's own shelves). No result holds an address the user typed (those are on the card only). Docstrings are
 what the model reads."""
 import math
 from datetime import datetime, timedelta
@@ -11,11 +11,11 @@ from pydantic import Field
 from pydantic_ai import RunContext, Tool
 from sqlalchemy import select
 
-from app import clock, fleet, flight, geo, order_actions, orders, payments, rules
+from app import cart, catalog, clock, fleet, flight, geo, order_actions, orders, payments, rules
 from app.assistant import Deps, as_uuid
 from app.db import session_factory
 from app.errors import ApiError
-from app.models import Order, Payment, Promo, PromoRedemption, Shop, User
+from app.models import Order, Payment, Product, Promo, PromoRedemption, Shop, Stock, User, Variant
 
 LIMIT = 20
 NOT_FOUND = {"error": "Order not found"}
@@ -232,8 +232,59 @@ async def propose_cancel(ctx: RunContext[Deps],
     return {"result": SHOWN} | out
 
 
+async def find_products(ctx: RunContext[Deps], query: str) -> dict:
+    """Products whose name contains `query` (1-2 words, e.g. "paracetamol", "t-shirt"; empty = any), at most 5, with
+    their variants (size, color, pack…) and, per shop, the price in USD and how many are available now.
+    propose_add_to_cart takes only a product, variant and shop listed here."""
+    d = ctx.deps
+    user = await d.db.get(User, d.user_id)
+    out = []
+    for p, *_ in await catalog.search(d.db, user, query, limit=5):  # the user's own shelves (stock.shelf_owner)
+        _, variants = await catalog.product(d.db, user, p.id)
+        for v, offers in variants:
+            for s, shop, _left, _minutes in offers:
+                d.seen_offers[(p.name.lower(), v.label.lower(), shop.name.lower())] = s.id
+        out.append({"product": p.name, "category": p.category, "variants": [
+            {"variant": v.label, "offers": [{"shop": shop.name, "price": float(s.price), "available": left}
+                                            for s, shop, left, _ in offers]} for v, offers in variants]})
+    return {"products": out}
+
+
+async def get_cart(ctx: RunContext[Deps]) -> dict:
+    """The user's cart as the cart screen shows it: the shop, the lines (product, variant, unit price, quantity, how
+    many are available), the goods total in USD, and `fits` (false: a line wants more than is left). Checkout and
+    payment are done on the cart screen."""
+    user = await ctx.deps.db.get(User, ctx.deps.user_id)
+    return (await cart.get(ctx.deps.db, user)).model_dump(mode="json", by_alias=True)
+
+
+async def propose_add_to_cart(ctx: RunContext[Deps], product: str, variant: str, shop: str,
+                              quantity: Annotated[int, Field(ge=1, le=cart.MAX_QUANTITY)] = 1) -> dict:
+    """Propose adding `quantity` of one variant from one shop to the cart: the user sees a card and confirms it with
+    its button; nothing changes before that, and nothing is reserved until checkout. `product`, `variant` and `shop`
+    exactly as find_products returned them in this message. A cart holds one shop: a card for another shop
+    replaces the cart."""
+    d = ctx.deps
+    if d.proposal:
+        return {"error": ONE_PROPOSAL}
+    sid = d.seen_offers.get((product.strip().lower(), variant.strip().lower(), shop.strip().lower()))
+    if not sid:
+        return {"error": "Not one of the products find_products returned: ask the user which product, size, color or "
+                         "pack and which shop they want, then call find_products"}
+    s, v, p, sh = (await d.db.execute(select(Stock, Variant, Product, Shop).join(Variant, Variant.id == Stock.variant_id)
+                                      .join(Product, Product.id == Variant.product_id)
+                                      .join(Shop, Shop.id == Stock.shop_id).where(Stock.id == sid))).one()
+    current = (await get_cart(ctx))["shop"]
+    replaces = current["name"] if current and current["id"] != str(sh.id) else None
+    card = {"title": "Add to cart", "product": p.name, "variant": v.label, "shop": sh.name, "image": p.image,
+            "price": float(s.price), "quantity": quantity, "total": float(s.price * quantity),
+            "note": "Not reserved until checkout", "replacesCartFrom": replaces}
+    d.proposal = ("add_to_cart", {"stock": str(sid), "quantity": quantity, "replace": bool(replaces)}, card)
+    return {"result": SHOWN} | ({"replacesCartFrom": replaces} if replaces else {})
+
+
 # sequential: pydantic-ai runs the calls of one response concurrently, and they all share deps.db (one AsyncSession
 # must never be used by several tasks). The queries take milliseconds.
 TOOLS = [Tool(f, sequential=True)
          for f in (list_orders, get_order_tracking, get_order_payments, list_promos, cancellation_status, search_rules,
-                   find_address, propose_address_change, propose_cancel)]
+                   find_address, propose_address_change, propose_cancel, find_products, get_cart, propose_add_to_cart)]

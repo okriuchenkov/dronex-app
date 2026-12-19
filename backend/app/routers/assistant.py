@@ -78,7 +78,7 @@ class ChatIn(Api):
 
 class ButtonOut(Api):
     kind: str
-    order_id: str
+    order_id: str | None  # null for "cart"
 
 
 class DecisionIn(Api):
@@ -86,15 +86,16 @@ class DecisionIn(Api):
 
 
 class LineOut(Api):
-    order_id: str
+    order_id: str | None  # null for add_to_cart
     ok: bool
     text: str  # done: what happened; refused: the server's reason
-    amount: float | None  # cancel: refunded now (none while mono processes it); change_address: the new total
+    amount: float | None  # cancel: refunded now (none while mono processes it); change_address: the new total;
+    # add_to_cart: the cart's goods total
 
 
 class ActionOut(Api):
     id: str
-    kind: Literal["change_address", "cancel"]
+    kind: Literal["change_address", "cancel", "add_to_cart"]
     status: Literal["pending", "running", "done", "declined", "expired", "failed"]
     card: dict
     lines: list[LineOut]  # one per order, once done
@@ -208,7 +209,7 @@ async def _turn(user_id: uuid.UUID, slot: list, question: str, tz: str | None, h
                 action = await assistant_actions.propose(db, user_id, *deps.proposal)
             answer = AssistantMessage(
                 user_id=user_id, role="assistant", text=done.reply.answer, intent=done.reply.intent,
-                order_id=button and uuid.UUID(button["orderId"]), button=button and button["kind"],
+                order_id=button and button["orderId"] and uuid.UUID(button["orderId"]), button=button and button["kind"],
                 tools=done.tools, usage=done.usage, model=settings.assistant_model, messages=done.messages,
                 sources=sources or None, action_id=action and action.id, created_at=clock.now())
             db.add_all([asked, answer])
@@ -270,7 +271,8 @@ async def messages(user: AssistantUser, db: SessionDep) -> list[MessageOut]:
                              .where(AssistantMessage.user_id == user.id)
                              .order_by(AssistantMessage.created_at.desc(), AssistantMessage.role).limit(50))).all()
     return [MessageOut(id=str(m.id), role=m.role, text=m.text, created_at=m.created_at,
-                       button=ButtonOut(kind=m.button, order_id=str(m.order_id)) if m.button and m.order_id else None,
+                       button=ButtonOut(kind=m.button, order_id=m.order_id and str(m.order_id))
+                       if m.button == "cart" or m.button and m.order_id else None,
                        sources=m.sources or [], action=a and _action_out(a))
             for m, a in reversed(rows)]
 
@@ -290,9 +292,14 @@ def _result(a: AssistantAction, status: str, names: dict[str, str]) -> str:
     """The message the server adds after the button (no model request): what happened, per order. names: order id →
     tracking number."""
     if status == "declined":
-        return "OK, the address stays as it is." if a.kind == "change_address" else "OK, your orders stay as they are."
+        return {"change_address": "OK, the address stays as it is.", "add_to_cart": "OK, your cart stays as it is."}.get(
+            a.kind, "OK, your orders stay as they are.")
     if status != "done":
         return f"Something went wrong. {assistant_actions.CHECK}"
+    if a.kind == "add_to_cart":
+        (line,) = a.result
+        return (f"Done. {line['text']} Check out and pay on the cart screen." if line["ok"]
+                else f"Nothing was added to your cart: {line['text'].rstrip('.')}.")
     if a.kind == "change_address":
         (line,) = a.result
         tn = names[line["order_id"]]
@@ -321,12 +328,14 @@ async def decide(action_id: str, body: DecisionIn, user: AssistantUser, db: Sess
         raise ApiError(404, "Action not found")
     out = _action_out(a)
     if claimed:  # only the press that ran it tells the chat what happened
-        ids = [a.payload["order"]] if a.kind == "change_address" else a.payload["orders"]
+        ids = ([] if a.kind == "add_to_cart" else [a.payload["order"]] if a.kind == "change_address"
+               else a.payload["orders"])
         names = {str(i): tn for i, tn in await db.execute(
             select(Order.id, Order.tracking_number).where(Order.id.in_([uuid.UUID(x) for x in ids]),
                                                           Order.user_id == user.id))}
         names = {x: names.get(x, "The order") for x in ids}
         db.add(AssistantMessage(user_id=user.id, role="assistant", text=_result(a, out.status, names),
-                                intent="address" if a.kind == "change_address" else "cancel", created_at=clock.now()))
+                                intent={"change_address": "address", "cancel": "cancel"}.get(a.kind, "other"),
+                                created_at=clock.now()))
         await db.commit()
     return out

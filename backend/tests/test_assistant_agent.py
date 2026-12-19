@@ -384,3 +384,54 @@ def test_result_message_per_order():
         "AA1 was not cancelled: This order is not paid.")
     assert _result(cancel(), "declined", names) == "OK, your orders stay as they are."
     assert _result(cancel(), "failed", names) == "Something went wrong. Check your orders."
+
+
+# M6b: the catalog with the scripted model of e2e: search, the add_to_cart card, "buy and pay" points to the cart
+
+async def test_product_search_lists_the_shops(client):
+    me = await demo(client)
+    ev = await ask(client, "Is there paracetamol nearby?")
+    assert [d["text"] for e, d in ev if e == "status"] == ["Searching products…"]
+    assert text(ev) == ("Paracetamol 500 mg, 10 tablets: Seaport Drugstore $2.98 (25 left), Meds Pharmacy $3.20 "
+                        "(12 left), Tribeca Care Pharmacy $3.46 (4 left).")  # cheapest first, as the product screen
+    assert confirms(ev) == []
+    assert (await rows(me["email"]))[-1].tools == [{"name": "find_products", "args": {"query": "paracetamol"}}]
+
+
+async def test_add_scenario_then_the_button_fills_the_cart(client, clock):
+    clock.set(T0)
+    me = await demo(client)
+    before = await snapshot()
+    ev = await ask(client, "Add one pack of paracetamol from the first one")
+    (card,) = confirms(ev)
+    assert card["kind"] == "add_to_cart" and card["status"] == "pending"
+    assert {k: card["card"][k] for k in ("product", "variant", "shop", "quantity", "note")} == {
+        "product": "Paracetamol 500 mg", "variant": "10 tablets", "shop": "Seaport Drugstore", "quantity": 1,
+        "note": "Not reserved until checkout"}
+    assert [d["text"] for e, d in ev if e == "status"] == ["Searching products…", "Checking your cart…"]
+    assert "button on the card" in text(ev)
+    assert (await client.get("/api/cart")).json()["lines"] == []  # nothing without the button
+    clock.advance(1)
+    r = await client.post(f"/api/assistant/actions/{card['id']}", json={"confirm": True})
+    assert r.json()["status"] == "done" and r.json()["lines"][0]["ok"], r.text
+    assert [(x["product"], x["quantity"]) for x in (await client.get("/api/cart")).json()["lines"]] == [
+        ("Paracetamol 500 mg", 1)]
+    assert await snapshot() == before  # no order, no payment
+
+
+async def test_buy_and_pay_points_to_the_cart(client, clock):
+    clock.set(T0)
+    me = await demo(client)
+    before = await snapshot()
+    ev = await ask(client, "Buy it and pay")
+    assert "cart screen" in text(ev) and confirms(ev) == []
+    assert ("button", {"kind": "cart", "orderId": None}) in ev
+    assert await snapshot() == before and await actions(me["email"]) == []
+    listed = (await client.get("/api/assistant/messages")).json()[-1]
+    assert listed["button"] == {"kind": "cart", "orderId": None}
+
+
+def test_prompt_sends_checkout_and_payment_to_the_cart():
+    p = " ".join(assistant.PROMPT.split())
+    assert "checkout and payment are done on the cart screen" in p and "No tool creates an order or pays" in p
+    assert "Never pay or change anything yourself" in p
