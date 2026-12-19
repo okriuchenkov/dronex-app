@@ -639,7 +639,7 @@ export interface paths {
         put?: never;
         /**
          * Clear
-         * @description Deletes the messages and declines a card still waiting for its button.
+         * @description Deletes the messages and declines a card still waiting for its button, also one a running turn proposes.
          */
         post: operations["clear_api_assistant_clear_post"];
         delete?: never;

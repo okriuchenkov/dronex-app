@@ -47,14 +47,15 @@ TEXTS = {
 }
 
 # ponytail: one API process (M4); several instances need a pg advisory lock.
-# user id → its turn's slot [start time]: the start is reset when the run begins, so the slow pre-run checks do not
-# eat into it; a turn whose stream never started (client gone) frees itself after BUSY_S.
-_busy: dict[uuid.UUID, list[float]] = {}
+# user id → its turn's slot [start time, cleared]: the start is reset when the run begins, so the slow pre-run checks
+# do not eat into it; a turn whose stream never started (client gone) frees itself after BUSY_S. cleared: "Clear chat"
+# was pressed during the turn, so its proposal is not stored (the card would appear in the cleared chat).
+_busy: dict[uuid.UUID, list] = {}
 BUSY_S = assistant.TURN_S + 10
 RETRY_S = (1.0, 3.0)  # pauses before the retries when Google answers 503 before any text; all inside TURN_S
 
 
-def _release(user_id: uuid.UUID, slot: list[float]) -> None:
+def _release(user_id: uuid.UUID, slot: list) -> None:
     if _busy.get(user_id) is slot:  # a turn that outlived BUSY_S must not free a newer turn's slot
         del _busy[user_id]
 
@@ -145,7 +146,7 @@ def _code(e: Exception) -> str:
     return "assistant_failed"
 
 
-async def _turn(user_id: uuid.UUID, slot: list[float], question: str, tz: str | None, history: list,
+async def _turn(user_id: uuid.UUID, slot: list, question: str, tz: str | None, history: list,
                 attempts: list[int]):
     sent = ""
     slot[0] = time.monotonic()  # the run starts now
@@ -155,7 +156,7 @@ async def _turn(user_id: uuid.UUID, slot: list[float], question: str, tz: str | 
             asked = AssistantMessage(user_id=user_id, role="user", text=question, created_at=asked_at)
             try:
                 for i in range(len(RETRY_S) + 1):
-                    # A new attempt starts clean: its proposal and what its tools saw went with the rollback.
+                    # A new attempt starts clean: what the last one's tools saw and proposed is dropped.
                     deps = Deps(db=db, user_id=user_id, now=asked_at, tz=assistant.zone(tz))
                     left = assistant.TURN_S - (time.monotonic() - slot[0])  # retries share the one run timeout
                     try:
@@ -191,14 +192,18 @@ async def _turn(user_id: uuid.UUID, slot: list[float], question: str, tz: str | 
             button = await assistant.checked_button(done.reply, deps)
             # Only headings search_rules returned in this turn, once each, in the model's order.
             sources = list(dict.fromkeys(h for h in done.reply.sources if h in deps.sources))
-            action = deps.action
+            # The proposal is written only now, with the answer: the decline of the previous card and the users row
+            # (the foreign key) are locked for the commit only, never while the model answers.
+            action = None
+            if deps.proposal and not slot[1]:
+                action = await assistant_actions.propose(db, user_id, *deps.proposal)
             answer = AssistantMessage(
                 user_id=user_id, role="assistant", text=done.reply.answer, intent=done.reply.intent,
                 order_id=button and uuid.UUID(button["orderId"]), button=button and button["kind"],
                 tools=done.tools, usage=done.usage, model=settings.assistant_model, messages=done.messages,
                 sources=sources or None, action_id=action and action.id, created_at=clock.now())
             db.add_all([asked, answer])
-            await db.commit()  # the proposal with the answer: a retried attempt's was rolled back
+            await db.commit()
             if action:
                 try:
                     await assistant_actions.start(action.id)
@@ -228,7 +233,7 @@ async def chat(body: ChatIn, user: AssistantUser, db: SessionDep, request: Reque
     """Checks that need no model answer as plain JSON errors; then the turn streams as server-sent events."""
     if time.monotonic() - _busy.get(user.id, [-BUSY_S])[0] < BUSY_S:
         raise ApiError(409, "Wait for the answer to your previous message", code="assistant_busy")
-    _busy[user.id] = slot = [time.monotonic()]
+    _busy[user.id] = slot = [time.monotonic(), False]
     try:
         try:
             attempts = await limits.hit(db, [(USER_LIMIT, str(user.id)), (IP_LIMIT, client_ip(request)),
@@ -263,7 +268,9 @@ async def messages(user: AssistantUser, db: SessionDep) -> list[MessageOut]:
 
 @router.post("/clear", status_code=204)
 async def clear(user: AssistantUser, db: SessionDep) -> None:
-    """Deletes the messages and declines a card still waiting for its button."""
+    """Deletes the messages and declines a card still waiting for its button, also one a running turn proposes."""
+    if slot := _busy.get(user.id):
+        slot[1] = True
     await db.execute(delete(AssistantMessage).where(AssistantMessage.user_id == user.id))
     await db.execute(update(AssistantAction).where(AssistantAction.user_id == user.id, AssistantAction.status == "pending",
                                                    AssistantAction.expires_at > clock.now()).values(status="declined"))

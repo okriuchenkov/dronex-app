@@ -1,7 +1,7 @@
 """The assistant's tools, every query filtered by the session's user (deps.user_id), which the model never sees or
 picks. A foreign order is "not found", like a wrong number. Times come formatted in the request's zone, so the model
-only copies strings. No tool changes an order: the two proposals store a pending action in the turn's session, which
-only the user's button runs. No result holds an address the user typed (those are on the card only). Docstrings are
+only copies strings. No tool writes anything: the two proposals leave (kind, payload, card) in deps, and the router
+stores it as a pending action with the answer; only the user's button runs it. No result holds an address the user typed (those are on the card only). Docstrings are
 what the model reads."""
 import math
 from datetime import datetime, timedelta
@@ -11,7 +11,7 @@ from pydantic import Field
 from pydantic_ai import RunContext, Tool
 from sqlalchemy import select
 
-from app import assistant_actions, clock, fleet, flight, geo, order_actions, orders, payments, rules
+from app import clock, fleet, flight, geo, order_actions, orders, payments, rules
 from app.assistant import Deps, as_uuid
 from app.db import session_factory
 from app.errors import ApiError
@@ -170,7 +170,7 @@ async def propose_address_change(ctx: RunContext[Deps], order: str, address: str
     with its button; nothing changes before that. `address` is a label from find_address.
     `order` is a tracking number or an order id."""
     d = ctx.deps
-    if d.action:
+    if d.proposal:
         return {"error": ONE_PROPOSAL}
     row = await _find(ctx, order)
     if not row:
@@ -196,17 +196,18 @@ async def propose_address_change(ctx: RunContext[Deps], order: str, address: str
             "new": {"flightMinutes": _minutes(duration), "total": float(amount + taxes)},
             "takeoffInMinutes": await fleet.takeoff_in_minutes(d.db, user, duration, d.now)}
     payload = {"order": str(o.id), "version": o.version, "address": dict(a)}  # an int version, always
-    d.action = await assistant_actions.propose(d.db, d.user_id, "change_address", payload, card)
+    d.proposal = ("change_address", payload, card)
     return {"result": SHOWN}
 
 
 async def propose_cancel(ctx: RunContext[Deps],
+                         # shadows the `orders` module in here (only _why_not uses it); the name is the model's schema
                          orders: Annotated[list[str], Field(min_length=1, max_length=10)]) -> dict:
     """Propose cancelling 1 to 10 paid orders whose drone has not taken off, each with a full refund: the user sees a
     card and confirms it with its button; nothing changes before that. Orders that cannot be cancelled now are left
     out and listed with the reason. Each item is a tracking number or an order id."""
     d = ctx.deps
-    if d.action:
+    if d.proposal:
         return {"error": ONE_PROPOSAL}
     found = {}
     for ref in orders:
@@ -227,8 +228,7 @@ async def propose_cancel(ctx: RunContext[Deps],
               "refund": float(payments.total_usd(o))} for o, s in take]
     card = {"title": "Cancel order" if len(take) == 1 else f"Cancel {len(take)} orders", "orders": lines,
             "totalRefund": float(sum(payments.total_usd(o) for o, _ in take))}
-    d.action = await assistant_actions.propose(d.db, d.user_id, "cancel", {"orders": [x["orderId"] for x in lines]},
-                                               card)
+    d.proposal = ("cancel", {"orders": [x["orderId"] for x in lines]}, card)
     return {"result": SHOWN} | out
 
 

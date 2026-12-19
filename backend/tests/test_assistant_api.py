@@ -611,3 +611,58 @@ async def test_thread_that_cannot_start_shows_no_card(client, clock, monkeypatch
     assert [a.status for a in await action_rows()] == ["failed"]
     assert (await client.get("/api/assistant/messages")).json()[-1]["action"] is None
     assert "assistant action not started: OSError" in caplog.text
+
+
+@asynccontextmanager
+async def proposal_waiting():
+    """A turn whose proposal tool has run and whose answer waits: yields (proposed, go, turn). On the way out the
+    answer is let go and the turn awaited."""
+    proposed, go = asyncio.Event(), asyncio.Event()
+
+    stream, _ = proposing()
+
+    async def gated(messages, info):
+        if any(isinstance(p, ToolReturnPart) and p.tool_name == "propose_cancel" for p in messages[-1].parts):
+            proposed.set()
+            await asyncio.wait_for(go.wait(), 10)
+        async for chunk in stream(messages, info):
+            yield chunk
+
+    turn = []
+    try:
+        with model(gated):
+            yield proposed, go, turn
+            go.set()
+            if turn:
+                await turn[0]
+    finally:
+        go.set()
+        await asyncio.gather(*turn, return_exceptions=True)
+
+
+async def test_old_card_press_not_blocked_by_a_new_proposal(client, clock):
+    """Remark 1 of the review: a turn writes its proposal (and declines the previous card) only at its commit, so a
+    press on the previous card while the model still answers is not held by that turn's locks."""
+    o, card = await pending_card(client, clock)
+    async with proposal_waiting() as (proposed, go, turn):
+        turn.append(asyncio.create_task(chat(client, "cancel it again")))
+        await asyncio.wait_for(proposed.wait(), 10)
+        r = await asyncio.wait_for(client.post(f"/api/assistant/actions/{card['id']}", json={"confirm": True}), 5)
+        assert r.json()["status"] == "done", r.text
+        assert [a.status for a in await action_rows()] == ["done"]  # the new proposal is not stored yet
+    ev = events(turn[0].result().text)
+    assert [d for e, d in ev if e == "confirm"]  # stored with the answer
+    assert sorted(a.status for a in await action_rows()) == ["done", "pending"]
+
+
+async def test_clear_during_a_turn_stores_no_card(client, clock):
+    """Remark 6: "Clear chat" pressed while a turn runs; that turn's proposal is not stored and no card appears."""
+    o, _ = await demo_with_waiting_order(client, clock)
+    async with proposal_waiting() as (proposed, go, turn):
+        turn.append(asyncio.create_task(chat(client, "cancel it")))
+        await asyncio.wait_for(proposed.wait(), 10)
+        assert (await client.post("/api/assistant/clear")).status_code == 204
+    ev = events(turn[0].result().text)
+    assert "confirm" not in [e for e, _ in ev] and ev[-1][0] == "done"
+    assert await action_rows() == []
+    assert all(m["action"] is None for m in (await client.get("/api/assistant/messages")).json())

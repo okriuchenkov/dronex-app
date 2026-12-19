@@ -164,8 +164,8 @@ async def snapshot() -> str:
 
 
 async def test_tools_do_not_write(client, clock):
-    """No tool changes an order: the read tools run in a read-only transaction; the proposals add only their
-    assistant_actions row, and every order and payment stays as it was after their commit."""
+    """No tool writes anything, the proposals included: they all run in a read-only transaction. A proposal only
+    leaves (kind, payload, card) in deps; the router stores it with the answer, and only the button runs it."""
     o, _ = await demo_with_waiting_order(client, clock)
     me = (await client.get("/api/auth/session")).json()
     await index_rules()
@@ -179,18 +179,12 @@ async def test_tools_do_not_write(client, clock):
             await tool(c, flying)
         await tools.find_address(c, "wall")
         await tools.search_rules(c, "refund")
+        assert (await tools.propose_cancel(c, [o]))["result"] == tools.SHOWN
+        c.deps.proposal = None
+        assert (await tools.propose_address_change(c, unpaid, WALL["label"]))["result"] == tools.SHOWN
         assert not (c.deps.db.new or c.deps.db.dirty or c.deps.db.deleted)
         await c.deps.db.commit()  # a pending write would fail here in the read-only transaction
-    before = await snapshot()
-    for propose in (lambda c: tools.propose_cancel(c, [o]),
-                    lambda c: tools.propose_address_change(c, unpaid, WALL["label"])):
-        async with ctx(me["email"]) as c:
-            assert (await propose(c))["result"] == tools.SHOWN
-            assert {type(x) for x in c.deps.db.new | c.deps.db.dirty} <= {AssistantAction}
-            assert not c.deps.db.deleted
-            await c.deps.db.commit()
-    assert await snapshot() == before
-    assert await actions() == [("cancel", "declined"), ("change_address", "pending")]
+    assert await actions() == []
 
 
 WALL = {"label": "26 Wall St, New York", "lng": -74.0100, "lat": 40.7070}
@@ -247,9 +241,8 @@ async def test_propose_address_change(client, clock):
     async with ctx(me["email"]) as c:
         r = await tools.propose_address_change(c, o.tracking_number.lower(), "26 wall st, new york")
         assert r == {"result": tools.SHOWN}
-        a = c.deps.action
-        await c.deps.db.commit()
-    assert (a.kind, a.status) == ("change_address", "pending")
+        a = proposed(c)
+    assert a.kind == "change_address"
     assert a.payload == {"order": str(o.id), "version": o.version, "address": WALL}
     assert type(a.payload["version"]) is int
     card = a.card
@@ -276,9 +269,7 @@ async def test_proposals_not_found_store_nothing(client):
                 "error": "Address not found"}, bad
         assert "cancelled before takeoff and ordered again" in (
             await tools.propose_address_change(c, paid.tracking_number, WALL["label"]))["error"]
-        assert c.deps.action is None
-        await c.deps.db.commit()
-    assert await actions() == []
+        assert c.deps.proposal is None
 
 
 async def test_propose_cancel(client, clock):
@@ -289,11 +280,10 @@ async def test_propose_cancel(client, clock):
         r = await tools.propose_cancel(c, [o, flying.tracking_number, o.upper()])
         assert r == {"result": tools.SHOWN,
                      "notIncluded": [{"trackingNumber": flying.tracking_number, "reason": "departed"}]}
-        a = c.deps.action
+        a = proposed(c)
         # at most one proposal per message
         assert await tools.propose_cancel(c, [o]) == {"error": tools.ONE_PROPOSAL}
         assert await tools.propose_address_change(c, o, WALL["label"]) == {"error": tools.ONE_PROPOSAL}
-        await c.deps.db.commit()
     order = await own_order_row(o)
     total = float(order.amount - order.discount + order.taxes)
     assert a.payload == {"orders": [o]}
@@ -304,8 +294,12 @@ async def test_propose_cancel(client, clock):
         assert await tools.propose_cancel(c, [flying.tracking_number]) == {
             "error": "Nothing can be cancelled now",
             "notIncluded": [{"trackingNumber": flying.tracking_number, "reason": "departed"}]}
-        await c.deps.db.commit()
-    assert await actions() == [("cancel", "pending")]
+        assert c.deps.proposal is None
+
+
+def proposed(c) -> SimpleNamespace:
+    kind, payload, card = c.deps.proposal
+    return SimpleNamespace(kind=kind, payload=payload, card=card)
 
 
 async def own_order_row(order_id):
@@ -332,9 +326,9 @@ async def test_no_stored_address_reaches_the_model(client, clock):
             for tool in (tools.get_order_tracking, tools.get_order_payments, tools.cancellation_status):
                 results.append(await tool(c, x.tracking_number))
         results.append(await tools.propose_address_change(c, unpaid, WALL["label"]))
-        c.deps.action = None
+        c.deps.proposal = None
         results.append(await tools.propose_cancel(c, [o]))
-        assert c.deps.action.card["orders"]
+        assert proposed(c).card["orders"]
     assert trap not in json.dumps(results)
 
 

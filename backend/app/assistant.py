@@ -1,5 +1,5 @@
 """The delivery assistant: one pydantic-ai agent answering from tools about the session's own user. It changes
-nothing: its proposals only store an action that the user's button runs (app/assistant_actions.py)."""
+nothing: a proposal becomes an action that only the user's button runs (app/assistant_actions.py)."""
 import functools
 import os
 import uuid
@@ -18,7 +18,7 @@ from pydantic_core import from_json
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import assistant_fake, orders
-from app.models import AssistantAction, AssistantMessage, Order
+from app.models import AssistantMessage, Order
 from app.settings import settings
 
 # No outbound calls but the model's: pydantic-ai otherwise checks PyPI-like versions daily and may print a banner.
@@ -64,7 +64,9 @@ class Deps:
     tz: ZoneInfo
     seen_orders: set[uuid.UUID] = field(default_factory=set)  # every order id a tool returned in this turn
     sources: set[str] = field(default_factory=set)  # every rules heading search_rules returned in this turn
-    action: AssistantAction | None = None  # this turn's proposal (at most one), not committed yet
+    # this turn's proposal (at most one): (kind, payload, card). Written by the router just before its commit, so
+    # no lock (the previous card's row, the users row) is held while the model answers.
+    proposal: tuple[str, dict, dict] | None = None
 
 
 class Reply(BaseModel):
