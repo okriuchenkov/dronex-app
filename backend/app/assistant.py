@@ -257,8 +257,9 @@ async def run_turn(deps: Deps, question: str, history: list[ModelMessage],
 def history_messages(rows: list[AssistantMessage], question: str = "") -> list[ModelMessage]:
     """The last stored messages (oldest first) as plain text turns: no old tool calls or results.
     An earlier exchange with the same question is left out: the model copies its answer, language included."""
-    def same(r):
-        return r.role == "user" and re.sub(r"\W+", " ", r.text.casefold()).strip() == re.sub(r"\W+", " ", question.casefold()).strip()
+    q = re.sub(r"\W+", " ", question.casefold()).strip()
+    # fewer than 3 words ("да", "ok") answer the last question: they stay with it
+    same = lambda r: r.role == "user" and len(q.split()) >= 3 and re.sub(r"\W+", " ", r.text.casefold()).strip() == q  # noqa: E731
     kept, skip = [], False
     for r in rows[-HISTORY:]:
         skip = same(r) or (skip and r.role == "assistant")

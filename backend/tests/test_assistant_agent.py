@@ -475,3 +475,6 @@ def test_history_leaves_out_earlier_answers_to_the_same_question():
     kept = assistant.history_messages(rows, "  where IS my parcel ?! ")
     assert [m.parts[0].content for m in kept] == ["Скасуй замовлення", "Готово."]
     assert len(assistant.history_messages(rows, "Another question")) == 4
+    short = [msg("user", "Отмени заказ"), msg("assistant", "Отменить заказ A?"), msg("user", "да"),
+             msg("assistant", "Отменить заказ B?")]
+    assert len(assistant.history_messages(short, "Да!")) == 4
