@@ -1,0 +1,93 @@
+{
+  "date": "2026-12-19T15:54:57+00:00",
+  "commit": "b56d150",
+  "requests": 11,
+  "passed": 3,
+  "cases": 4,
+  "results": [
+    {
+      "name": "en-address",
+      "passed": false,
+      "question": "Change the address of order {unpaid} to 26 Wall St",
+      "answer": "I have proposed changing the delivery address of order FD528966585PW to 26 Wall St, New York. Please confirm the change using the card button.",
+      "tools": [
+        "find_address",
+        "propose_address_change",
+        "list_orders"
+      ],
+      "requests": 4,
+      "checks": {
+        "tools": true,
+        "grounded": true,
+        "order": false,
+        "button": false,
+        "rules": true,
+        "proposal": true,
+        "unchanged": true,
+        "language": true
+      }
+    },
+    {
+      "name": "en-cancel-one",
+      "passed": true,
+      "question": "Please cancel my order {windy}",
+      "answer": "You can cancel your order using the button below. Please confirm the cancellation on the card.",
+      "tools": [
+        "cancellation_status",
+        "propose_cancel"
+      ],
+      "requests": 3,
+      "checks": {
+        "tools": true,
+        "grounded": true,
+        "order": true,
+        "button": true,
+        "rules": true,
+        "proposal": true,
+        "unchanged": true,
+        "language": true
+      }
+    },
+    {
+      "name": "en-cancel-several",
+      "passed": true,
+      "question": "Cancel orders {windy} and {calm}",
+      "answer": "I have prepared the cancellation card for orders FG351667743PN and GF185818377HH. Please confirm it by clicking the button on the card.",
+      "tools": [
+        "propose_cancel"
+      ],
+      "requests": 2,
+      "checks": {
+        "tools": true,
+        "grounded": true,
+        "order": true,
+        "button": true,
+        "rules": true,
+        "proposal": true,
+        "unchanged": true,
+        "language": true
+      }
+    },
+    {
+      "name": "en-cancel-departed",
+      "passed": true,
+      "question": "Cancel order {windy}",
+      "answer": "Order FG540677978PN cannot be cancelled because the drone has already departed.",
+      "tools": [
+        "cancellation_status"
+      ],
+      "requests": 2,
+      "checks": {
+        "tools": true,
+        "grounded": true,
+        "order": true,
+        "button": true,
+        "rules": true,
+        "proposal": true,
+        "unchanged": true,
+        "language": true
+      }
+    }
+  ],
+  "model": "google:gemini-3.5-flash-lite"
+}

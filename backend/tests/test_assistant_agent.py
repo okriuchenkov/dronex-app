@@ -446,7 +446,8 @@ def test_reply_language():
     assert lang("Де моя посилка?") == lang("Скасуй моє замовлення") == "Ukrainian"
     assert lang("Дрон") == lang("Моя доставка") == "Russian or Ukrainian"
     assert lang("Де моя посилка, чи вона в дорозі?") == lang("Скасуй замовлення, будь ласка, мені") == "Ukrainian"
-    assert lang("Where is my parcel?") == "the language of that message"
+    assert lang("Where is my parcel?") == lang("Cancel order FG044190921PN") == "English"
+    assert lang("42?") == "the language of that message"
 
 
 async def test_instructions_name_the_language_per_run(client):

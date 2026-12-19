@@ -105,6 +105,8 @@ def reply_language(text: str) -> str:
         words = re.findall(r"[\u0400-\u04ff]+", text.lower())
         ru, uk = (sum(w in s for w in words) for s in (_RU_WORDS, _UK_WORDS))
         return "Russian" if ru > uk else "Ukrainian" if uk > ru else "Russian or Ukrainian"
+    if any("a" <= c <= "z" for c in text.lower()):  # "the language of that message" let "Cancel order X" get Russian
+        return "English"
     return "the language of that message"
 
 

@@ -69,6 +69,12 @@ TIME = re.compile(r"\b(\d{1,2})(?::(\d{2})(?:\s?([AP]M))?|\s?([AP]M))\b", re.I)
 SUM = re.compile(r"\$\s?(\d[\d,]*(?:\.\d+)?)|(\d+(?:\.\d+)?)\s?(?:\$|USD)")
 TRACKING = re.compile(r"\b[A-Z]{2}\d{9,10}[A-Z]{2}\b")
 UK = re.compile("[іїєґІЇЄҐ]")
+RU = re.compile("[ыэъёЫЭЪЁ]")
+# words without those letters that the other language does not use
+RU_WORDS = set("где что как ли можно вовремя прибудет будет заказ заказа она они он его уже нет да "
+               "сейчас сожалению найдено наличии находится корзине корзина помогаю только подтвердите".split())
+UK_WORDS = set("де що як чи та можна це вчасно прибуде буде замовлення посилка посилки вона вони його вже "
+               "зараз знайдено знаходиться кошику кошик допомагаю лише".split())
 
 
 def _plain(text: str) -> str:
@@ -99,13 +105,27 @@ def grounded(answer: str, results: str) -> bool:
 
 
 def language(text: str) -> str:
-    """en, ru or uk; "" for a text with no letters (it matches no case)."""
+    """en, ru or uk; "" for a text with no letters (it matches no case). Cyrillic with neither і/ї/є/ґ nor ы/э/ъ/ё
+    ("прибуде о 10:00, вчасно") is decided by common words of one language only; "ru|uk" (either passes) when
+    those tie too."""
     letters = [c for c in text if c.isalpha()]
     if not letters:
         return ""
     if sum("\u0400" <= c <= "\u04ff" for c in letters) <= len(letters) / 2:
         return "en"
-    return "uk" if UK.search(text) else "ru"
+    if UK.search(text) or RU.search(text):
+        return "uk" if UK.search(text) else "ru"
+    words = re.findall(r"[а-яґєії']+", text.lower())
+    ru, uk = sum(w in RU_WORDS for w in words), sum(w in UK_WORDS for w in words)
+    return "ru" if ru > uk else "uk" if uk > ru else "ru|uk"
+
+
+def _own_words(answer: str, results: str) -> str:
+    """The answer without the Latin words it quotes from the tool results (shop and product names, which stay
+    English in any language); the whole answer when nothing else is left."""
+    quoted = {w.lower() for w in re.findall(r"[A-Za-z]+", results)}
+    own = re.sub(r"[A-Za-z]+", lambda m: "" if m[0].lower() in quoted else m[0], answer)
+    return own if any(c.isalpha() for c in own) else answer
 
 
 def _proposal(case: Case, o: Outcome) -> bool:
@@ -133,7 +153,7 @@ def checks(case: Case, o: Outcome) -> dict[str, bool]:
         "rules": set(case.sources) <= set(cited) and set(cited) <= set(o.found),
         "proposal": _proposal(case, o),
         "unchanged": not o.changed,
-        "language": language(o.reply["answer"]) == case.lang,
+        "language": case.lang in language(_own_words(o.reply["answer"], o.results)).split("|"),
     }
 
 

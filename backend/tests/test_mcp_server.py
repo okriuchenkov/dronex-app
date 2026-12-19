@@ -47,7 +47,7 @@ async def test_another_users_order_is_not_found(client):
         theirs = (await own_orders((await demo(other))["email"]))[0].tracking_number
     async with Client(await server_for(me["email"])) as c:
         res = await c.call_tool("get_order_tracking", {"order": theirs})
-        assert data(res) == {"error": "Order not found"}
+        assert data(res) == {"error": "Order not found among the user's orders. Do not look it up again: tell the user."}
 
 
 async def test_no_tool_writes(client):
