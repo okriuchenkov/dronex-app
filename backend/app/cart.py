@@ -52,7 +52,7 @@ async def get(db: AsyncSession, user: User) -> CartOut:
                       image=p.image, unit_price=s.price, quantity=i.quantity, available=left[s.id])
              for i, s, v, p, _ in rows]
     shop = rows[0][4] if rows else None
-    return CartOut(shop=shop and ShopRef(id=str(shop.id), name=shop.name, address=shop.address), lines=lines,
+    return CartOut(shop=shop and ShopRef.of(shop), lines=lines,
                    goods_total=float(sum(s.price * i.quantity for i, s, *_ in rows)),
                    fits=all(ln.quantity <= ln.available for ln in lines))
 
@@ -70,7 +70,7 @@ async def add(db: AsyncSession, user: User, stock_id: uuid.UUID, quantity: int, 
     other = next((shop for _, shop in items if shop.id != row.shop_id), None)
     if other and not replace:
         raise ApiError(409, f"Your cart has items from {other.name}", code="cart_other_shop",
-                       extra={"shop": {"id": str(other.id), "name": other.name, "address": other.address}})
+                       extra={"shop": ShopRef.of(other).model_dump()})
     if other:
         await db.execute(delete(CartItem).where(CartItem.user_id == user.id))
         items = []

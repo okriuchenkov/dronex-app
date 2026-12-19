@@ -89,6 +89,8 @@ async def test_showcase_and_prices(client):
     assert {o["shop"]["name"]: o["available"] for o in offers} == {
         "Meds Pharmacy": 0, "Tribeca Care Pharmacy": 30, "Seaport Drugstore": 30}
     assert ("Meds Pharmacy", "Ibuprofen 200 mg", "20 tablets") in SHOWCASE
+    assert {(o["shop"]["name"], o["shop"]["category"]) for o in ten["offers"]} == {
+        ("Seaport Drugstore", "medicine"), ("Meds Pharmacy", "medicine"), ("Tribeca Care Pharmacy", "medicine")}
 
 
 async def test_search(client):
@@ -99,6 +101,9 @@ async def test_search(client):
     assert [(p["name"], p["fromPrice"], p["shopCount"], p["shopName"]) for p in para] == [
         ("Paracetamol 500 mg", 2.98, 3, None)]
     assert para[0]["image"] == "/products/paracetamol-500-mg.jpg"
+    assert para[0]["toPrice"] > para[0]["fromPrice"]  # several prices: the card says "from"
+    jeans = (await client.get("/api/products", params={"q": "slim fit jeans"})).json()
+    assert [(p["fromPrice"], p["toPrice"]) for p in jeans] == [(49, 49)]  # one price: the card says "$49"
     croissant = (await client.get("/api/products", params={"q": "croissant"})).json()
     assert [(p["shopCount"], p["shopName"]) for p in croissant] == [(1, "Colson Patisserie")] * 2
     food = (await client.get("/api/products", params={"category": "food"})).json()
@@ -144,14 +149,16 @@ async def test_demo_guest_sees_its_own_shelves_only(client):
         uid = await s.scalar(select(User.id).where(User.email == guest["email"]))
         mine = set(map(str, await s.scalars(select(Stock.id).where(Stock.user_id == uid))))
         assert ids and ids <= mine
-        await s.execute(update(Stock).where(Stock.user_id == uid).values(quantity=1))  # the guest's own change...
+        await s.execute(update(Stock).where(Stock.user_id == uid).values(quantity=1, price=99))  # the guest's own change...
         await s.commit()
+    assert (await client.get("/api/products", params={"q": "paracetamol"})).json()[0]["toPrice"] == 99
     client.cookies.clear()
     await register(client, email="reg@x.io")  # ...is not seen by a registered user, who sees the shared rows
     ids2 = {o["stockId"] for v in (await client.get(f"/api/products/{pid}")).json()["variants"] for o in v["offers"]}
     assert ids2 and not ids2 & mine
     offers = (await client.get(f"/api/products/{pid}")).json()["variants"][0]["offers"]
     assert max(o["available"] for o in offers) == 25
+    assert (await client.get("/api/products", params={"q": "paracetamol"})).json()[0]["toPrice"] < 99
 
 
 async def test_cleanup_deletes_a_demo_account_with_its_shelves(client, clock):

@@ -50,6 +50,7 @@ async def test_add_get_change_remove(client):
     r = await add(client, para, 2)
     assert r.status_code == 200, r.text
     body = r.json()
+    assert body["shop"]["category"] == "medicine"
     assert body["shop"]["name"] == "Meds Pharmacy" and body["goodsTotal"] == 6.4 and body["fits"]
     [line] = body["lines"]
     assert {k: line[k] for k in ("stockId", "product", "variant", "image", "unitPrice", "quantity", "available")} == {
@@ -108,6 +109,7 @@ async def test_another_shop_is_409_unless_replace(client):
     assert r.status_code == 409 and r.json()["code"] == "cart_other_shop"
     assert r.json()["message"] == "Your cart has items from Meds Pharmacy"
     assert r.json()["shop"]["name"] == "Meds Pharmacy"  # ApiError.extra, merged into the body
+    assert r.json()["shop"]["category"] == "medicine"
     assert (await client.get("/api/cart")).json()["lines"][0]["stockId"] == para
     r = await add(client, croissant, 3, replace=True)
     assert r.status_code == 200
