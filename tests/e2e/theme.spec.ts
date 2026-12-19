@@ -10,5 +10,5 @@ test('theme follows system and persists user choice', { tag: '@screens' }, async
   await page.reload();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
   const bg = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
-  expect(1).toBe(2); // THROWAWAY (#259)
+  expect(bg).toBe('rgb(255, 255, 255)');
 });
