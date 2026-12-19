@@ -95,6 +95,14 @@ def _no_real_gemini(monkeypatch):
     monkeypatch.setattr(settings, "assistant_demo_only", True)
 
 
+@pytest.fixture(autouse=True)
+def _no_real_langfuse(monkeypatch):
+    """Langfuse keys in the local settings must never send tests' traces anywhere: off unless a test fakes them."""
+    monkeypatch.setattr(settings, "langfuse_public_key", "")
+    monkeypatch.setattr(settings, "langfuse_secret_key", "")
+    monkeypatch.setattr(settings, "langfuse_host", "http://langfuse.invalid")
+
+
 @pytest.fixture
 def clock(monkeypatch):
     c, real = Clock(), clock_module.now
