@@ -1,5 +1,6 @@
 import asyncio
 import re
+import uuid
 from collections import Counter
 from datetime import UTC, datetime, timedelta
 
@@ -271,3 +272,33 @@ async def test_a_guests_checkout_changes_no_other_shelves(client):
         assert (await stock.available(s, [mine], clock.now()))[mine] == 30 - 5 - await s.scalar(
             select(func.coalesce(func.sum(OrderItem.quantity), 0)).join(Order, Order.id == OrderItem.order_id)
             .where(OrderItem.stock_id == mine, Order.payment_status == "paid"))
+
+
+async def pay_seeded_unpaid(client, user_id, owner):
+    """The seeded unpaid order: its hold is over; Pay re-arms it on the owner's shelves and goes through."""
+    o = next(o for o in (await client.get("/api/orders")).json() if o["status"] == "awaiting_payment")
+    assert datetime.fromisoformat(o["heldUntil"]) < datetime.now(UTC) and o["goods"] > 0
+    card = (await client.get("/api/cards")).json()[0]["id"]
+    r = await client.post(f"/api/orders/{o['id']}/pay", json={"method": "card", "cardId": card, "version": o["version"]})
+    assert r.status_code == 200, r.text
+    async with session_factory() as s:
+        order = await s.get(Order, uuid.UUID(o["id"]))
+        assert order.payment_status == "paid" and order.held_until > datetime.now(UTC) - timedelta(minutes=1)
+        assert {r.user_id for r in await s.scalars(select(Stock).where(Stock.id.in_([i.stock_id for i in order.items])))} == {owner}
+        [p] = await s.scalars(select(Payment).where(Payment.order_id == order.id))
+        assert p.amount_usd == payments.total_usd(order) == order.goods_total + order.amount + order.taxes
+        await assert_never_oversold(s)
+
+
+async def test_seeded_unpaid_order_is_paid_after_a_rearm(client):
+    body = await demo(client)
+    async with session_factory() as s:
+        uid = await s.scalar(select(User.id).where(User.email == body["email"]))
+    await pay_seeded_unpaid(client, uid, uid)
+    client.cookies.clear()
+    await seed("demo-pass-1")
+    r = await client.post("/api/auth/login", json={"email": DEMO_EMAIL, "password": "demo-pass-1"})
+    assert r.status_code == 200, r.text
+    async with session_factory() as s:
+        julia = await s.scalar(select(User.id).where(User.email == DEMO_EMAIL))
+    await pay_seeded_unpaid(client, julia, None)

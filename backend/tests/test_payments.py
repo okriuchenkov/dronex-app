@@ -122,8 +122,8 @@ async def test_cancel_race_with_departure(client, clock):
 
 
 async def test_cancel_foreign_or_unpaid(client, clock):
-    order_id, _ = await setup(client, clock)
-    r = await cancel(client, order_id)  # not paid yet
+    await setup(client, clock)
+    r = await cancel(client, await new_order())  # not paid yet, delivery only (the seeded one has goods: it is dropped)
     assert r.status_code == 409 and r.json()["message"] == "This order is not paid"
     order_id = await paid(client, clock)
     await register(client, "stranger@gmail.com")

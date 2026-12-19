@@ -159,7 +159,7 @@ async def test_deleting_the_account_deletes_its_cart(client):
         assert await s.scalar(select(func.count()).select_from(CartItem).where(CartItem.user_id == me)) == 0
 
 
-# --- "Another buyer" (demo only): the cart's first line by line id becomes short by one, on the guest's own shelf
+# --- "Another buyer" (demo only): the cart's first line, as listed, becomes short by one, on the guest's own shelf
 
 def another_buyer(client):
     return client.post("/api/cart/another-buyer")
@@ -194,9 +194,8 @@ async def test_another_buyer_makes_the_first_line_short_and_checkout_refuses_it(
     [ibu] = await rows("Meds Pharmacy", "Ibuprofen 200 mg", "10 tablets", owner=owner)
     await add(client, para, 3)
     await add(client, ibu, 2)
-    async with session_factory() as s:
-        first = await s.scalar(select(CartItem.stock_id).where(CartItem.user_id == owner).order_by(CartItem.id).limit(1))
-    hit, other = (para, ibu) if str(first) == para else (ibu, para)
+    hit, other = ibu, para  # the first line as the cart lists it: Ibuprofen before Paracetamol
+    assert [ln["stockId"] for ln in (await client.get("/api/cart")).json()["lines"]] == [ibu, para]
     before = await quantities()
     r = await another_buyer(client)
     assert r.status_code == 200, r.text
