@@ -637,7 +637,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Clear */
+        /**
+         * Clear
+         * @description Deletes the messages and declines a card still waiting for its button, also one a running turn proposes.
+         */
         post: operations["clear_api_assistant_clear_post"];
         delete?: never;
         options?: never;
@@ -844,6 +847,9 @@ export interface components {
             /** Text */
             text: string;
             button: components["schemas"]["ButtonOut"] | null;
+            /** Sources */
+            sources: string[];
+            action: components["schemas"]["ActionOut"] | null;
             /**
              * Createdat
              * Format: date-time

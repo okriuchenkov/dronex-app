@@ -152,9 +152,10 @@ async def start(action_id: uuid.UUID) -> None:
         await _sweep(saver)  # the thread of the proposal this one declined
 
 
-async def decide(db: AsyncSession, user_id: uuid.UUID, action_id: uuid.UUID, confirm: bool) -> AssistantAction | None:
+async def decide(db: AsyncSession, user_id: uuid.UUID, action_id: uuid.UUID,
+                 confirm: bool) -> tuple[AssistantAction | None, bool]:
     """The button. One UPDATE claims the action; whoever gets no row runs nothing and gets the action as it is now
-    (None: not this user's). The answer's status is shown(); a claimed confirm has run to its end by then."""
+    (None: not this user's) and False. The answer's status is shown(); a claimed confirm has run to its end by then."""
     now = clock.now()
     mine = (AssistantAction.id == action_id, AssistantAction.user_id == user_id)
     to = {"status": "running", "expires_at": now + timedelta(seconds=RUN_S)} if confirm else {"status": "declined"}
@@ -174,7 +175,7 @@ async def decide(db: AsyncSession, user_id: uuid.UUID, action_id: uuid.UUID, con
         # Still `running`: execute did not reach its end (a lost thread, the database). Never run again.
         await db.execute(update(AssistantAction).where(*mine, AssistantAction.status == "running").values(status="failed"))
         await db.commit()
-    return await db.scalar(select(AssistantAction).where(*mine))
+    return await db.scalar(select(AssistantAction).where(*mine)), claimed is not None
 
 
 def shown(action: AssistantAction, now: datetime) -> str:

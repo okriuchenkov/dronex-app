@@ -23,6 +23,12 @@ ADDRESS_SUGGESTIONS: list[dict] = [
 ]
 
 
+def suggest(q: str) -> list[dict]:
+    """The fixed addresses whose label contains q (any case), at most 5: the order screen and the assistant."""
+    q = q.strip().lower()
+    return [a for a in ADDRESS_SUGGESTIONS if q in a["label"].lower()][:5]
+
+
 def in_service_area(lng: float, lat: float) -> bool:
     """Ray casting; a point on the border counts as inside."""
     inside = False
