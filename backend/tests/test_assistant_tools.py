@@ -248,7 +248,8 @@ async def test_propose_address_change(client, clock):
     card = a.card
     assert (card["title"], card["orderId"], card["trackingNumber"]) == ("Address change", str(o.id), o.tracking_number)
     assert (card["from"], card["to"]) == (o.address, WALL["label"])  # the old address only on the card
-    assert card["now"]["total"] == float(o.goods_total + o.amount + o.taxes) and card["new"]["total"] > 0
+    assert card["now"]["total"] == float(o.goods_total + o.amount + o.taxes)
+    assert card["new"]["total"] > float(o.goods_total) > 0  # the goods stay; only delivery and taxes change
     assert card["now"]["flightMinutes"] >= 1 and card["takeoffInMinutes"] == 0
 
 

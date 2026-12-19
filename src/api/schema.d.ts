@@ -346,8 +346,8 @@ export interface paths {
         put?: never;
         /**
          * Another Buyer
-         * @description Demo accounts only ("Simulate: another buyer takes the last ones"): the cart's first line (by line id) on the
-         *     guest's own shelves becomes short by one. Locks: the user's row, then that one shelf row, then the clock. The
+         * @description Demo accounts only ("Simulate: another buyer takes the last ones"): the cart's first line as the cart lists it,
+         *     on the guest's own shelves, becomes short by one. Locks: the user's row, then that one shelf row, then the clock. The
          *     quantity only goes down and never under what holding orders have, so nothing held changes.
          */
         post: operations["another_buyer_api_cart_another_buyer_post"];
