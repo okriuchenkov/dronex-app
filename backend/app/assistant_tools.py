@@ -279,14 +279,16 @@ async def propose_add_to_cart(ctx: RunContext[Deps], product: str, variant: str,
     s, v, p, sh = (await d.db.execute(select(Stock, Variant, Product, Shop).join(Variant, Variant.id == Stock.variant_id)
                                       .join(Product, Product.id == Variant.product_id)
                                       .join(Shop, Shop.id == Stock.shop_id).where(Stock.id == sid))).one()
-    current = (await get_cart(ctx))["shop"]
-    replaces = current if current and current["id"] != str(sh.id) else None
+    mine = await cart.get(d.db, await d.db.get(User, d.user_id))
+    current = mine.shop
+    replaces = current if current and current.id != str(sh.id) else None
     card = {"title": "Add to cart", "product": p.name, "variant": v.label, "shop": sh.name, "image": p.image,
             "price": float(s.price), "quantity": quantity, "total": float(s.price * quantity),
-            "note": "Not reserved until checkout", "replacesCartFrom": replaces and replaces["name"]}
+            "note": "Not reserved until checkout", "replacesCartFrom": replaces and replaces.name}
     # replace: the shop whose cart the card names; the button replaces that cart only (assistant_actions._add_to_cart)
-    d.proposal = ("add_to_cart", {"stock": str(sid), "quantity": quantity, "replace": replaces and replaces["id"]}, card)
-    return {"result": SHOWN} | ({"replacesCartFrom": replaces["name"]} if replaces else {})
+    d.proposal = ("add_to_cart", {"stock": str(sid), "quantity": quantity, "replace": replaces and replaces.id,
+                                         "cart": replaces and cart.fingerprint(mine)}, card)
+    return {"result": SHOWN} | ({"replacesCartFrom": replaces.name} if replaces else {})
 
 
 # sequential: pydantic-ai runs the calls of one response concurrently, and they all share deps.db (one AsyncSession
