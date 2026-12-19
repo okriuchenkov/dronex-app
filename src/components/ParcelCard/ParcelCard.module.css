@@ -86,3 +86,4 @@
 }
 
 .note { margin: 4px 0 0; color: var(--color-text-secondary); font-size: 14px; }
+.note:empty { display: none; }

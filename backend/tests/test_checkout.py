@@ -139,6 +139,7 @@ async def test_checkout_takes_the_cart(client, clock):
     assert [(ln["stockId"], ln["product"], ln["variant"], ln["unitPrice"], ln["quantity"]) for ln in o["lines"]] == [
         (ibu, "Ibuprofen 200 mg", "10 tablets", next(c["unitPrice"] for c in cart["lines"] if c["stockId"] == ibu), 1),
         (para, "Paracetamol 500 mg", "10 tablets", 3.2, 2)]
+    assert [ln["image"] for ln in o["lines"]] == ["/products/ibuprofen-200-mg.jpg", "/products/paracetamol-500-mg.jpg"]
     assert (await client.get("/api/cart")).json()["lines"] == []
     assert (await client.get(f"/api/orders/{o['id']}")).json() == o
     await add(client, para)

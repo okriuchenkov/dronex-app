@@ -161,7 +161,7 @@
 
 .banner {
   position: sticky; /* the sheet scrolls: the banner stays in view next to the Pay button */
-  top: 0;
+  top: 4px; /* not flush: the sheet's rounded corners would clip it */
   z-index: 1;
   margin: 0;
   padding: 8px 12px;
@@ -173,7 +173,7 @@
 }
 
 /* 72px = two banner lines (~56px) + 16px: a focused field scrolled into view must not sit under the sticky banner */
-.form:has(.banner) :is(button, a, input) { scroll-margin-top: 72px; }
+.form:has(.banner) :is(button, a, input) { scroll-margin-top: 76px; }
 
 .banner b { color: var(--color-link); margin-right: 4px; }
 
@@ -231,3 +231,41 @@
 .actions { display: flex; flex-direction: column; gap: 6px; }
 
 .pay { scroll-margin-bottom: 16px; }
+
+/* the order's lines: photo, name and variant, the line's total */
+.lines { display: flex; flex-direction: column; gap: 12px; margin: 0; padding: 0; list-style: none; }
+.line { display: flex; align-items: center; gap: 12px; min-height: 44px; }
+.line > b { flex: none; font-size: 15px; }
+.what { display: flex; flex: 1; flex-direction: column; gap: 2px; min-width: 0; }
+.what b { font-size: 15px; overflow-wrap: anywhere; }
+.what small { color: var(--color-text-secondary); font-size: 14px; }
+
+.photo {
+  position: relative;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  overflow: hidden;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-m);
+  background: var(--color-surface-2);
+}
+
+.photo img { object-fit: cover; }
+
+/* "Cancel order" and "Close": a quiet link under Pay */
+.quiet {
+  align-self: center;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 0;
+  background: transparent;
+  color: var(--color-link);
+  font: 400 16px var(--font-heading), sans-serif;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  cursor: pointer;
+}
+
+.quiet:focus-visible { outline: 2px solid var(--color-link); outline-offset: 2px; border-radius: 6px; }
+.quiet:disabled { color: var(--color-text-secondary); cursor: default; }
