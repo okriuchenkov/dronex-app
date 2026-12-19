@@ -25,6 +25,7 @@ from app.settings import settings
 from test_assistant_api import chat, events, model
 from test_auth import register
 from test_demo import catalog, demo  # noqa: F401 (catalog: autouse fixture)
+from test_assistant_actions import propose
 from test_fleet import demo_with_waiting_order
 
 BACKEND = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -152,7 +153,10 @@ async def test_registered_user_is_never_traced_demo_user_is(client, traced, monk
     ev = events((await chat(client)).text)
     assert ev[-1][0] == "done"
     flush()
-    path, headers, _ = traced.got[0]
+    path, headers, body = traced.got[0]
+    from opentelemetry.proto.collector.trace.v1.trace_service_pb2 import ExportTraceServiceRequest
+    (rs, *_) = ExportTraceServiceRequest.FromString(body).resource_spans
+    assert {a.key: a.value.string_value for a in rs.resource.attributes}["service.name"] == "dronex-api"
     assert path == "/api/public/otel/v1/traces"
     assert headers["authorization"] == "Basic " + base64.b64encode(f"{PK}:{SK}".encode()).decode()
     got = spans(traced.got)
@@ -163,6 +167,29 @@ async def test_registered_user_is_never_traced_demo_user_is(client, traced, monk
     assert turn["model"] == "test" and turn["intent"] in ("where", "delay")
     names = [n for n, _ in got]
     assert any("list_orders" in n for n in names) and any(n.startswith("chat") and n != "chat turn" for n in names)
+
+
+async def test_registered_users_confirmed_card_is_never_traced(client, traced, monkeypatch):
+    monkeypatch.setattr(settings, "assistant_demo_only", False)
+    assert (await register(client)).status_code == 201
+    async with session_factory() as s:
+        uid = await s.scalar(select(User.id).where(User.email == "julia@gmail.com"))
+    import uuid
+    action = await propose("cancel", {"orders": [str(uuid.uuid4())]}, uid)
+    r = await client.post(f"/api/assistant/actions/{action}", json={"confirm": True})
+    assert r.json()["status"] == "done", r.text  # claimed and run (the order is unknown: its line is refused)
+    flush()
+    assert traced.got == []
+
+
+def test_a_remote_parent_never_turns_tracing_on(traced):
+    from opentelemetry import trace
+    from opentelemetry.trace import NonRecordingSpan, SpanContext, TraceFlags
+    tracer = tracing._provider.get_tracer("test")
+    remote = trace.set_span_in_context(NonRecordingSpan(SpanContext(
+        trace_id=1, span_id=1, is_remote=True, trace_flags=TraceFlags(TraceFlags.SAMPLED))))
+    assert not tracer.start_span("chat turn", context=remote, attributes={"user.id": "h"}).is_recording()
+    assert tracer.start_span("chat turn", attributes={"user.id": "h"}).is_recording()  # a local root with a user
 
 
 async def test_error_code_on_the_trace(client, traced):
@@ -224,6 +251,7 @@ async def test_a_langfuse_that_never_answers_does_not_slow_the_chat(client, monk
     monkeypatch.setattr(assistant_fake, "PAUSE_S", 0.02)
     monkeypatch.setenv("OTEL_BSP_SCHEDULE_DELAY", "0")  # every span is sent at once, during the turn
     monkeypatch.setattr(tracing, "TIMEOUT_S", 1.0)
+    monkeypatch.setattr(tracing, "SHUTDOWN_S", 1.5)
     silent = socket.socket()
     silent.bind(("127.0.0.1", 0))
     silent.listen(16)  # connections wait in the backlog: accepted by nobody, never answered
@@ -241,9 +269,12 @@ async def test_a_langfuse_that_never_answers_does_not_slow_the_chat(client, monk
     try:
         with_tracing = await timed()
     finally:
+        t = time.monotonic()
         with caplog.at_level(logging.WARNING):
-            tracing.shutdown()  # the queued spans: one more try, bounded by TIMEOUT_S
+            tracing.shutdown()  # the queued spans: one more try, bounded by SHUTDOWN_S
+        stopping = time.monotonic() - t
         silent.close()
+    assert stopping < tracing.SHUTDOWN_S + 0.5, stopping
     assert with_tracing < plain * 1.5 + 0.5, (plain, with_tracing)  # sent inline, each span would add TIMEOUT_S
     failed = [r for r in caplog.records if r.name == "app.tracing"]
     assert len(failed) == 1, caplog.text

@@ -87,8 +87,10 @@ New → Web Service from the repository, Language **Docker**, Root Directory `ba
     `LANGFUSE_HOST` = `https://cloud.langfuse.com`. Agents never see the keys. With either key unset tracing is off: nothing is
     imported or sent. Only "Try demo" accounts' chat turns and confirmed cards are traced; the user is a hash of the id (threat
     model, section 4, "Tracing (M7)"). Spans go out in the background over OTLP/HTTP to `<LANGFUSE_HOST>/api/public/otel`, at most
-    3 s per batch; a Langfuse that is down never slows the chat and gives one `app.tracing` warning in the log until it answers
-    again. Queued spans are sent when the instance stops. Check: one demo message in production, then Langfuse → Tracing shows a
+    3 s per export request, retries included (`TIMEOUT_S`); a Langfuse that is down never slows the chat and gives one
+    `app.tracing` warning in the log until it answers again. Queued spans are sent when the instance stops: that last flush
+    waits at most 5 s (`SHUTDOWN_S`; the SDK alone would wait up to 30 s), well inside Render's stop window, and what is not
+    sent by then is dropped. The service shows in Langfuse as `dronex-api`. Check: one demo message in production, then Langfuse → Tracing shows a
     `chat turn` trace with its model requests, tools and tokens
   - **Do not set** `DEMO_PASSWORD` (the demo user Julia is not created in production)
 - A free service sleeps after 15 minutes; the first request after sleep takes ~1 minute (the site shows the waking-up screen).

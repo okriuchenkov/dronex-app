@@ -7,6 +7,7 @@ hash of the id; the e-mail, the cookie and the keys are never put on a span (doc
 import base64
 import hashlib
 import logging
+import threading
 import uuid
 from collections.abc import AsyncIterator
 from contextlib import aclosing
@@ -17,6 +18,7 @@ from app.settings import settings
 
 log = logging.getLogger(__name__)
 TIMEOUT_S = 3.0  # per export, retries included; a slow Langfuse holds the export thread only, never the chat
+SHUTDOWN_S = 5.0  # the last flush at API stop, well inside Render's stop window (the SDK's own bound is 30 s)
 HOST = "https://cloud.langfuse.com"  # the EU region
 _provider = None  # the SDK's TracerProvider while tracing is on
 
@@ -31,9 +33,10 @@ def setup() -> None:
     if not (settings.langfuse_public_key and settings.langfuse_secret_key):
         return
     from opentelemetry.exporter.otlp.proto.http.trace_exporter import OTLPSpanExporter
+    from opentelemetry.sdk.resources import Resource
     from opentelemetry.sdk.trace import TracerProvider
     from opentelemetry.sdk.trace.export import BatchSpanProcessor, SpanExportResult
-    from opentelemetry.sdk.trace.sampling import Decision, ParentBased, Sampler, SamplingResult
+    from opentelemetry.sdk.trace.sampling import ALWAYS_OFF, Decision, ParentBased, Sampler, SamplingResult
     from pydantic_ai import Agent
     from pydantic_ai.models.instrumented import InstrumentationSettings
 
@@ -61,7 +64,10 @@ def setup() -> None:
     logging.getLogger("opentelemetry.exporter").setLevel(logging.CRITICAL + 1)
     auth = base64.b64encode(f"{settings.langfuse_public_key}:{settings.langfuse_secret_key}".encode()).decode()
     endpoint = f"{(settings.langfuse_host or HOST).rstrip('/')}/api/public/otel/v1/traces"
-    _provider = TracerProvider(sampler=ParentBased(Users()))
+    # A remote parent (a client's `traceparent`) never turns tracing on.
+    _provider = TracerProvider(resource=Resource.create({"service.name": "dronex-api"}),
+                               sampler=ParentBased(Users(), remote_parent_sampled=ALWAYS_OFF,
+                                                   remote_parent_not_sampled=ALWAYS_OFF))
     _provider.add_span_processor(BatchSpanProcessor(
         Exporter(endpoint=endpoint, headers={"Authorization": f"Basic {auth}"}, timeout=TIMEOUT_S)))
     Agent.instrument_all(InstrumentationSettings(tracer_provider=_provider))
@@ -73,7 +79,11 @@ def shutdown() -> None:
     if _provider:
         from pydantic_ai import Agent
         Agent.instrument_all(False)
-        _provider.shutdown()
+        # The SDK's shutdown takes no timeout (its own bound is 30 s): wait SHUTDOWN_S at most. Both threads are
+        # daemons, so an unfinished export never holds the process.
+        stop = threading.Thread(target=_provider.shutdown, daemon=True)
+        stop.start()
+        stop.join(SHUTDOWN_S)
         _provider = None
 
 
