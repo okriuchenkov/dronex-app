@@ -6,13 +6,14 @@ import uuid
 from datetime import timedelta
 from pathlib import Path
 
-from app import cleanup, fleet, flight, geo, payments
+from app import cart, cleanup, fleet, flight, geo, payments, stock
 from app.routers import assistant as chat
 
 TEXT = (Path(__file__).resolve().parent.parent / "app/rules/delivery-rules.md").read_text()
 SECTIONS = dict(re.findall(r"^## (.+)\n((?:(?!^## ).*\n?)*)", TEXT, re.M))
 
-TOPICS = ["Delivery area", "Price and taxes", "Payment methods", "Promos", "Takeoff and waiting for a drone",
+TOPICS = ["Delivery area", "Price and taxes", "Goods and the cart", "The hold on goods", "Out of stock",
+          "Cancelling an unpaid order", "Payment methods", "Promos", "Takeoff and waiting for a drone",
           "Delays", "Changing the address", "Cancelling and refunds", "When a drone breaks down",
           "Deleting the account", "Demo accounts", "What the assistant can and cannot do"]
 
@@ -36,6 +37,9 @@ def facts() -> list[str]:
         f"needs {fleet.TURNAROUND_S} seconds",
         f"for {_num(fleet.REPAIR_S / 60)} minutes",
         f"{_num(cleanup.KEEP / timedelta(hours=1))} hours",
+        f"1 to {cart.MAX_QUANTITY} items",
+        f"at most {cart.MAX_LINES} lines",
+        f"for {_num(stock.HOLD / timedelta(minutes=1))} minutes, so nobody",
         f"open for {_num(payments.INVOICE_VALIDITY_S / 60)} minutes",
         f"at most {max(map(len, plans))} delays",
         f"between {min(delays)} and {max(delays)} seconds",
@@ -62,3 +66,7 @@ def test_hold_is_in_every_section_that_needs_it():
     hold = f"{flight.HOLD_S} seconds after the payment"
     for title in ("Takeoff and waiting for a drone", "Cancelling and refunds"):
         assert hold in SECTIONS[title], title
+
+
+def test_goods_hold_is_in_its_section():
+    assert f"for {_num(stock.HOLD / timedelta(minutes=1))} minutes" in SECTIONS["The hold on goods"]

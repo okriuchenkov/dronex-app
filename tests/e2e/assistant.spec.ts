@@ -270,6 +270,7 @@ test('the card: the waiting line, the last-minute timer, an expired card, source
   ];
   let gets = 0;
   await page.route('**/api/assistant/messages', (r) => { gets++; return r.fulfill({ json: messages }); }); // the server keeps saying "pending"
+  await page.route('**/api/realtime/ticket', (r) => r.abort()); // no socket: its first tick would refetch the messages and change the count
   await page.clock.install();
   await page.goto('/assistant');
   await expect(page.getByText('From the rules: Weather and delays, Cancelling and refunds')).toBeVisible();
