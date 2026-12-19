@@ -22,6 +22,7 @@ TEST_DB = f"dronex_test_{hashlib.md5(str(BACKEND.parent).encode()).hexdigest()[:
 _url = make_url(os.environ.get("DATABASE_URL") or dotenv_values(env_path(BACKEND))["DATABASE_URL"])
 os.environ["DATABASE_URL"] = _url.set(database=TEST_DB).render_as_string(hide_password=False)
 
+from app import assistant_actions  # noqa: E402
 from app import clock as clock_module  # noqa: E402
 from app import mail  # noqa: E402
 from app.db import Base, engine  # noqa: E402
@@ -41,7 +42,7 @@ def _database():
 
     asyncio.run(recreate())
     subprocess.run([sys.executable, "-m", "alembic", "upgrade", "head"], cwd=BACKEND, check=True)
-    subprocess.run([sys.executable, "-m", "app.assistant_actions"], cwd=BACKEND, check=True)  # checkpoint tables
+    asyncio.run(assistant_actions.setup())  # the checkpoint tables: the test client runs without the lifespan
 
 
 @pytest.fixture(autouse=True)

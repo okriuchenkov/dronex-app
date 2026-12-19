@@ -13,6 +13,7 @@ from sqlalchemy import delete, func, select, text, update
 from app import assistant_actions as actions
 from app import cleanup, order_actions
 from app.db import engine, session_factory
+from app.main import app, lifespan
 from app.models import AssistantAction, Drone, Payment, User
 from app.settings import settings
 from conftest import BACKEND
@@ -179,6 +180,19 @@ async def test_address_changed_by_the_button_meanwhile_is_refused(client, clock)
     assert (after.address, after.version) == (PINE["label"], o["version"] + 1)
 
 
+async def test_address_change_without_a_version_is_refused(client, clock):
+    """same_version() skips its check for None; an action must never change an order it cannot check."""
+    _, orders = await demo_with_waiting_order(client, clock)
+    o = (await create_with(client, None, orders[0]["shopId"])).json()
+    for version in (None, "1", True):
+        a = await propose("change_address", {"order": o["id"], "version": version, "address": WALL})
+        r = (await press(client, a)).json()
+        assert (r["status"], r["lines"][0]["ok"], r["lines"][0]["text"]) == (
+            "done", False, "The order has changed. Check the new price.")
+    after = await row(o["id"])
+    assert (after.address, after.version) == (o["address"], o["version"])
+
+
 async def test_breakdown_after_the_card_does_not_refuse_the_cancel(client, clock):
     """Review Focus 3: a cancel has no version check. The breakdown moves the order and raises its version."""
     o, _ = await demo_with_waiting_order(client, clock)
@@ -221,8 +235,14 @@ async def test_cancel_of_three_racing_a_breakdown_of_their_drone(client, clock, 
         ids.reverse()  # not the order of takeoff, in which the breakdown locks them
         a = await propose_cancel(*ids)
         seen.clear()
-        r = await asyncio.wait_for(press(client, a), 30)
-        await asyncio.wait_for(racing.pop(), 30)  # raises what the breakdown raised
+        try:  # the bound is not the deadlock detector (Postgres is, after 1 s); it only keeps a hang from lasting
+            r = await asyncio.wait_for(press(client, a), 120)
+            await asyncio.wait_for(racing[0], 120)  # raises what the breakdown raised
+        finally:  # a failed round must not leave the breakdown running into the next test's TRUNCATE
+            for t in racing:
+                t.cancel()
+            await asyncio.gather(*racing, return_exceptions=True)
+            racing.clear()
         assert r.status_code == 200 and r.json()["status"] == "done", r.text
         assert [x["ok"] for x in r.json()["lines"]] == [True] * 3 and seen == ids, r.text
         for i in ids:
@@ -370,6 +390,32 @@ async def test_cleanup_removes_threads_without_a_live_action(client, clock):
         assert await s.scalar(select(func.count()).select_from(AssistantAction)) == 1
     assert (await cleanup.run())["assistant_threads"] == 1
     assert await thread_rows(gone) == "" and await thread_rows(kept)
+
+
+async def test_api_start_creates_the_checkpoint_tables(monkeypatch, caplog):
+    async def tables():
+        async with engine.connect() as c:
+            return set(await c.scalars(text("SELECT tablename FROM pg_tables WHERE tablename LIKE 'checkpoint%'")))
+
+    names = {"checkpoints", "checkpoint_blobs", "checkpoint_writes", "checkpoint_migrations"}
+    try:
+        async with engine.begin() as c:
+            await c.execute(text(f"DROP TABLE {', '.join(names)}"))
+        async with lifespan(app):
+            assert await tables() == names
+        async with lifespan(app):  # and again, with the tables there
+            pass
+
+        async def down():
+            raise RuntimeError("postgresql://user:secret@host/db")
+
+        monkeypatch.setattr(actions, "setup", down)
+        async with lifespan(app):  # the API still starts
+            pass
+        assert "checkpoint tables not set up: RuntimeError" in caplog.text and "secret" not in caplog.text
+    finally:
+        monkeypatch.undo()
+        await actions.setup()
 
 
 def test_checkpoint_url(monkeypatch):

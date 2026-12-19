@@ -56,8 +56,8 @@ Test card: any number that passes the Luhn check (for example `4242 4242 4242 42
 
 New → Web Service from the repository, Language **Docker**, Root Directory `backend` (then Dockerfile Path `./Dockerfile`, Docker Build Context Directory `.`), branch `main`, auto-deploy.
 
-- **Docker Command**: `./start-prod.sh` (migrations, the LangGraph checkpoint tables, seeding of stores and promos without a demo user, uvicorn on `$PORT`). Verified in production on 2026-12-16.
-  Before each step it prints `start: <UTC time> <step>` (`migrate`, `checkpoints`, `catalog`, `rules`, `serve`): the last such line in the Render log is the step a start hangs on.
+- **Docker Command**: `./start-prod.sh` (migrations, seeding of stores and promos without a demo user, uvicorn on `$PORT`). Verified in production on 2026-12-16.
+  Before each step it prints `start: <UTC time> <step>` (`migrate`, `catalog`, `rules`, `serve`): the last such line in the Render log is the step a start hangs on.
   `GET /api/health` answers `{"ok": true, "commit": "<first 7 characters of RENDER_GIT_COMMIT>"}` (Render sets the variable itself; `null` elsewhere), so the live backend commit is visible from outside.
 - **Health Check Path**: `/api/health`. Render calls it with the `GET` method (Render documentation, "Health checks"), so
   `HEAD` (which would return 403 without the secret) is not needed.

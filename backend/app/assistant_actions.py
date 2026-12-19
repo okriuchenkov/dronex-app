@@ -5,7 +5,6 @@ run (seen with 1.3.4). The graph only describes the flow: confirm → execute or
 and the decision, so the checkpoint tables hold nothing personal. The thread id is the action id.
 Locks: the claim commits `running` before any order is locked; then one transaction and one order lock at a time
 (order_actions), never two orders and never the fleet, so a breakdown (the fleet, then its orders) cannot deadlock."""
-import asyncio
 import logging
 import uuid
 from datetime import datetime, timedelta
@@ -55,6 +54,8 @@ async def _execute(state: State) -> dict:
                 if action.kind == "cancel":
                     order = await order_actions.cancel(db, user, order_id)
                 else:
+                    if type(p.get("version")) is not int:  # same_version() skips None: never change unchecked
+                        raise ApiError(409, order_actions.ORDER_CHANGED)
                     order = await order_actions.change_address(
                         db, user, order_id, order_actions.AddressIn(**p["address"]), p["version"])
                 total = payments.total_usd(order)
@@ -109,7 +110,8 @@ def _thread(action_id: uuid.UUID) -> dict:
 
 
 async def setup() -> None:
-    """Create the checkpointer's own tables (checkpoint*; not in Alembic). Safe to run again."""
+    """Create the checkpointer's own tables (checkpoint*; not in Alembic). Safe to run again: the API calls it at
+    every start (main.lifespan)."""
     async with _saver() as saver:
         await saver.setup()
 
@@ -180,7 +182,3 @@ def shown(action: AssistantAction, now: datetime) -> str:
     if action.expires_at <= now and action.status in ("pending", "running"):
         return "expired" if action.status == "pending" else "failed"
     return action.status
-
-
-if __name__ == "__main__":
-    asyncio.run(setup())

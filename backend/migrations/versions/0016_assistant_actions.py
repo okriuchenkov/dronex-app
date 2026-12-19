@@ -12,7 +12,7 @@ down_revision = '0015'
 
 
 def upgrade() -> None:
-    # The LangGraph checkpoint tables are not here: the checkpointer creates its own (python -m app.assistant_actions).
+    # The LangGraph checkpoint tables are not here: the checkpointer creates its own (assistant_actions.setup, at the API start).
     op.create_table(
         'assistant_actions',
         sa.Column('id', postgresql.UUID(as_uuid=True), primary_key=True),
