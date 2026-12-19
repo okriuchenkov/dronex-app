@@ -139,6 +139,20 @@ test('address search error and nothing found', { tag: '@screens' }, async ({ pag
   await shot(page, 'order-address-empty-result');
 });
 
+// A realtime message makes every useApi query refetch (lists change); the address search is not such a query.
+test('a realtime message does not redo the address search', async ({ page }) => {
+  await page.routeWebSocket(/\/ws\?ticket=/, (ws) => {
+    setTimeout(() => ws.send(JSON.stringify({ type: 'delivered', orderId: 'x', trackingNumber: 'x' })), 1500);
+  });
+  let suggests = 0;
+  await page.route('**/api/addresses/suggest*', (r) => { suggests++; return r.continue(); });
+  await pickStore(page, 'American Eagle');
+  await page.getByPlaceholder('Enter delivery address').fill('worth');
+  await expect(page.getByRole('button', { name: /34 Worth St/ })).toBeVisible();
+  await page.waitForTimeout(2500); // the message arrives and the lists refetch (50 ms after it)
+  expect(suggests).toBe(1);
+});
+
 test('store list error can be retried', async ({ page }) => {
   let fail = true;
   await page.route('**/api/shops', (r) => (fail ? r.fulfill({ status: 500, json: { message: 'boom' } }) : r.continue()));
