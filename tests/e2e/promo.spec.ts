@@ -130,12 +130,14 @@ test('from the sheet of the older of two orders: its shop\'s promo pays that ord
   await shot(page, 'promo-for-order-payment');
   await sheet.getByRole('radio', { name: /Saved card/ }).check();
   await sheet.getByPlaceholder('Enter CVV').fill('123');
-  // the orders are refetched after the payment: until the answer the cards do not react (the old list still has the paid order)
+  // the orders are refetched after the payment: a tap meanwhile waits for the answer and is applied to the fresh list (the old one still has the paid order)
   const slow = '**/api/orders?status=awaiting_payment';
   await page.route(slow, async (r) => { await new Promise((ok) => setTimeout(ok, 1500)); await r.continue(); });
   await sheet.locator('button[type=submit]').click();
   await expect(sheet).toBeHidden();
-  await expect(cards.nth(0)).toBeDisabled();
+  await cards.nth(0).click();
+  await expect(status(page)).toHaveText('Promo already used'); // after the answer: the old list would have opened a sheet for the paid order
+  await expect(page.getByRole('dialog')).toHaveCount(0);
   await page.unroute(slow);
 
   const paid = await (await page.request.get(`/api/orders/${older.id}`)).json();
