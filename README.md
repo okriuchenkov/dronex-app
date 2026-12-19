@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/okriuchenkov/dronex-app/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/okriuchenkov/dronex-app/actions/workflows/ci.yml)
 
-Mobile web app for tracking parcels delivered by drones: sign-up and login, tracking by number, delivery payment, a live drone flight map, an AI delivery assistant, a profile with bank cards, notifications and promos, in dark and light themes.
+Mobile web app for tracking parcels delivered by drones: sign-up and login, a catalog of products in several shops with a cart and live stock, tracking by number, payment, a live drone flight map, an AI delivery assistant, a profile with bank cards, notifications and promos, in dark and light themes.
 
 **Live demo:** https://dronex-app.vercel.app. Press the "Try demo" button (the first visit after idle can take up to a minute while the free-tier API wakes up).
 
@@ -45,6 +45,15 @@ pgvector plus full text, at most 3 sections), with "From the rules: …" under t
 read one user's orders. Try it in the demo: "change the address of my unpaid order to 26 Wall St". Decision —
 [ADR 0005](docs/adr/0005-agent-actions-and-rag.md), the real-model and production check — [`docs/handover/m6.md`](docs/handover/m6.md),
 MCP — [`docs/mcp.md`](docs/mcp.md).
+
+**Catalog, cart and stock (M6b).** Search 42 products ("paracetamol" is sold by three pharmacies at their own prices), see how
+many are left in each shop, fill a cart of one shop and check out. Checkout locks the shelf rows in id order and takes every line or
+nothing, so of two buyers of the last pack exactly one gets it and the other gets a refusal that names the product; an unpaid order
+holds its goods for 15 minutes, and Pay re-arms the hold. Stock is computed from orders: nothing stores "free", so a cancel or an expired
+hold gives goods back with no release step. Each demo account has its own shelves and a "Simulate: another buyer takes the last ones"
+button that shows the refusal live. The assistant searches stock and adds to the cart only after the card's button; it never checks out
+or pays. Decision — [ADR 0006](docs/adr/0006-stock-computed-from-orders.md), summary and the production check —
+[`docs/handover/m6b.md`](docs/handover/m6b.md).
 
 ```
 Browser ──/api/*──▶ Next.js (proxy.ts) ──▶ FastAPI ──▶ PostgreSQL
@@ -118,4 +127,4 @@ links to code and tests, secrets, dependency audit, residual risks. In short:
 
 What can only be checked on a live HTTPS address (`client_ip` behind a proxy, HSTS, the `Secure` cookie, CSP with the Mapbox map,
 the cleanup schedule) was handed over to the "Deployment" milestone — see [`docs/handover/m3.md`](docs/handover/m3.md); the M3b summary and the production check —
-[`docs/handover/m3b.md`](docs/handover/m3b.md). mono payment and WebSocket in production (`MONO_TOKEN`, `MONO_UAH_PER_USD`, `PUBLIC_WS_URL`) — `docs/deploy.md`, M4 summary — [`docs/handover/m4.md`](docs/handover/m4.md). The assistant (`GEMINI_API_KEY`; prompt injection, data sent to the model, quota as DoS) — the threat model, section 4 "Assistant", and [`docs/handover/m5.md`](docs/handover/m5.md). The order agent (injection that leads to a card, double confirmation, an expired card, MCP on a developer's computer) — section 4 "Order agent and rules (M6)" and [`docs/handover/m6.md`](docs/handover/m6.md).
+[`docs/handover/m3b.md`](docs/handover/m3b.md). mono payment and WebSocket in production (`MONO_TOKEN`, `MONO_UAH_PER_USD`, `PUBLIC_WS_URL`) — `docs/deploy.md`, M4 summary — [`docs/handover/m4.md`](docs/handover/m4.md). The assistant (`GEMINI_API_KEY`; prompt injection, data sent to the model, quota as DoS) — the threat model, section 4 "Assistant", and [`docs/handover/m5.md`](docs/handover/m5.md). The order agent (injection that leads to a card, double confirmation, an expired card, MCP on a developer's computer) — section 4 "Order agent and rules (M6)" and [`docs/handover/m6.md`](docs/handover/m6.md). The last pack, the checkout limit, demo guests' own shelves and the lock order — section 4 "Catalog, cart and stock (M6b)" and [`docs/handover/m6b.md`](docs/handover/m6b.md).

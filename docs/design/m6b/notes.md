@@ -25,7 +25,7 @@ One photo per product, square, 800 × 800 source (task #268). `next/image` makes
   The quantity cannot go above what is left in the chosen shop.
 - Adding does not leave the product screen: a status toast "Added to cart" with "Open cart".
 - Cart: the line total is shown under the stepper; remove is a trash button. A line that does not fit gets a `link` border and the reason.
-  Checkout is inactive until the cart fits, with the reason under the button.
+  Checkout is inactive until the cart fits, with the reason above the button.
 - Refusal at checkout is shown inline on step 3 (the address and the cart are kept; no navigation). Each failed line has
   "Set to N" and "Remove".
 - The demo button is drawn twice: in the cart (as the plan says; the line gets "Only N left" and Checkout turns inactive) and on step 3 (the way to the

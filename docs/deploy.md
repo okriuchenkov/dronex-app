@@ -57,6 +57,7 @@ Test card: any number that passes the Luhn check (for example `4242 4242 4242 42
 New → Web Service from the repository, Language **Docker**, Root Directory `backend` (then Dockerfile Path `./Dockerfile`, Docker Build Context Directory `.`), branch `main`, auto-deploy.
 
 - **Docker Command**: `./start-prod.sh` (migrations, seeding of stores and promos without a demo user, uvicorn on `$PORT`). Verified in production on 2026-12-16.
+  Since M6b the `catalog` step (`python -m app.seed --catalog`) also seeds the products, their variants and the shared shelves: it adds missing rows, updates prices and tops each shelf up to its base level plus what holding orders take, and never lowers a quantity or deletes a row (it is the restock). It prints no line of its own; a normal time is about 10 s (12 s `migrate`, 10 s `catalog`, 7 s `rules`, 20 s `serve` on 2026-12-19). It runs while the old instance still serves and locks the shelf rows in the same order as a checkout. M6b's migrations are `0018_catalog_stock` and `0019_assistant_add_to_cart`; it adds no environment variable.
   Before each step it prints `start: <UTC time> <step>` (`migrate`, `catalog`, `rules`, `serve`): the last such line in the Render log is the step a start hangs on.
   `GET /api/health` answers `{"ok": true, "commit": "<first 7 characters of RENDER_GIT_COMMIT>"}` (Render sets the variable itself; `null` elsewhere), so the live backend commit is visible from outside.
 - **Health Check Path**: `/api/health`. Render calls it with the `GET` method (Render documentation, "Health checks"), so
@@ -157,6 +158,14 @@ otherwise the map on localhost will stop working. The token is visible in the br
   (one in the air is named with its reason) → the button refunds. A rules question shows "From the rules: …"; a question outside the
   rules gets a refusal with no sources. Render: memory below 400 MB after the actions (187 MB that day), the start log
   `start: … serve` about 20 s after `rules`; the log has no key, no e-mail and no prompt.
+- Catalog, cart and stock (M6b, checked 2026-12-19 on `2767fb1`, [handover M6b](handover/m6b.md), section 6): "Try demo" →
+  `/catalog` lists 42 products; search "paracetamol" → three pharmacies with prices and "N left" → add → the cart → "Simulate:
+  another buyer takes the last ones" → Checkout waits with the reason → fix → checkout step 3 → the demo button → Confirm is
+  refused inline naming the line → "Set to N" → Confirm → the order is "Expecting payment" with its lines on the payment sheet;
+  "Cancel order" on an unpaid order; the chat's `add_to_cart` card and its button. A mono test payment of an order with goods and
+  a cancel before takeoff in a registered account were not made (the owner closed M6b without them; handover, section 6,
+  "Not done"). In the Render
+  log the `catalog` step takes about 10 s.
 - The `/ws` limit per IP with a forged `X-Forwarded-For` (checked 2026-12-16): 5 users × 5 connections from one IP, each
   with its own forged header → 20 of 25 open, the rest `403`. A client `CF-Connecting-IP` is rejected (`403`). The protection
   relies on Cloudflare in front of Render: repeat the check when changing hosting.
