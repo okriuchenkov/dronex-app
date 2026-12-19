@@ -9,6 +9,7 @@ from zoneinfo import ZoneInfo
 from sqlalchemy import select, text, update
 
 from app import assistant_tools as tools
+from app import payments
 from app import clock as clock_module
 from app import rules
 from app.assistant import Deps, zone
@@ -295,7 +296,7 @@ async def test_propose_cancel(client, clock):
         assert await tools.propose_cancel(c, [o]) == {"error": tools.ONE_PROPOSAL}
         assert await tools.propose_address_change(c, o, WALL["label"]) == {"error": tools.ONE_PROPOSAL}
     order = await own_order_row(o)
-    total = float(order.amount - order.discount + order.taxes)
+    total = float(payments.total_usd(order))  # goods + delivery - discount + taxes
     assert a.payload == {"orders": [o]}
     assert a.card == {"title": "Cancel order", "orders": [{
         "orderId": o, "trackingNumber": order.tracking_number, "shop": a.card["orders"][0]["shop"],
