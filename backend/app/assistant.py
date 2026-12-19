@@ -87,13 +87,23 @@ class Reply(BaseModel):
 
 
 def reply_language(text: str) -> str:
-    """Russian and Ukrainian are close, so the model mixes them up: decide in code. Letters only one has pick it;
-    other Cyrillic ("Отмени заказ") is Russian. ponytail: a letter heuristic, not a detector."""
+    """Russian and Ukrainian are close, so the model mixes them up: decide in code where the letters allow it.
+    Other Cyrillic ("Отмени заказ", "Де моя посилка?") is either one: "Russian or Ukrainian", the model tells."""
     if any(c in "іїєґІЇЄҐ" for c in text):
         return "Ukrainian"
-    if any(c in "ыэъёЫЭЪЁ" for c in text) or any("\u0400" <= c <= "\u04ff" for c in text):
+    if any(c in "ыэъёЫЭЪЁ" for c in text):
         return "Russian"
+    if any("\u0400" <= c <= "\u04ff" for c in text):
+        return "Russian or Ukrainian"
     return "the language of that message"
+
+
+def language_instruction(lang: str) -> str:
+    if lang == "Russian or Ukrainian":
+        return ("The user's latest message is in Russian or Ukrainian: tell which from its own words, not from "
+                "earlier messages, and write `answer` in that language.")
+    return (f"The user's latest message is in {lang}: write `answer` in {lang}, not in any other language, "
+            "whatever earlier messages used.")
 
 
 @dataclass
@@ -195,8 +205,7 @@ async def run_turn(deps: Deps, question: str, history: list[ModelMessage],
     Model, usage-limit and timeout errors are raised to the caller."""
     sent, tools = "", []
     async with agent().iter(question, deps=deps, message_history=history,
-                            instructions=f"The user's latest message is in {(lang := reply_language(question))}: write "
-                                         f"`answer` in {lang}, not in any other language, whatever earlier messages used.",
+                            instructions=language_instruction(reply_language(question)),
                             model=_model(settings.assistant_model, settings.gemini_api_key),
                             usage_limits=UsageLimits(request_limit=MAX_REQUESTS, tool_calls_limit=MAX_TOOL_CALLS),
                             timeout=timeout or TURN_S) as run:

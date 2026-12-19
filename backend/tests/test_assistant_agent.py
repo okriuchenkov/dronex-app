@@ -439,7 +439,8 @@ def test_prompt_sends_checkout_and_payment_to_the_cart():
 
 def test_reply_language():
     lang = assistant.reply_language
-    assert lang("Отмени заказ") == lang("Где мой заказ, это ещё не пришло?") == "Russian"
+    assert lang("Где мой заказ, это ещё не пришло?") == lang("Это что за ёж") == "Russian"
+    assert lang("Отмени заказ") == lang("Де моя посилка?") == "Russian or Ukrainian"
     assert lang("Де моя посилка, чи вона в дорозі?") == lang("Скасуй замовлення, будь ласка, мені") == "Ukrainian"
     assert lang("Where is my parcel?") == "the language of that message"
 
@@ -455,6 +456,6 @@ async def test_instructions_name_the_language_per_run(client):
             yield chunk
 
     with model(stream):
-        r = await client.post("/api/assistant/chat", json={"message": "Где мой заказ?", "timeZone": "UTC"})
+        r = await client.post("/api/assistant/chat", json={"message": "Где мой заказ, это ещё не пришло?", "timeZone": "UTC"})
     assert r.status_code == 200
     assert "latest message is in Russian" in seen[-1] and assistant.PROMPT in seen[-1]
