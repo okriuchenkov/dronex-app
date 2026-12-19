@@ -339,3 +339,22 @@ test('both buttons are locked while the request runs', async ({ page }) => {
   release();
   await expect(c.getByRole('status')).toContainText('Address changed');
 });
+
+test('add to cart: the card, the button, then Open cart has the product', async ({ page }) => {
+  await tryDemo(page);
+  await page.goto('/assistant');
+  await send(page, 'Add one pack of paracetamol');
+  const c = card(page, 'Add to cart, Paracetamol 500 mg');
+  await expect(c).toBeVisible(wait);
+  await expect(c.getByText('Seaport Drugstore')).toBeVisible();
+  await expect(c.getByText('Not reserved until checkout.')).toBeVisible();
+  await expect(c).not.toContainText(/undefined|null/);
+
+  await c.getByRole('button', { name: 'Add to cart' }).click();
+  await expect(c.getByRole('status')).toContainText('Added to cart', wait);
+  await expect(page.getByText(/^Done\. Your cart from Seaport Drugstore: 1 × Paracetamol 500 mg/)).toBeVisible();
+
+  await page.getByRole('link', { name: 'Open cart' }).click();
+  await expect(page).toHaveURL('/cart');
+  await expect(page.getByText('Paracetamol 500 mg')).toBeVisible();
+});

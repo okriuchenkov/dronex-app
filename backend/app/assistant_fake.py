@@ -59,8 +59,9 @@ def _m6b(q: str, results: dict) -> DeltaToolCalls | dict | None:
     first offer; "paracetamol" → find_products, then the shops. None for the other scenarios."""
     words = set(q.replace(",", " ").replace(".", " ").replace("?", " ").split())
     if added := results.get("propose_add_to_cart"):
-        return {"answer": "Press the button on the card to add it to your cart." if "result" in added else
-                f"I can't do that: {added['error']}", "intent": "other"}
+        if "result" not in added:
+            return {"answer": f"I can't do that: {added['error']}", "intent": "other"}
+        return {"answer": "Press the button on the card to add it to your cart.", "intent": "other", "button": "cart"}
     if {"buy", "pay", "checkout"} & words:
         return {"answer": "I can't order or pay: checkout and payment are done on the cart screen.",
                 "intent": "payment", "button": "cart"}
