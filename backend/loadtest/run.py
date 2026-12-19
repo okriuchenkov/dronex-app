@@ -135,14 +135,17 @@ async def watch_db(dsn: str, name: str, current: list[Stats]) -> None:
         await c.close()
 
 
-async def make_user(i: int, base: str, secret: str, shop: str, address: dict, sem: asyncio.Semaphore) -> User:
+async def make_user(i: int, base: str, secret: str, stocks: list[str], address: dict, sem: asyncio.Semaphore) -> User:
     u = User(base, secret, str(ipaddress.ip_address("10.0.0.1") + i))
     async with sem:  # Argon2 is slow on purpose
         await call(None, u, "POST", "/api/auth/register",
                    json={"name": "Load Test", "email": f"load{i}@example.com", "password": secrets.token_urlsafe(12)})
         u.card = (await call(None, u, "POST", "/api/cards",
                              json={"holder": "Load Test", "brand": "visa", "last4": "4242", "exp": "12/40"})).json()["id"]
-        u.order = (await call(None, u, "POST", "/api/orders", json={"shopId": shop, "address": address})).json()["id"]
+        # An order is made from the cart: one pack from a shelf row, user i from row i (the rows are taken round).
+        # A shelf that runs out (more users than packs on the shelves) is 409 out_of_stock: "setup failed".
+        await call(None, u, "POST", "/api/cart/items", json={"stockId": stocks[i % len(stocks)], "quantity": 1})
+        u.order = (await call(None, u, "POST", "/api/orders", json={"address": address})).json()["id"]
     return u
 
 
@@ -267,12 +270,14 @@ async def run_config(pool: str, a: argparse.Namespace, env: dict) -> None:
         probe = User(base, secret, "10.9.9.9")
         await call(None, probe, "POST", "/api/auth/register",
                    json={"name": "Probe", "email": "probe@example.com", "password": secrets.token_urlsafe(12)})
-        shop = (await call(None, probe, "GET", "/api/shops")).json()[0]["id"]
+        stocks = [o["stockId"] for p in (await call(None, probe, "GET", "/api/products")).json()
+                  for v in (await call(None, probe, "GET", f"/api/products/{p['id']}")).json()["variants"]
+                  for o in v["offers"] if o["available"] >= 1]
         address = (await call(None, probe, "GET", "/api/addresses/suggest")).json()[0]
         await probe.http.aclose()
         n_users = max(a.users + [-(-m // PER_USER) for m in a.maps] + [a.payments])
         sem = asyncio.Semaphore(8)
-        users = await asyncio.gather(*(make_user(i, base, secret, shop, address, sem) for i in range(n_users)))
+        users = await asyncio.gather(*(make_user(i, base, secret, stocks, address, sem) for i in range(n_users)))
 
         st = Stats(f"pay, {a.payments} at once")
         current[:] = [st]

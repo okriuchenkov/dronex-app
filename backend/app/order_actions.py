@@ -64,13 +64,13 @@ async def tracking_number(db: AsyncSession) -> str:
     raise ApiError(503, "Try again")
 
 
-async def replay(db: AsyncSession, user, key: uuid.UUID | None, a: AddressIn, shop_id: str | None = None) -> Order | None:
-    """The order this user already made with this Idempotency-Key, None if there is none; other details: 409.
-    A checkout ({address}) has no shop to compare: its cart may already be empty."""
+async def replay(db: AsyncSession, user, key: uuid.UUID | None, a: AddressIn) -> Order | None:
+    """The order this user already made with this Idempotency-Key, None if there is none; another address: 409.
+    The cart is not compared: a replay comes after its checkout emptied it."""
     o = key and await db.scalar(select(Order).where(Order.user_id == user.id, Order.idempotency_key == key))
     if not o:
         return None
-    if (shop_id is not None and str(o.shop_id) != shop_id.lower()) or (o.lng, o.lat) != (a.lng, a.lat):
+    if (o.lng, o.lat) != (a.lng, a.lat):
         raise ApiError(409, "This order was already created with other details")
     return o
 

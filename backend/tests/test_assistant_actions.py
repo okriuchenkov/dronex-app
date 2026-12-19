@@ -11,17 +11,18 @@ import pytest
 from sqlalchemy import delete, func, select, text, update
 
 from app import assistant_actions as actions
-from app import cleanup, order_actions
+from app import cleanup, order_actions, payments
 from app.db import engine, session_factory
 from app.main import app, lifespan
 from app.models import AssistantAction, Drone, Payment, User
 from app.settings import settings
 from conftest import BACKEND
+from helpers import new_order
 from test_auth import post
 from test_demo import catalog, demo, from_ip  # noqa: F401 (catalog: autouse fixture)
 from test_fleet import break_at, breakdown, demo_with_waiting_order, julia, later, new_orders
 from test_mono import fake, paid as mono_paid  # noqa: F401 (fake: fixture)
-from test_orders import create_with, patch_address
+from test_orders import patch_address
 from test_pay import NOW, pay, row
 
 WALL = {"label": "26 Wall St, New York", "lng": -74.0100, "lat": 40.7070}
@@ -87,7 +88,7 @@ def cancels(monkeypatch):
 
 async def another_paid(client, orders, clock, advance=3600):
     clock.advance(advance)
-    o = (await create_with(client, None, orders[0]["shopId"])).json()["id"]
+    o = (await new_order(client, orders[0]["shop"])).json()["id"]
     card = (await client.get("/api/cards")).json()[0]["id"]
     assert (await pay(client, o, {"cardId": card})).status_code == 200
     return o
@@ -117,7 +118,7 @@ async def test_cancel_refunds_in_full_and_ends_the_thread(client, clock):
     assert await thread_rows(a)  # the thread waits at the interrupt
     r = await press(client, a)
     assert r.status_code == 200, r.text
-    total = float((await row(o)).amount + (await row(o)).taxes)
+    total = float(payments.total_usd(await row(o)))  # goods + delivery + taxes
     assert r.json() == {"id": a, "kind": "cancel", "status": "done", "card": {"title": "what the user sees"},
                         "message": None, "expiresInSeconds": 0,
                         "lines": [{"orderId": o, "ok": True, "text": f"${total:.2f} refunded.", "amount": total}]}
@@ -156,12 +157,12 @@ async def test_expired_after_5_minutes(client, clock, cancels):
 
 async def test_address_change(client, clock):
     _, orders = await demo_with_waiting_order(client, clock)
-    o = (await create_with(client, None, orders[0]["shopId"])).json()
+    o = (await new_order(client, orders[0]["shop"])).json()
     a = await propose("change_address", {"order": o["id"], "version": o["version"], "address": WALL})
     r = (await press(client, a)).json()
     after = await row(o["id"])
     assert (after.address, after.lng, after.lat, after.version) == (*WALL.values(), o["version"] + 1)
-    total = float(after.amount + after.taxes)
+    total = float(payments.total_usd(after))
     assert r["status"] == "done" and r["lines"] == [{
         "orderId": o["id"], "ok": True, "text": f"New total ${total:.2f}. Pay on the order screen.", "amount": total}]
 
@@ -169,7 +170,7 @@ async def test_address_change(client, clock):
 async def test_address_changed_by_the_button_meanwhile_is_refused(client, clock):
     """Review Focus 3: the card shows a price for one version of the order; another version is never changed."""
     _, orders = await demo_with_waiting_order(client, clock)
-    o = (await create_with(client, None, orders[0]["shopId"])).json()
+    o = (await new_order(client, orders[0]["shop"])).json()
     a = await propose("change_address", {"order": o["id"], "version": o["version"], "address": WALL})
     assert (await patch_address(client, o["id"], PINE, o["version"])).status_code == 200
     r = (await press(client, a)).json()
@@ -183,7 +184,7 @@ async def test_address_changed_by_the_button_meanwhile_is_refused(client, clock)
 async def test_address_change_without_a_version_is_refused(client, clock):
     """same_version() skips its check for None; an action must never change an order it cannot check."""
     _, orders = await demo_with_waiting_order(client, clock)
-    o = (await create_with(client, None, orders[0]["shopId"])).json()
+    o = (await new_order(client, orders[0]["shop"])).json()
     for version in (None, "1", True):
         a = await propose("change_address", {"order": o["id"], "version": version, "address": WALL})
         r = (await press(client, a)).json()
@@ -204,7 +205,7 @@ async def test_breakdown_after_the_card_does_not_refuse_the_cancel(client, clock
     r = (await press(client, a)).json()
     assert r["status"] == "done" and r["lines"][0]["ok"]
     [refund] = await refunds(o)
-    assert refund.amount_usd == before.amount + before.taxes == moved.amount + moved.taxes
+    assert refund.amount_usd == payments.total_usd(before) == payments.total_usd(moved)
     assert (await row(o)).payment_status == "cancelled"
 
 
@@ -359,7 +360,7 @@ async def test_checkpoints_hold_nothing_personal(client, clock, monkeypatch):
     """The graph's state is the action id and the decision: no address, no order and no user in the checkpoint tables,
     before the button and while the action runs."""
     _, orders = await demo_with_waiting_order(client, clock)
-    o = (await create_with(client, None, orders[0]["shopId"])).json()
+    o = (await new_order(client, orders[0]["shop"])).json()
     a = await propose("change_address", {"order": o["id"], "version": o["version"], "address": WALL})
     seen = [await thread_rows()]
     real = order_actions.change_address

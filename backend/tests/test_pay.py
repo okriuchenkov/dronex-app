@@ -8,12 +8,12 @@ from sqlalchemy import func, select
 
 from app import flight
 from app.db import session_factory
-from app.models import Order, Payment, Promo, PromoRedemption, Shop, User
+from app.models import Order, Payment, Promo, PromoRedemption, Shop
 from app.geo import distance_km, flight_seconds
-from app.seed import DEMO_EMAIL
 from app.seed_data import ADDRESS, SHOPS
 from app.settings import settings
 
+from helpers import delivery_only_order as new_order  # noqa: F401  (test_mono, test_payments import it from here)
 from test_auth import post
 from test_cards import CARD, add, register
 from test_orders import signed_in
@@ -36,18 +36,6 @@ async def setup(client, clock):
 async def promo_id(title="-20% on delivery", shop="American Eagle"):  # the shop of Julia's unpaid order
     async with session_factory() as s:
         return str(await s.scalar(select(Promo.id).join(Shop).where(Shop.name == shop, Promo.title == title)))
-
-
-async def new_order(amount=22, taxes=2.84, shop="DXL", email=DEMO_EMAIL):
-    """Another unpaid order (the demo's by default)."""
-    async with session_factory() as s:
-        user = await s.scalar(select(User).where(User.email == email))
-        shop = await s.scalar(select(Shop).where(Shop.name == shop))
-        o = Order(user_id=user.id, shop_id=shop.id, tracking_number=f"T{uuid.uuid4().hex[:10]}", address="a",
-                  lng=0, lat=0, amount=amount, taxes=taxes, discount=0, route=[[0, 0], [1, 1]], duration_s=600)
-        s.add(o)
-        await s.commit()
-        return str(o.id)
 
 
 async def row(order_id):

@@ -8,8 +8,8 @@ from app import clock as c
 from app import flight, orders
 from app.db import session_factory
 from app.models import Order
-from test_auth import post
-from test_orders import WORTH, a_shop, signed_in
+from helpers import new_order
+from test_orders import signed_in
 
 T0 = datetime(2026, 1, 1, tzinfo=UTC)
 
@@ -34,7 +34,7 @@ def test_status_from_payment_and_clock():
 
 async def test_api_status_follows_clock(client, clock):
     await signed_in(client)
-    r = await post(client, "/api/orders", {"shopId": await a_shop(), "address": WORTH})
+    r = await new_order(client)
     oid = r.json()["id"]
     assert r.json()["status"] == "awaiting_payment"
     now = c.now()

@@ -9,7 +9,7 @@ from decimal import ROUND_HALF_UP, Decimal
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Header, Query, Request
-from pydantic import model_validator
+from pydantic import field_validator, model_validator
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
@@ -28,9 +28,18 @@ router = APIRouter(prefix="/api/orders", tags=["orders"])
 log = logging.getLogger(__name__)
 
 
-class OrderIn(Api):  # amount, status, paidAt, durationS, route and the like are ignored: pydantic drops extras
-    shop_id: str | None = None  # M6b: none = the cart's shop and goods; a shop = the delivery-only order (until Task 11)
+class QuoteIn(Api):
+    shop_id: str | None = None  # none = the cart's shop and goods; a shop = delivery only (the address change of an order)
     address: AddressIn
+
+
+class OrderIn(QuoteIn):  # amount, status, paidAt, durationS, route and the like are ignored: pydantic drops extras
+    @field_validator("shop_id")
+    @classmethod
+    def _cart_only(cls, v):  # an order is made from the cart: its shop is the cart's, never the client's
+        if v is not None:
+            raise ValueError("An order is made from the cart")
+        return v
 
 
 class QuoteOut(Api):
@@ -90,7 +99,7 @@ def out(o: Order, shop: Shop) -> OrderOut:
 
 
 @router.post("/quote")
-async def quote(body: OrderIn, user: CurrentUser, db: SessionDep) -> QuoteOut:
+async def quote(body: QuoteIn, user: CurrentUser, db: SessionDep) -> QuoteOut:
     """{address}: the cart's goods and its shop's delivery; takes nothing. {shopId, address}: delivery only."""
     shop_id, goods = body.shop_id, Decimal(0)
     if shop_id is None:
@@ -102,13 +111,7 @@ async def quote(body: OrderIn, user: CurrentUser, db: SessionDep) -> QuoteOut:
                     takeoff_in_minutes=await fleet.takeoff_in_minutes(db, user, duration, clock.now()))
 
 
-async def replay(db: SessionDep, user, key: uuid.UUID, body: OrderIn) -> OrderOut | None:
-    """The order this user already made with this key (the same details), None if there is none; other details: 409."""
-    o = await order_actions.replay(db, user, key, body.address, body.shop_id)
-    return o and out(o, await db.get(Shop, o.shop_id))
-
-
-# Orders made per hour, both shapes; refused checkouts and replays count. Without it one account could keep the
+# Orders made per hour; refused checkouts and replays count. Without it one account could keep the
 # shared shelves held by checking out and never paying.
 CHECKOUT = Rule("checkout", 20, timedelta(hours=1))
 CHECKOUT_IP = Rule("checkout_ip", 60, timedelta(hours=1), per_ip=True)
@@ -117,28 +120,11 @@ CHECKOUT_IP = Rule("checkout_ip", 60, timedelta(hours=1), per_ip=True)
 @router.post("", status_code=201)
 async def create(body: OrderIn, request: Request, user: CurrentUser, db: SessionDep,
                  idempotency_key: Annotated[uuid.UUID | None, Header()] = None) -> OrderOut:
-    """{address}: the checkout of the cart (order_actions.checkout). {shopId, address}: a delivery-only order.
+    """The checkout of the cart (order_actions.checkout), the one way to make an order.
     Idempotency-Key (optional): the same key from the same user gives back the order it made, never a second one."""
     await limits.hit(db, [(CHECKOUT, str(user.id)), (CHECKOUT_IP, client_ip(request))])  # commits; before any lock
-    if body.shop_id is None:
-        order = await order_actions.checkout(db, user, body.address, idempotency_key)
-        return out(order, await db.get(Shop, order.shop_id))
-    if idempotency_key and (again := await replay(db, user, idempotency_key, body)):
-        return again
-    shop, amount, taxes, duration, route = await plan(db, body.shop_id, body.address)
-    track = await order_actions.tracking_number(db)
-    order = Order(user_id=user.id, shop_id=shop.id, tracking_number=track, address=body.address.label,
-                  lng=body.address.lng, lat=body.address.lat, amount=amount, taxes=taxes, discount=0,
-                  route=route, duration_s=duration, idempotency_key=idempotency_key, items=[])
-    try:
-        async with db.begin_nested():  # a savepoint: a full rollback() would expire `user` and break the session
-            db.add(order)
-    except IntegrityError:
-        if not idempotency_key or not (again := await replay(db, user, idempotency_key, body)):
-            raise
-        return again  # a parallel request with the same key won the unique index
-    await db.commit()
-    return out(order, shop)
+    order = await order_actions.checkout(db, user, body.address, idempotency_key)
+    return out(order, await db.get(Shop, order.shop_id))
 
 
 @router.get("")

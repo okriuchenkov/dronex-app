@@ -6,7 +6,8 @@ from app import flight, orders
 from app.db import engine, session_factory
 from app.models import Order
 from test_auth import post
-from test_orders import WORTH, a_shop, signed_in
+from helpers import new_order
+from test_orders import signed_in
 
 T0 = datetime(2026, 12, 16, 12, tzinfo=UTC)
 DEP = T0 + timedelta(seconds=flight.HOLD_S)
@@ -92,7 +93,7 @@ def test_delivered_at_end_including_delays():
 async def test_state_survives_reload(client, clock):
     clock.set(T0)
     await signed_in(client)
-    oid = uuid.UUID((await post(client, "/api/orders", {"shopId": await a_shop(), "address": WORTH})).json()["id"])
+    oid = uuid.UUID((await new_order(client)).json()["id"])
     async with session_factory() as db:
         o = await db.get(Order, oid)
         flight.start(o, T0)
@@ -109,7 +110,7 @@ async def test_state_survives_reload(client, clock):
 async def test_delivered_at_sql_matches_python(client, clock):
     clock.set(T0)
     await signed_in(client)
-    ids = [(await post(client, "/api/orders", {"shopId": await a_shop(), "address": WORTH})).json() for _ in range(3)]
+    ids = [(await new_order(client)).json() for _ in range(3)]
     paid, cancelled, unpaid = (uuid.UUID(o["id"]) for o in ids)
     async with session_factory() as db:
         o = await db.get(Order, paid)
@@ -134,7 +135,7 @@ async def test_delivered_at_sql_matches_python(client, clock):
 async def test_tracking_endpoint_shape(client, clock):
     clock.set(T0)
     await signed_in(client)
-    oid = (await post(client, "/api/orders", {"shopId": await a_shop(), "address": WORTH})).json()["id"]
+    oid = (await new_order(client)).json()["id"]
     r = await client.get(f"/api/orders/{oid}/tracking")
     assert r.status_code == 409 and r.json()["message"] == "Order is not paid yet"
 

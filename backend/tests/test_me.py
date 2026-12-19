@@ -15,8 +15,8 @@ from app.errors import USER_FKS
 from app.main import app
 from app.models import (AssistantAction, AssistantMessage, AuthSession, CartItem, Drone, Order, PasswordReset, Payment, Promo, PromoRedemption, Stock, User)
 from app.seed import seed_catalog
+from helpers import shelf
 from test_auth import PASSWORD, login
-from test_orders import WORTH
 
 
 def send(client, method, url, body):
@@ -327,11 +327,9 @@ def deleted_after_auth():
 
 async def test_inserts_for_an_account_deleted_mid_request_are_401(client, deleted_after_auth, caplog):
     """The insert's foreign key to users fails: "Sign in again" like any dead session, not a 500 with a traceback."""
-    async with session_factory() as s, s.begin():
-        shop = str((await seed_catalog(s))["DXL"].id)
+    stock_id = await shelf()  # an order is made from the cart, which goes with the account: its insert is the cart's
     for i, (url, body, headers) in enumerate([
-        ("/api/orders", {"shopId": shop, "address": WORTH}, {"Idempotency-Key": str(uuid.uuid4())}),  # the replay path
-        ("/api/orders", {"shopId": shop, "address": WORTH}, {}),
+        ("/api/cart/items", {"stockId": stock_id, "quantity": 1}, {}),
         ("/api/cards", CARD, {}),
     ]):
         await register(client, email=f"gone{i}@x.io")
