@@ -440,7 +440,11 @@ def test_prompt_sends_checkout_and_payment_to_the_cart():
 def test_reply_language():
     lang = assistant.reply_language
     assert lang("Где мой заказ, это ещё не пришло?") == lang("Это что за ёж") == "Russian"
-    assert lang("Отмени заказ") == lang("Де моя посилка?") == "Russian or Ukrainian"
+    for ru in ("Можно ли использовать промокод другого магазина?", "Сколько стоит доставка дроном?", "Отмени заказ",
+               "Что в правилах про задержки?"):
+        assert lang(ru) == "Russian", ru
+    assert lang("Де моя посилка?") == lang("Скасуй моє замовлення") == "Ukrainian"
+    assert lang("Дрон") == lang("Моя доставка") == "Russian or Ukrainian"
     assert lang("Де моя посилка, чи вона в дорозі?") == lang("Скасуй замовлення, будь ласка, мені") == "Ukrainian"
     assert lang("Where is my parcel?") == "the language of that message"
 
