@@ -9,17 +9,18 @@ from types import SimpleNamespace
 import pytest
 from pydantic_ai._model_errors import google_status_error
 from pydantic_ai.exceptions import ModelHTTPError, ModelUnavailableError
-from pydantic_ai.messages import ModelRequest, ModelResponse, TextPart, UserPromptPart
-from pydantic_ai.models.function import FunctionModel
+from pydantic_ai.messages import ModelRequest, ModelResponse, TextPart, ToolReturnPart, UserPromptPart
+from pydantic_ai.models.function import DeltaToolCall, FunctionModel
 from sqlalchemy import delete, func, select
 
-from app import assistant, assistant_fake, limits
+from app import assistant, assistant_actions, assistant_fake, limits
 from app.routers import assistant as assistant_router
 from app.db import session_factory
-from app.models import AssistantMessage, Attempt, User
+from app.models import AssistantAction, AssistantMessage, Attempt, User
 from app.settings import settings
 from test_auth import register
 from test_demo import catalog, demo, from_ip  # noqa: F401 (catalog: autouse fixture)
+from test_fleet import demo_with_waiting_order
 
 HELLO = "Hello from the test model."
 T0 = datetime(2026, 12, 17, 12, 0, tzinfo=UTC)
@@ -93,7 +94,7 @@ async def test_chat_streams_and_stores(client, monkeypatch):
     listed = (await client.get("/api/assistant/messages")).json()
     assert [(m["role"], m["text"], m["button"]) for m in listed] == [
         ("user", "Where is my parcel?", None), ("assistant", HELLO, None)]
-    assert set(listed[0]) == {"id", "role", "text", "button", "createdAt"}
+    assert set(listed[0]) == {"id", "role", "text", "button", "sources", "action", "createdAt"}
     stored = (await rows(me["email"]))[1]
     assert stored.intent == "other" and stored.model == "test" and stored.error is None
     assert stored.tools == [] and stored.usage["requests"] == 1 and stored.messages
@@ -484,3 +485,129 @@ async def test_account_deleted_mid_turn_ends_with_error_event(client, caplog, br
     assert events(r.text)[-1] == ("error", {"code": "assistant_failed", "message": "Something went wrong, try again"})
     assert await rows() == []
     assert not [rec for rec in caplog.records if rec.levelno >= logging.ERROR or rec.exc_info]
+
+
+# M6: the card of a proposal in the stream and in the list, the button, "Clear chat"
+
+def proposing(after=None):
+    """A model that proposes cancelling the user's first paid order not yet taken off, then answers. after(n): called
+    at the start of the n-th model request (1-based), e.g. to fail it."""
+    calls = []
+
+    async def stream(messages, info):
+        calls.append(1)
+        if after:
+            after(len(calls))
+        returns = {p.tool_name: p.content for p in messages[-1].parts if isinstance(p, ToolReturnPart)}
+        if "list_orders" in returns:
+            ids = [o["id"] for o in returns["list_orders"]["orders"]]
+            yield {0: DeltaToolCall("propose_cancel", json.dumps({"orders": ids}), tool_call_id="p")}
+        elif "propose_cancel" in returns:
+            async for chunk in assistant_fake.reply_chunks({"answer": "Press the button on the card.",
+                                                            "intent": "cancel"}):
+                yield chunk
+        else:
+            yield {0: DeltaToolCall("list_orders", json.dumps({"status": "in_progress"}), tool_call_id="l")}
+
+    return stream, calls
+
+
+async def pending_card(client, clock):
+    o, _ = await demo_with_waiting_order(client, clock)
+    stream, _ = proposing()
+    with model(stream):
+        ev = events((await chat(client, "cancel it")).text)
+    (card,) = [d for e, d in ev if e == "confirm"]
+    return o, card
+
+
+async def action_rows():
+    async with session_factory() as s:
+        return list(await s.scalars(select(AssistantAction).order_by(AssistantAction.created_at)))
+
+
+async def test_card_listed_with_its_status(client, clock):
+    o, card = await pending_card(client, clock)
+    assert set(card) == {"id", "kind", "status", "card", "lines", "message"} and card["status"] == "pending"
+    listed = (await client.get("/api/assistant/messages")).json()
+    assert listed[-1]["action"] == card and listed[0]["action"] is None and listed[-1]["sources"] == []
+    clock.advance(301)
+    assert (await client.get("/api/assistant/messages")).json()[-1]["action"]["status"] == "expired"
+
+
+async def test_button_adds_result_without_model_or_limit(client, clock):
+    o, card = await pending_card(client, clock)
+
+    async def never(messages, info):
+        raise AssertionError("the button must not call the model")
+        yield  # noqa: unreachable
+
+    clock.advance(1)
+    async with session_factory() as s:
+        used = await s.scalar(select(func.count()).select_from(Attempt))
+    with model(never):
+        r = await client.post(f"/api/assistant/actions/{card['id']}", json={"confirm": True})
+        assert r.status_code == 200 and r.json()["status"] == "done", r.text
+        again = await client.post(f"/api/assistant/actions/{card['id']}", json={"confirm": True})
+        assert again.json()["status"] == "done"
+    async with session_factory() as s:
+        assert await s.scalar(select(func.count()).select_from(Attempt)) == used  # no limit used up
+    listed = (await client.get("/api/assistant/messages")).json()
+    tn = card["card"]["orders"][0]["trackingNumber"]
+    refund = card["card"]["totalRefund"]
+    assert [m["text"] for m in listed[-2:]] == ["Press the button on the card.",
+                                               f"Done. {tn} is cancelled. ${refund:,.2f} is refunded."]
+    assert listed[-2]["action"]["status"] == "done" and listed[-2]["action"]["lines"][0]["ok"]
+    assert listed[-1]["action"] is None and len(listed) == 3  # one result message for two presses
+
+
+async def test_button_works_when_the_messages_are_used_up(client, clock, monkeypatch):
+    o, card = await pending_card(client, clock)
+    monkeypatch.setattr(assistant_router, "USER_LIMIT", limits.Rule("assistant_user_limit", 1, timedelta(days=1)))
+    assert (await chat(client)).status_code == 429
+    clock.advance(1)
+    r = await client.post(f"/api/assistant/actions/{card['id']}", json={"confirm": False})
+    assert r.json()["status"] == "declined"
+    assert (await client.get("/api/assistant/messages")).json()[-1]["text"] == "OK, your orders stay as they are."
+
+
+async def test_clear_declines_the_pending_action(client, clock):
+    o, card = await pending_card(client, clock)
+    assert (await client.post("/api/assistant/clear")).status_code == 204
+    assert [a.status for a in await action_rows()] == ["declined"]
+    r = await client.post(f"/api/assistant/actions/{card['id']}", json={"confirm": True})
+    assert r.json()["status"] == "declined"
+    assert (await client.get("/api/assistant/messages")).json() == []  # no result message: nothing was claimed
+
+
+async def test_unavailable_after_a_proposal_shows_one_card(client, clock, no_wait):
+    """Google answers 503 after the proposal tool ran: the retry rolls the proposal back, so the repeated turn
+    stores one pending action and shows one card."""
+    o, _ = await demo_with_waiting_order(client, clock)
+
+    def fail_third_request_once(n):
+        if n == 3:
+            raise ModelUnavailableError("gemini", "503 UNAVAILABLE")
+
+    stream, calls = proposing(fail_third_request_once)
+    with model(stream):
+        ev = events((await chat(client, "cancel it")).text)
+    assert len(calls) == 6 and ev[-1][0] == "done"
+    (card,) = [d for e, d in ev if e == "confirm"]
+    assert [(str(a.id), a.status) for a in await action_rows()] == [(card["id"], "pending")]
+
+
+async def test_thread_that_cannot_start_shows_no_card(client, clock, monkeypatch, caplog):
+    o, _ = await demo_with_waiting_order(client, clock)
+
+    async def broken(action_id):
+        raise OSError("checkpoint database down")
+
+    monkeypatch.setattr(assistant_actions, "start", broken)
+    stream, _ = proposing()
+    with model(stream):
+        ev = events((await chat(client, "cancel it")).text)
+    assert "confirm" not in [e for e, _ in ev] and ev[-1][0] == "done"
+    assert [a.status for a in await action_rows()] == ["failed"]
+    assert (await client.get("/api/assistant/messages")).json()[-1]["action"] is None
+    assert "assistant action not started: OSError" in caplog.text

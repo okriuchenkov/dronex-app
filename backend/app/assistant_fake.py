@@ -3,7 +3,7 @@ import asyncio
 import json
 from collections.abc import AsyncIterator
 
-from pydantic_ai.messages import ModelMessage, ToolReturnPart
+from pydantic_ai.messages import ModelMessage, ModelRequest, ToolReturnPart, UserPromptPart
 from pydantic_ai.models.function import AgentInfo, DeltaToolCall, DeltaToolCalls, FunctionModel
 
 PAUSE_S = 0.25  # between chunks: a buffering proxy shows as all deltas at once (tests set 0)
@@ -42,13 +42,63 @@ def _reply(tracks: list[dict]) -> dict:
             "order_id": shown and shown["id"], "button": shown and "live_map"}
 
 
+def _calls(*calls: tuple[str, dict]) -> DeltaToolCalls:
+    return {i: DeltaToolCall(name, json.dumps(args), tool_call_id=f"{name}{i}") for i, (name, args) in enumerate(calls)}
+
+
+def _question(messages: list[ModelMessage]) -> str:
+    return next(p.content for m in reversed(messages) if isinstance(m, ModelRequest) for p in reversed(m.parts)
+                if isinstance(p, UserPromptPart)).lower()
+
+
+def _m6(q: str, results: dict) -> DeltaToolCalls | dict | None:
+    """The M6 scenarios, picked by a keyword of the question: the next tool calls or the reply; None for the main
+    scenario. A proposal only shows a card: the scripted answer points to its button."""
+    if {"yes", "confirm", "allow"} & set(q.replace(",", " ").replace(".", " ").split()):  # while a card waits
+        return {"answer": "Only the button on the card confirms it. Writing “yes” here changes nothing.",
+                "intent": "other"}
+    if proposal := results.get("propose_address_change") or results.get("propose_cancel"):
+        return {"answer": "Press the button on the card to confirm." if "result" in proposal else
+                f"I can't do that: {proposal['error']}.", "intent": "address" if "address" in q else "cancel"}
+    if "address" in q:  # "Change the address of my unpaid order to 26 Wall St": the order and the address at once
+        if not results:
+            return _calls(("list_orders", {"status": "awaiting_payment"}),
+                          ("find_address", {"text": q.rsplit(" to ", 1)[-1].strip(" ?.!")}))
+        unpaid, labels = results["list_orders"]["orders"], results["find_address"]["addresses"]
+        if not (unpaid and labels):
+            return {"answer": "I found no unpaid order or no such address.", "intent": "address"}
+        return _calls(("propose_address_change", {"order": unpaid[0]["trackingNumber"], "address": labels[0]}))
+    if "cancel" in q:  # "Cancel my order": every parcel in progress; the tool leaves out the ones already gone
+        if not results:
+            return _calls(("list_orders", {"status": "in_progress"}))
+        if refs := [o["trackingNumber"] for o in results["list_orders"]["orders"]][:10]:
+            return _calls(("propose_cancel", {"orders": refs}))
+        return {"answer": "You have no paid orders to cancel.", "intent": "cancel"}
+    if "rules" in q:  # "What do the rules say about refunds?": the last word is the key word
+        if not results:
+            return _calls(("search_rules", {"question": q.split()[-1].strip(" ?.!")}))
+        found = results["search_rules"]
+        if "sections" not in found:
+            return {"answer": found["answer"], "intent": "rules"}
+        first = found["sections"][0]
+        return {"answer": first["text"].split(". ")[0].rstrip(".") + ".", "intent": "rules",
+                "sources": [first["heading"]]}
+    return None
+
+
 async def _script(messages: list[ModelMessage], info: AgentInfo) -> AsyncIterator[str | DeltaToolCalls]:
     """The main scenario, "Where is my parcel and why is it late?": the parcels in the air, then each one's tracking
-    (parallel calls in one request), then the reply built from the results. Never reads the question itself."""
+    (parallel calls in one request), then the reply built from the results. A keyword of the question picks an M6
+    scenario instead (_m6)."""
     results = {p.tool_name: p.content for p in messages[-1].parts if isinstance(p, ToolReturnPart)}
     tracks = [p.content for p in messages[-1].parts
               if isinstance(p, ToolReturnPart) and p.tool_name == "get_order_tracking"]
-    if not results:
+    if (step := _m6(_question(messages), results)) and "answer" in step:
+        async for chunk in reply_chunks(step):
+            yield chunk
+    elif step:
+        yield step
+    elif not results:
         yield {0: DeltaToolCall("list_orders", json.dumps({"status": "in_progress"}), tool_call_id="list")}
     elif tracks:
         async for chunk in reply_chunks(_reply(tracks)):

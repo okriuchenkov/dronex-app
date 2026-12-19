@@ -1,4 +1,5 @@
-"""The delivery assistant: one pydantic-ai agent, read-only, answering from tools about the session's own user."""
+"""The delivery assistant: one pydantic-ai agent answering from tools about the session's own user. It changes
+nothing: its proposals only store an action that the user's button runs (app/assistant_actions.py)."""
 import functools
 import os
 import uuid
@@ -8,7 +9,7 @@ from datetime import datetime
 from typing import Literal
 from zoneinfo import ZoneInfo
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from pydantic_ai import Agent, NativeOutput, UsageLimits
 from pydantic_ai.messages import (FunctionToolCallEvent, ModelMessage, ModelMessagesTypeAdapter, ModelRequest,
                                   ModelResponse, TextPart, UserPromptPart)
@@ -17,7 +18,7 @@ from pydantic_core import from_json
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import assistant_fake, orders
-from app.models import AssistantMessage, Order
+from app.models import AssistantAction, AssistantMessage, Order
 from app.settings import settings
 
 # No outbound calls but the model's: pydantic-ai otherwise checks PyPI-like versions daily and may print a banner.
@@ -27,12 +28,13 @@ os.environ.setdefault("PYDANTIC_AI_NO_BANNER", "1")
 # Assigned, not setdefault, and both names: langsmith reads TRACING_V2 first.
 os.environ["LANGSMITH_TRACING"] = os.environ["LANGSMITH_TRACING_V2"] = "false"
 
-MAX_REQUESTS = 4  # model requests per message
+MAX_REQUESTS = 5  # model requests per message: list, address, proposal and answer already take four
+MAX_TOOL_CALLS = 12  # per message: one request can hold several calls
 TURN_S = 30.0
 HISTORY = 20  # stored messages the model gets as plain text
 
 PROMPT = """You are the Dronex delivery assistant. Dronex delivers parcels by drone.
-Answer only about the user's own Dronex orders, payments and promos. Use only facts from tool results; if a tool has
+Answer only about the user's own Dronex orders, payments and promos, and about the Dronex delivery rules. Use only facts from tool results; if a tool has
 no answer, say you do not know. Never guess a time, place, amount or cause.
 Answer in the language of the user's latest message, even when earlier messages were in another language,
 in 2-4 short sentences.
@@ -43,9 +45,15 @@ When the user has several parcels in the air, give one short line per parcel (sh
 and put the delayed one (or the first one when none is delayed) in order_id with button "live_map"; ask which parcel
 only if the question needs one order (payment, cancelling).
 Set order_id (the order's `id` from a tool result) and button only for the one order the answer is about:
-"live_map" for a parcel in the air, "order" otherwise (it has the Cancel button while cancelling is allowed).
+"live_map" for a parcel in the air, "order" otherwise.
 An answer about parcels in the air always sets order_id and button "live_map".
-Never cancel, pay or change anything."""
+You can propose two actions, only with the tools: a new address for an unpaid order (find_address, then
+propose_address_change with one of its labels) and cancelling paid orders before takeoff (propose_cancel).
+A proposal only shows the user a card. Only the button on the card confirms it; a "yes" or "confirm" in the chat
+confirms nothing, so point the user to the button. Never say that an action is done. At most one proposal per message.
+For questions about the delivery rules use only search_rules, with 1-3 key words, and put the headings of the sections
+your answer uses in sources. When it finds nothing, say that the rules do not mention it, with no sources.
+Never pay or change anything yourself."""
 
 
 @dataclass
@@ -55,13 +63,16 @@ class Deps:
     now: datetime
     tz: ZoneInfo
     seen_orders: set[uuid.UUID] = field(default_factory=set)  # every order id a tool returned in this turn
+    sources: set[str] = field(default_factory=set)  # every rules heading search_rules returned in this turn
+    action: AssistantAction | None = None  # this turn's proposal (at most one), not committed yet
 
 
 class Reply(BaseModel):
     answer: str
-    intent: Literal["where", "delay", "cancel", "payment", "promo", "other"]
+    intent: Literal["where", "delay", "cancel", "address", "payment", "promo", "rules", "other"]
     order_id: str | None = None
     button: Literal["live_map", "order"] | None = None
+    sources: list[str] = Field(default=[], description="Headings of the search_rules sections the answer uses")
 
 
 @dataclass
@@ -128,13 +139,21 @@ async def checked_button(reply: Reply, deps: Deps) -> dict | None:
     return {"kind": kind, "orderId": str(oid)}
 
 
+STATUS = {"list_promos": "Checking your promos…", "search_rules": "Checking the delivery rules…",
+          "find_address": "Looking up the address…", "propose_address_change": "Preparing the address change…",
+          "propose_cancel": "Preparing the cancellation…"}
+
+
 async def _status(deps: Deps, tool: str, args: dict) -> str:
-    """`order` comes from the model (an id or a tracking number): only the user's own order's number is shown."""
+    """Never the model's text: `order` comes from the model (an id or a tracking number), so only the user's own
+    order's number is shown."""
+    if tool in STATUS:
+        return STATUS[tool]
     if isinstance(args.get("order"), str):
         from app.assistant_tools import own_order
         row = await own_order(deps, args["order"])
         return f"Checking order {row[0].tracking_number}…" if row else "Checking order…"
-    return "Checking your promos…" if tool == "list_promos" else "Checking your orders…"
+    return "Checking your orders…"
 
 
 def _answer(response: ModelResponse) -> str:
@@ -153,7 +172,8 @@ async def run_turn(deps: Deps, question: str, history: list[ModelMessage],
     sent, tools = "", []
     async with agent().iter(question, deps=deps, message_history=history,
                             model=_model(settings.assistant_model, settings.gemini_api_key),
-                            usage_limits=UsageLimits(request_limit=MAX_REQUESTS), timeout=timeout or TURN_S) as run:
+                            usage_limits=UsageLimits(request_limit=MAX_REQUESTS, tool_calls_limit=MAX_TOOL_CALLS),
+                            timeout=timeout or TURN_S) as run:
         async for node in run:
             if Agent.is_model_request_node(node):
                 async with node.stream(run.ctx) as stream:

@@ -1,18 +1,28 @@
-"""The assistant's tools: read-only, every query filtered by the session's user (deps.user_id), which the model never
-sees or picks. A foreign order is "not found", like a wrong number. Times come formatted in the request's zone, so the
-model only copies strings. Docstrings are what the model reads."""
+"""The assistant's tools, every query filtered by the session's user (deps.user_id), which the model never sees or
+picks. A foreign order is "not found", like a wrong number. Times come formatted in the request's zone, so the model
+only copies strings. No tool changes an order: the two proposals store a pending action in the turn's session, which
+only the user's button runs. No result holds an address the user typed (those are on the card only). Docstrings are
+what the model reads."""
 import math
 from datetime import datetime, timedelta
+from typing import Annotated
 
+from pydantic import Field
 from pydantic_ai import RunContext, Tool
 from sqlalchemy import select
 
-from app import clock, flight, orders, payments
+from app import assistant_actions, clock, fleet, flight, geo, order_actions, orders, payments, rules
 from app.assistant import Deps, as_uuid
-from app.models import Order, Payment, Promo, PromoRedemption, Shop
+from app.db import session_factory
+from app.errors import ApiError
+from app.models import Order, Payment, Promo, PromoRedemption, Shop, User
 
 LIMIT = 20
 NOT_FOUND = {"error": "Order not found"}
+SHOWN = "Shown to the user as a card, waiting for the button. Nothing has changed yet."
+ONE_PROPOSAL = "Only one proposal per message: a card is already shown"
+PAID_ADDRESS = ("A paid order cannot change its address. It can be cancelled before takeoff and ordered again to the "
+                "new address.")
 
 
 def _span(minutes: int) -> str:
@@ -109,24 +119,121 @@ async def list_promos(ctx: RunContext[Deps]) -> dict:
                        for p, shop, u in rows]}
 
 
+def _why_not(o: Order, now: datetime) -> str | None:
+    """Why the order cannot be cancelled now, None when it can."""
+    reason = {"unpaid": "not_paid", "pending": "not_paid", "cancelling": "cancelled",
+              "cancelled": "cancelled"}.get(o.payment_status)
+    if not reason and now >= o.departs_at:
+        reason = "delivered" if orders.status(o, now) == "delivered" else "departed"
+    return reason
+
+
 async def cancellation_status(ctx: RunContext[Deps], order: str) -> dict:
     """Whether the order can be cancelled now. The rule: a paid order can be cancelled with a full refund until the
     drone takes off (30 s after payment, or later when it waits for a free drone). Gives the seconds left, or why not
-    ("departed", "not_paid", "cancelled", "delivered"). The assistant never cancels: the user does it on the order screen.
+    ("departed", "not_paid", "cancelled", "delivered"). To cancel, use propose_cancel: the user confirms it with the
+    card's button.
     `order` is a tracking number or an order id."""
     row = await _find(ctx, order)
     if not row:
         return NOT_FOUND
     o, now = row[0], ctx.deps.now
-    reason = {"unpaid": "not_paid", "pending": "not_paid", "cancelling": "cancelled",
-              "cancelled": "cancelled"}.get(o.payment_status)
-    if not reason and now >= o.departs_at:
-        reason = "delivered" if orders.status(o, now) == "delivered" else "departed"
+    reason = _why_not(o, now)
     left = None if reason else math.ceil((o.departs_at - now).total_seconds())
     return {"canCancel": not reason, "secondsLeft": left, "reason": reason}
+
+
+async def search_rules(ctx: RunContext[Deps], question: str) -> dict:
+    """The Dronex delivery rules: the sections that answer the question, each with its heading, best first.
+    Pass 1-3 key words, not the user's sentence (e.g. "refund", "cancel order", "change address", "sales tax"): the
+    text search needs every word in one section."""
+    async with session_factory() as db:  # its own short session: the turn's is not held while Google embeds
+        found = await rules.search(db, question)
+    if not found:
+        return {"answer": "The rules do not mention this."}
+    ctx.deps.sources.update(c.heading for c in found)
+    return {"sections": [{"heading": c.heading, "text": c.text} for c in found]}
+
+
+async def find_address(ctx: RunContext[Deps], text: str) -> dict:
+    """Delivery addresses whose label contains `text` (any case), at most 5. propose_address_change takes only one
+    of these labels."""
+    return {"addresses": [a["label"] for a in geo.suggest(text)]}
+
+
+def _minutes(seconds: int) -> int:
+    return max(1, math.ceil(seconds / 60))  # as the quote's etaMinutes
+
+
+async def propose_address_change(ctx: RunContext[Deps], order: str, address: str) -> dict:
+    """Propose a new delivery address for an unpaid order: the user sees a card with the new price and confirms it
+    with its button; nothing changes before that. `address` is a label from find_address.
+    `order` is a tracking number or an order id."""
+    d = ctx.deps
+    if d.action:
+        return {"error": ONE_PROPOSAL}
+    row = await _find(ctx, order)
+    if not row:
+        return NOT_FOUND
+    a = next((x for x in geo.ADDRESS_SUGGESTIONS if x["label"].lower() == address.strip().lower()), None)
+    if not a:
+        return {"error": "Address not found"}
+    o, shop = row
+    if o.payment_status != "unpaid":
+        return {"error": {"paid": PAID_ADDRESS, "pending": "This order is being paid"}.get(
+            o.payment_status, "Only an unpaid order can change its address")}
+    if (o.address, o.lng, o.lat) == (a["label"], a["lng"], a["lat"]):
+        return {"error": "The order already goes to this address"}
+    try:
+        _shop, amount, taxes, duration, _route = await order_actions.plan(d.db, str(o.shop_id),
+                                                                          order_actions.AddressIn(**a))
+    except ApiError as e:
+        return {"error": e.message}
+    user = await d.db.get(User, d.user_id)
+    card = {"title": "Address change", "orderId": str(o.id), "trackingNumber": o.tracking_number, "shop": shop.name,
+            "category": shop.category, "from": o.address, "to": a["label"],
+            "now": {"flightMinutes": _minutes(o.duration_s), "total": float(payments.total_usd(o))},
+            "new": {"flightMinutes": _minutes(duration), "total": float(amount + taxes)},
+            "takeoffInMinutes": await fleet.takeoff_in_minutes(d.db, user, duration, d.now)}
+    payload = {"order": str(o.id), "version": o.version, "address": dict(a)}  # an int version, always
+    d.action = await assistant_actions.propose(d.db, d.user_id, "change_address", payload, card)
+    return {"result": SHOWN}
+
+
+async def propose_cancel(ctx: RunContext[Deps],
+                         orders: Annotated[list[str], Field(min_length=1, max_length=10)]) -> dict:
+    """Propose cancelling 1 to 10 paid orders whose drone has not taken off, each with a full refund: the user sees a
+    card and confirms it with its button; nothing changes before that. Orders that cannot be cancelled now are left
+    out and listed with the reason. Each item is a tracking number or an order id."""
+    d = ctx.deps
+    if d.action:
+        return {"error": ONE_PROPOSAL}
+    found = {}
+    for ref in orders:
+        row = await _find(ctx, ref)
+        if not row:
+            return NOT_FOUND  # one order that is not the user's: nothing is proposed
+        found.setdefault(row[0].id, row)
+    take, left_out = [], []
+    for o, shop in found.values():
+        if reason := _why_not(o, d.now):
+            left_out.append({"trackingNumber": o.tracking_number, "reason": reason})
+        else:
+            take.append((o, shop))
+    out = {"notIncluded": left_out} if left_out else {}
+    if not take:
+        return {"error": "Nothing can be cancelled now"} | out
+    lines = [{"orderId": str(o.id), "trackingNumber": o.tracking_number, "shop": s.name, "category": s.category,
+              "refund": float(payments.total_usd(o))} for o, s in take]
+    card = {"title": "Cancel order" if len(take) == 1 else f"Cancel {len(take)} orders", "orders": lines,
+            "totalRefund": float(sum(payments.total_usd(o) for o, _ in take))}
+    d.action = await assistant_actions.propose(d.db, d.user_id, "cancel", {"orders": [x["orderId"] for x in lines]},
+                                               card)
+    return {"result": SHOWN} | out
 
 
 # sequential: pydantic-ai runs the calls of one response concurrently, and they all share deps.db (one AsyncSession
 # must never be used by several tasks). The queries take milliseconds.
 TOOLS = [Tool(f, sequential=True)
-         for f in (list_orders, get_order_tracking, get_order_payments, list_promos, cancellation_status)]
+         for f in (list_orders, get_order_tracking, get_order_payments, list_promos, cancellation_status, search_rules,
+                   find_address, propose_address_change, propose_cancel)]

@@ -190,6 +190,10 @@ class AssistantMessage(Base):  # app/routers/assistant.py: one row per question 
     model: Mapped[str | None] = mapped_column(String, nullable=True)
     error: Mapped[str | None] = mapped_column(String, nullable=True)
     messages: Mapped[list | None] = mapped_column(JSONB, nullable=True)  # the turn's pydantic-ai messages, for replay
+    sources: Mapped[list | None] = mapped_column(JSONB, nullable=True)  # rules headings search_rules returned (M6)
+    # the card the answer proposed (M6); its status is read from the action
+    action_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("assistant_actions.id", ondelete="SET NULL"), nullable=True)
 
 
 class AssistantAction(Base):  # app/assistant_actions.py: what the assistant proposed; only the button runs it
