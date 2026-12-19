@@ -528,11 +528,13 @@ async def action_rows():
 
 async def test_card_listed_with_its_status(client, clock):
     o, card = await pending_card(client, clock)
-    assert set(card) == {"id", "kind", "status", "card", "lines", "message"} and card["status"] == "pending"
+    assert set(card) == {"id", "kind", "status", "card", "lines", "message", "expiresInSeconds"} and card["status"] == "pending"
+    assert 295 <= card["expiresInSeconds"] <= 300
     listed = (await client.get("/api/assistant/messages")).json()
     assert listed[-1]["action"] == card and listed[0]["action"] is None and listed[-1]["sources"] == []
     clock.advance(301)
-    assert (await client.get("/api/assistant/messages")).json()[-1]["action"]["status"] == "expired"
+    last = (await client.get("/api/assistant/messages")).json()[-1]["action"]
+    assert last["status"] == "expired" and last["expiresInSeconds"] == 0
 
 
 async def test_button_adds_result_without_model_or_limit(client, clock):

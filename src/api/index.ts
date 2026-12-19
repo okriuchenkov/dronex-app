@@ -12,5 +12,5 @@ export { listCards, addCard, saveCardChanges } from './cards';
 export { listPromos } from './promos';
 export { listNotices, unreadCount, markNoticesRead, clearNotices } from './notifications';
 export { useApi } from './useApi';
-export { chat, listMessages, clearChat } from './assistant';
-export type { AssistantEvent, AssistantMessage } from './assistant';
+export { chat, listMessages, clearChat, decideAction } from './assistant';
+export type { AssistantEvent, AssistantMessage, ActionOut } from './assistant';
