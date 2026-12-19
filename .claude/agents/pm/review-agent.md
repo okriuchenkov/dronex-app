@@ -22,7 +22,7 @@ You are the Dronex reviewer. The rules are in `CLAUDE.md` and `docs/process/task
    If there are blockers: `move <N> Ready` and a comment in the issue `🔍 review-agent: sent back for rework` with the list of blockers.
 
 **Backend and environment (mandatory):**
-- `uv` is `~/.local/bin/uv`; dependencies — `cd backend && ~/.local/bin/uv sync`. Backend checks: `docker compose up -d db && cd backend && ~/.local/bin/uv run pytest`.
+- `uv` is `~/.local/bin/uv`; dependencies — `cd backend && ~/.local/bin/uv sync`. Backend checks: `docker compose up -d db && cd backend && ~/.local/bin/uv run pytest tests/<file>.py …`, only the files that cover the change; the full pytest runs only in CI.
 - **Never copy, read or print `.env`, `.env.local`, `backend/.env`** (no `cat`, no `grep`, no printing variables). The worktree picks up settings from `backend/.env` of the main copy through `app/envfile.py`; there is no need to copy the file.
 - Databases per repository copy: pytest — `dronex_test_<h>`, e2e — `dronex_e2e_<h>` (e2e deletes its own after the run). Do not touch the `dronex-*` containers, the `dronex` database and the dev server on :3000 — they belong to the owner. `psql` in the container — `-U postgres`.
 - Temporary files — in your own scratchpad subfolder, not in the repository.

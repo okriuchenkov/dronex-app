@@ -32,6 +32,7 @@ export const AddressField = ({ initial, error, disabled, onSelect, onEdit }: Add
   const { data: found, loading, error: failed, reload } = useApi(
     () => (typed && query ? suggestAddresses(query) : Promise.resolve([])),
     [typed, query],
+    false, // a realtime message or any mutation elsewhere must not redo the search: it would drop the error and the Try again button under the user's finger
   );
 
   const change = (v: string) => {
