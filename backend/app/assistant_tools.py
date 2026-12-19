@@ -146,7 +146,7 @@ async def cancellation_status(ctx: RunContext[Deps], order: str) -> dict:
 async def search_rules(ctx: RunContext[Deps], question: str) -> dict:
     """The Dronex delivery rules: the sections that answer the question, each with its heading, best first.
     Pass 1-3 key words, not the user's sentence (e.g. "refund", "cancel order", "change address", "sales tax"): the
-    text search needs every word in one section."""
+    text search needs every word in one section. Call it once per question (twice at most), never many times in a row."""
     async with session_factory() as db:  # its own short session: the turn's is not held while Google embeds
         found = await rules.search(db, question)
     if not found:
