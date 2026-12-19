@@ -1,9 +1,9 @@
 import { api } from './http';
 import type { components } from './schema';
 
-export interface AssistantButton { kind: 'live_map' | 'order'; orderId: string }
+export interface AssistantButton { kind: 'live_map' | 'order' | 'cart'; orderId: string | null } // cart: no order
 
-// The server builds the card (never the model); `card` is an untyped dict in schema.d.ts, so its two shapes are typed here.
+// The server builds the card (never the model); `card` is an untyped dict in schema.d.ts, so its three shapes are typed here.
 type Money = { flightMinutes: number; total: number };
 export interface AddressCard {
   title: string; orderId: string; trackingNumber: string; shop: string; category: string; from: string; to: string;
@@ -13,8 +13,13 @@ export interface CancelCard {
   title: string; totalRefund: number;
   orders: { orderId: string; trackingNumber: string; shop: string; category: string; refund: number }[];
 }
+export interface AddToCartCard {
+  title: string; product: string; variant: string; shop: string; image: string; price: number; quantity: number;
+  total: number; note: string; replacesCartFrom: string | null;
+}
 type ActionBase = Omit<components['schemas']['ActionOut'], 'card' | 'kind'>;
-export type ActionOut = ({ kind: 'change_address'; card: AddressCard } | { kind: 'cancel'; card: CancelCard }) & ActionBase;
+export type ActionOut = ({ kind: 'change_address'; card: AddressCard } | { kind: 'cancel'; card: CancelCard }
+  | { kind: 'add_to_cart'; card: AddToCartCard }) & ActionBase;
 
 export interface AssistantMessage {
   id: string; role: 'user' | 'assistant'; text: string; button: AssistantButton | null;

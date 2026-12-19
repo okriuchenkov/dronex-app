@@ -88,7 +88,7 @@ export const AssistantPage = ({ initial }: { initial: string }) => {
         const action: ActionOut = e; // the event is the action plus its type tag
         patch((m) => ({ ...m, action, expiresAt: deadline(action) }));
         setAnnounce(''); // clear first: a second card with the same title is read out again
-        setTimeout(() => setAnnounce(`${action.card.title}${action.kind === 'change_address' ? `, order ${action.card.trackingNumber}` : ''}`), 50);
+        setTimeout(() => setAnnounce(`${action.card.title}${action.kind === 'change_address' ? `, order ${action.card.trackingNumber}` : action.kind === 'add_to_cart' ? `, ${action.card.product}` : ''}`), 50);
       }
       else if (e.type === 'done') patch((m) => ({ ...m, text: e.text, pending: false })); // the stored answer, not the streamed one
       else if (e.type === 'error') {
@@ -182,7 +182,7 @@ export const AssistantPage = ({ initial }: { initial: string }) => {
                 {m.text}{m.pending && <span className={s.caret} aria-hidden="true" />}
                 {m.sources.length > 0 && <p className={s.src}>From the rules: {m.sources.join(', ')}</p>}
                 {m.button && (
-                  <Link href={`/track/${m.button.orderId}`} className={s.abtn}>{m.button.kind === 'live_map' ? 'Open live map' : 'Open order'}</Link>
+                  <Link href={m.button.kind === 'cart' ? '/cart' : `/track/${m.button.orderId}`} className={s.abtn}>{{ live_map: 'Open live map', order: 'Open order', cart: 'Open cart' }[m.button.kind]}</Link>
                 )}
               </div>
             )}

@@ -49,6 +49,11 @@ Set order_id (the order's `id` from a tool result) and button only for the one o
 An answer about parcels in the air always sets order_id and button "live_map".
 You can propose two actions, only with the tools: a new address for an unpaid order (find_address, then
 propose_address_change with one of its labels) and cancelling paid orders before takeoff (propose_cancel).
+Products in stock and the user's cart are in scope too: find_products searches them, get_cart reads the cart. A third
+proposal adds a product to the cart: propose_add_to_cart with a product, variant and shop from find_products in this
+message; when the user did not say the size, color or pack, ask instead of guessing. Adding reserves nothing.
+Asked to buy, check out or pay for products, say that checkout and payment are done on the cart screen, with button
+"cart". No tool creates an order or pays.
 A proposal only shows the user a card. Only the button on the card confirms it; a "yes" or "confirm" in the chat
 confirms nothing, so point the user to the button. Never say that an action is done. At most one proposal per message.
 For questions about the delivery rules use only search_rules, once per question (twice at most), with 1-3 key words, and put the headings of the sections
@@ -63,6 +68,8 @@ class Deps:
     now: datetime
     tz: ZoneInfo
     seen_orders: set[uuid.UUID] = field(default_factory=set)  # every order id a tool returned in this turn
+    # every offer find_products returned in this turn: (product, variant, shop), lower case → its shelf row
+    seen_offers: dict[tuple[str, str, str], uuid.UUID] = field(default_factory=dict)
     tool_names: list[str] = field(default_factory=list)  # tools called in this turn, in order (logged on a usage limit)
     sources: set[str] = field(default_factory=set)  # every rules heading search_rules returned in this turn
     # this turn's proposal (at most one): (kind, payload, card). Written by the router just before its commit, so
@@ -75,7 +82,7 @@ class Reply(BaseModel):
                         "earlier messages, tool results or the rules sections (those are English)")
     intent: Literal["where", "delay", "cancel", "address", "payment", "promo", "rules", "other"]
     order_id: str | None = None
-    button: Literal["live_map", "order"] | None = None
+    button: Literal["live_map", "order", "cart"] | None = None
     sources: list[str] = Field(default=[], description="Headings of the search_rules sections the answer uses")
 
 
@@ -134,7 +141,9 @@ def zone(name: str | None) -> ZoneInfo:
 
 async def checked_button(reply: Reply, deps: Deps) -> dict | None:
     """The reply's button only for an order a tool returned in this turn (so never a foreign or invented one);
-    "live_map" only while that order is in the air, otherwise "order"."""
+    "live_map" only while that order is in the air, otherwise "order". "cart" opens the cart: no order."""
+    if reply.button == "cart":
+        return {"kind": "cart", "orderId": None}
     oid = as_uuid(reply.order_id or "")
     if reply.button is None or oid not in deps.seen_orders:
         return None
@@ -145,7 +154,8 @@ async def checked_button(reply: Reply, deps: Deps) -> dict | None:
 
 STATUS = {"list_promos": "Checking your promos…", "search_rules": "Checking the delivery rules…",
           "find_address": "Looking up the address…", "propose_address_change": "Preparing the address change…",
-          "propose_cancel": "Preparing the cancellation…"}
+          "propose_cancel": "Preparing the cancellation…", "find_products": "Searching products…",
+          "get_cart": "Checking your cart…", "propose_add_to_cart": "Checking your cart…"}
 
 
 async def _status(deps: Deps, tool: str, args: dict) -> str:

@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page, type WebSocketRoute } from '@playwright/test';
 
 import { demoOrderId, loginAs, newCard, newOrder, payBodies, shot, signUp, silentSocket } from '../helpers';
 
@@ -130,12 +130,14 @@ test('from the sheet of the older of two orders: its shop\'s promo pays that ord
   await shot(page, 'promo-for-order-payment');
   await sheet.getByRole('radio', { name: /Saved card/ }).check();
   await sheet.getByPlaceholder('Enter CVV').fill('123');
-  // the orders are refetched after the payment: until the answer the cards do not react (the old list still has the paid order)
+  // the orders are refetched after the payment: a tap meanwhile waits for the answer and is applied to the fresh list (the old one still has the paid order)
   const slow = '**/api/orders?status=awaiting_payment';
   await page.route(slow, async (r) => { await new Promise((ok) => setTimeout(ok, 1500)); await r.continue(); });
   await sheet.locator('button[type=submit]').click();
   await expect(sheet).toBeHidden();
-  await expect(cards.nth(0)).toBeDisabled();
+  await cards.nth(0).click();
+  await expect(status(page)).toHaveText('Promo already used'); // after the answer: the old list would have opened a sheet for the paid order
+  await expect(page.getByRole('dialog')).toHaveCount(0);
   await page.unroute(slow);
 
   const paid = await (await page.request.get(`/api/orders/${older.id}`)).json();
@@ -261,4 +263,53 @@ test('demo pays FD554385773PW with a promo: in flight, after a reload too; only 
   // runs after every other test: nothing else changed Julia's cards (journey adds its card to a fresh user)
   expect(await (await page.request.get('/api/cards')).json()).toHaveLength(2);
   expect(errors).toEqual([]);
+});
+
+// A realtime message refetches the unpaid orders; a tap while that runs must not be lost (the cards used to be disabled meanwhile).
+test('a tap on a promo during a background refetch still opens the payment sheet', async ({ page }) => {
+  await signUp(page);
+  await newCard(page);
+  const order = await newOrder(page);
+  let socket: WebSocketRoute | undefined;
+  await page.routeWebSocket(/\/ws\?ticket=/, (ws) => { socket = ws; });
+  await page.goto('/promo');
+  const card = page.getByRole('button', { name: /American Eagle/ });
+  await expect(card).toBeVisible();
+  await expect.poll(() => socket).toBeTruthy(); // the socket is connected
+  // hold the refetch of the unpaid orders open, so the tap lands while it runs
+  let release!: () => void;
+  const held = new Promise<void>((r) => (release = r));
+  const refetch = page.waitForRequest((r) => r.url().includes('/api/orders?status=awaiting_payment'));
+  await page.route('**/api/orders?status=awaiting_payment', async (r) => { await held; await r.continue(); });
+  socket!.send(JSON.stringify({ type: 'delivered', orderId: 'x', trackingNumber: 'x' }));
+  await refetch;
+  await card.click({ force: true }); // a finger does not wait for the button to be enabled
+  release();
+  await expect(page.getByRole('dialog', { name: 'Payment' })).toContainText(order.trackingNumber);
+});
+
+// The stale list still holds an order that was just paid: a tap during the refetch must not open a sheet for it.
+test('a tap during a refetch is not applied to the stale list with a just-paid order', async ({ page }) => {
+  await signUp(page);
+  const card = await newCard(page);
+  const order = await newOrder(page);
+  let socket: WebSocketRoute | undefined;
+  await page.routeWebSocket(/\/ws\?ticket=/, (ws) => { socket = ws; });
+  await page.goto('/promo');
+  const tile = page.getByRole('button', { name: /American Eagle/ });
+  await expect(tile).toBeVisible();
+  await expect.poll(() => socket).toBeTruthy();
+  expect((await page.request.post(`/api/orders/${order.id}/pay`, { data: { cardId: card.id } })).status()).toBe(200); // the page does not know yet
+  let release!: () => void;
+  const held = new Promise<void>((r) => (release = r));
+  const refetch = page.waitForRequest((r) => r.url().includes('/api/orders?status=awaiting_payment'));
+  await page.route('**/api/orders?status=awaiting_payment', async (r) => { await held; await r.continue(); });
+  socket!.send(JSON.stringify({ type: 'delivered', orderId: 'x', trackingNumber: 'x' }));
+  await refetch;
+  await tile.click({ force: true });
+  await page.waitForTimeout(300); // the old list would have opened the sheet by now
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  release();
+  await expect(status(page)).toHaveText('No American Eagle orders awaiting payment');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
 });

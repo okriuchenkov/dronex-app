@@ -180,7 +180,7 @@ class RealtimeTicket(Base):  # app/realtime.py: a one-time pass for /ws, 30 s
 class AssistantMessage(Base):  # app/routers/assistant.py: one row per question or answer
     __tablename__ = "assistant_messages"
     __table_args__ = (CheckConstraint("role in ('user','assistant')"),
-                      CheckConstraint("button in ('live_map','order')"))
+                      CheckConstraint("button in ('live_map','order','cart')"))
     id: Mapped[uuid.UUID] = _id()
     user_id: Mapped[uuid.UUID] = _fk("users.id", index=True)
     created_at: Mapped[datetime] = _ts(default=lambda: clock.now())
@@ -203,12 +203,13 @@ class AssistantMessage(Base):  # app/routers/assistant.py: one row per question 
 
 class AssistantAction(Base):  # app/assistant_actions.py: what the assistant proposed; only the button runs it
     __tablename__ = "assistant_actions"
-    __table_args__ = (CheckConstraint("kind in ('change_address','cancel')"),
+    __table_args__ = (CheckConstraint("kind in ('change_address','cancel','add_to_cart')"),
                       CheckConstraint("status in ('pending','running','done','declined','expired','failed')"))
     id: Mapped[uuid.UUID] = _id()  # also the id of its LangGraph thread
     user_id: Mapped[uuid.UUID] = _fk("users.id", index=True)
     kind: Mapped[str] = mapped_column(String)
-    # change_address: {order, version, address: {label, lng, lat}}; cancel: {orders: [id]}
+    # change_address: {order, version, address: {label, lng, lat}}; cancel: {orders: [id]};
+    # add_to_cart: {stock, quantity, replace}
     payload: Mapped[dict] = mapped_column(JSONB)
     card: Mapped[dict] = mapped_column(JSONB)  # what the user sees, written by the server at the proposal
     status: Mapped[str] = mapped_column(String, default="pending", server_default="pending")

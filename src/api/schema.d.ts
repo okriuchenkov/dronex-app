@@ -833,7 +833,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "change_address" | "cancel";
+            kind: "change_address" | "cancel" | "add_to_cart";
             /**
              * Status
              * @enum {string}
@@ -885,7 +885,7 @@ export interface components {
             /** Kind */
             kind: string;
             /** Orderid */
-            orderId: string;
+            orderId: string | null;
         };
         /** CardIn */
         CardIn: {
@@ -997,7 +997,7 @@ export interface components {
         /** LineOut */
         LineOut: {
             /** Orderid */
-            orderId: string;
+            orderId: string | null;
             /** Ok */
             ok: boolean;
             /** Text */
