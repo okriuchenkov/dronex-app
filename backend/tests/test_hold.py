@@ -150,16 +150,19 @@ async def test_cancel_an_unpaid_order(buyers, clock):
     await never_oversold()
 
 
-async def test_an_unpaid_delivery_only_order_answers_as_before(client, clock):
-    """Orders without lines (the old {shopId, address} shape, orders from before M6b) keep today's answers."""
+async def test_an_unpaid_delivery_only_order_cancels_like_any_unpaid_order(client, clock):
+    """Orders without lines (the old {shopId, address} shape, orders from before M6b): cancelled, nothing to release;
+    back to the cart is still refused (no lines)."""
     clock.set(NOW)
     await register(client)
     shop = (await client.get("/api/shops")).json()[0]["id"]
     order_id = (await client.post("/api/orders", json={"shopId": shop, "address": WORTH})).json()["id"]
-    r = await cancel(client, order_id)
-    assert (r.status_code, r.json()["message"]) == (409, "This order is not paid")
     assert (await back_to_cart(client, order_id)).status_code == 409
-    assert (await client.get(f"/api/orders/{order_id}")).json()["status"] == "awaiting_payment"
+    r = await cancel(client, order_id)
+    assert r.status_code == 200 and r.json()["status"] == "cancelled" and r.json()["lines"] == []
+    assert (await client.get("/api/payments")).json() == []
+    assert (await cancel(client, order_id)).status_code == 200  # a second press answers the same order
+    assert (await client.get(f"/api/orders/{order_id}")).json()["status"] == "cancelled"
 
 
 async def test_back_to_the_cart(client, clock):
