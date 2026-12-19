@@ -174,8 +174,11 @@ def zone(name: str | None) -> ZoneInfo:
 
 async def checked_button(reply: Reply, deps: Deps) -> dict | None:
     """The reply's button only for an order a tool returned in this turn (so never a foreign or invented one);
-    "live_map" only while that order is in the air, otherwise "order". "cart" opens the cart: no order."""
+    "live_map" only while that order is in the air, otherwise "order". "cart" opens the cart: no order, and never
+    next to an add_to_cart card (the card has its own Open cart after Confirm)."""
     if reply.button == "cart":
+        if deps.proposal and deps.proposal[0] == "add_to_cart":  # the pill belongs under an answer about the cart only
+            return None
         return {"kind": "cart", "orderId": None}
     oid = as_uuid(reply.order_id or "")
     if reply.button is None or oid not in deps.seen_orders:
@@ -254,7 +257,15 @@ async def run_turn(deps: Deps, question: str, history: list[ModelMessage],
                     messages=ModelMessagesTypeAdapter.dump_python(run.result.new_messages(), mode="json"))
 
 
-def history_messages(rows: list[AssistantMessage]) -> list[ModelMessage]:
-    """The last stored messages (oldest first) as plain text turns: no old tool calls or results."""
-    return [ModelRequest(parts=[UserPromptPart(r.text)]) if r.role == "user" else ModelResponse(parts=[TextPart(r.text)])
-            for r in rows[-HISTORY:]]
+def history_messages(rows: list[AssistantMessage], question: str = "") -> list[ModelMessage]:
+    """The last stored messages (oldest first) as plain text turns: no old tool calls or results.
+    An earlier exchange with the same question is left out: the model copies its answer, language included."""
+    q = re.sub(r"\W+", " ", question.casefold()).strip()
+    # fewer than 3 words ("да", "ok") answer the last question: they stay with it
+    same = lambda r: r.role == "user" and len(q.split()) >= 3 and re.sub(r"\W+", " ", r.text.casefold()).strip() == q  # noqa: E731
+    kept, skip = [], False
+    for r in rows[-HISTORY:]:
+        skip = same(r) or (skip and r.role == "assistant")
+        if not skip:
+            kept.append(ModelRequest(parts=[UserPromptPart(r.text)]) if r.role == "user" else ModelResponse(parts=[TextPart(r.text)]))
+    return kept

@@ -91,7 +91,7 @@ New → Web Service from the repository, Language **Docker**, Root Directory `ba
     `app.tracing` warning in the log until it answers again. Queued spans are sent when the instance stops: that last flush
     waits at most 5 s (`SHUTDOWN_S`; the SDK alone would wait up to 30 s), well inside Render's stop window, and what is not
     sent by then is dropped. The service shows in Langfuse as `dronex-api`. Check: one demo message in production, then Langfuse → Tracing shows a
-    `chat turn` trace with its model requests, tools and tokens
+    `chat turn` trace with its model requests, tools and tokens; the trace's Input and Output are the question and the answer text (`langfuse.trace.input`/`.output`), and the environment is `production` when `RENDER` is set, `development` otherwise (`deployment.environment`)
   - **Do not set** `DEMO_PASSWORD` (the demo user Julia is not created in production)
 - A free service sleeps after 15 minutes; the first request after sleep takes ~1 minute (the site shows the waking-up screen).
 

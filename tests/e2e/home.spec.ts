@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 
-import { loginAs, newCard, newOrder, payBodies, shot, signUp, silentSocket } from '../helpers';
+import { addToCart, cartOrder, loginAs, newCard, newOrder, payBodies, setHold, shot, signUp, silentSocket } from '../helpers';
 
 // The demo account is shared by every test in the run: tests here only read it. Payments go to fresh users
 // (their own card and order through the API); the demo's own payment is in promo.spec.ts (@demo-writes).
@@ -43,11 +43,11 @@ test.describe('demo', () => {
     const sheet = page.getByRole('dialog', { name: 'Payment' });
     await sheet.getByRole('radio', { name: /Saved card/ }).check();
     await expect(sheet.getByText('**** 0055')).toBeVisible();
-    await expect(sheet.getByText('Amount:')).toBeVisible();
+    await expect(sheet.getByText('Delivery:')).toBeVisible();
     await expect(sheet.getByText('$22', { exact: true })).toBeVisible();
     await expect(sheet.getByText('$2.84')).toBeVisible();
     await expect(sheet.getByText('Goods:')).toBeVisible(); // the seeded order's goods (M6b): one cap, $18
-    await expect(sheet.getByText('$18', { exact: true })).toBeVisible();
+    await expect(sheet.locator('dd').getByText('$18', { exact: true })).toBeVisible();
     const pay = sheet.getByRole('button', { name: 'Pay $42.84' }); // what the server charges: 18 + 22 + 2.84
     await expect(pay).toBeVisible();
     await shot(page, 'payment');
@@ -146,6 +146,27 @@ test.describe('fresh user', () => {
     await sheet.locator('button[type=submit]').click();
     await expect(sheet.getByRole('alert')).toHaveText('This order has already been paid');
   });
+});
+
+test('the card of an unpaid order shows its hold only in the last 5 minutes, then "Reservation expired"', { tag: '@screens' }, async ({ page }) => {
+  await signUp(page);
+  await addToCart(page, 'Paracetamol 500 mg', '20 tablets', 'Meds Pharmacy');
+  const order = await cartOrder(page);
+  const card = section(page, 'Expecting payment').locator('article', { hasText: order.trackingNumber });
+  await page.goto('/home');
+  await expect(card).toBeVisible();
+  await expect(card.getByText(/Reserved|Reservation/)).toHaveCount(0); // 15 minutes left
+
+  setHold(order.id, 272);
+  await page.reload();
+  await expect(card.getByText(/^Reserved for [0-4]:\d\d more$/)).toBeVisible();
+
+  setHold(order.id, -5);
+  await page.reload();
+  await expect(card.getByText('Reservation expired')).toBeVisible();
+  await shot(page, 'home-hold-expired');
+  await card.getByRole('button', { name: `Pay ${order.trackingNumber}` }).click(); // Pay stays: the server counts the goods again
+  await expect(page.getByRole('dialog', { name: 'Payment' })).toBeVisible();
 });
 
 test('a failed orders load says so, "Try again" loads the data', { tag: '@screens' }, async ({ page }) => {

@@ -123,8 +123,13 @@ async def test_cancel_race_with_departure(client, clock):
 
 async def test_cancel_foreign_or_unpaid(client, clock):
     await setup(client, clock)
-    r = await cancel(client, await new_order())  # not paid yet, delivery only (the seeded one has goods: it is dropped)
-    assert r.status_code == 409 and r.json()["message"] == "This order is not paid"
+    unpaid = await new_order()  # not paid yet, delivery only: dropped like an order of goods (M6b.10), no refund
+    r = await cancel(client, unpaid)
+    assert r.status_code == 200 and r.json()["status"] == "cancelled" and (await row(unpaid)).payment_status == "cancelled"
+    assert (await cancel(client, unpaid)).status_code == 200  # a second press answers the same order
+    r = await pay(client, unpaid, {"cardId": NO_ID})
+    assert r.status_code == 409 and r.json()["message"] == "This order was cancelled"
+    assert [p for p in await mine(client) if p["orderId"] == unpaid] == []
     order_id = await paid(client, clock)
     await register(client, "stranger@gmail.com")
     for oid in (order_id, NO_ID, "nope"):

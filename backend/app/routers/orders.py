@@ -48,6 +48,7 @@ class OrderLineOut(Api):  # a line of an order: the product, variant and price o
     variant: str
     unit_price: float
     quantity: int
+    image: str  # the product's photo
 
 
 class OrderOut(Api):
@@ -85,7 +86,7 @@ def out(o: Order, shop: Shop) -> OrderOut:
         uah_per_usd=str(payments.uah_rate()), goods=o.goods_total,
         held_until=o.held_until if o.payment_status == "unpaid" else None,
         lines=[OrderLineOut(stock_id=str(i.stock_id), product=i.product, variant=i.variant, unit_price=i.unit_price,
-                       quantity=i.quantity) for i in o.items])
+                       quantity=i.quantity, image=i.image) for i in o.items])
 
 
 @router.post("/quote")
@@ -265,6 +266,8 @@ async def hold_promo(db: SessionDep, order: Order, user, promo_id: str | None) -
 def not_payable(order: Order) -> None:
     if order.payment_status == "pending":
         raise ApiError(409, "This order is being paid")
+    if order.payment_status in ("cancelled", "cancelling"):
+        raise ApiError(409, "This order was cancelled")
     if order.payment_status != "unpaid":
         raise ApiError(409, "This order has already been paid")
 
@@ -377,11 +380,9 @@ async def payment_check(order_id: str, user: CurrentUser, db: SessionDep) -> Ord
 async def cancel(order_id: str, user: CurrentUser, db: SessionDep) -> OrderOut:
     """Cancel with a full refund while the drone is still at the shop (now < departs_at). The promo is not given back.
     Demo card: refunded at once. mono: mono is asked to refund; "cancelling" till its answer (payments.apply_mono).
-    An order of goods never paid (M6b) is dropped instead: no payment, no refund (order_actions.cancel_unpaid).
-    A delivery-only order (no lines) answers as before."""
+    An order never paid is dropped instead, with lines or without: no payment, no refund (order_actions.cancel_unpaid)."""
     o = await own(db, order_id, user)  # no lock: each action takes the order's own
-    unpaid_goods = o.paid_at is None and bool(o.items)
-    order = await (order_actions.cancel_unpaid if unpaid_goods else order_actions.cancel)(db, user, order_id)
+    order = await (order_actions.cancel_unpaid if o.paid_at is None else order_actions.cancel)(db, user, order_id)
     return out(order, await db.get(Shop, order.shop_id))
 
 

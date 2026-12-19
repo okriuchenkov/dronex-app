@@ -173,6 +173,8 @@ async def test_mono_pay_returns_page_and_is_reused(client, clock, fake):
     r = await pay(client, order_id, {"method": "card", "cardId": card})
     assert r.status_code == 409 and r.json()["message"] == "This order is being paid"
     assert (await row(order_id)).payment_status == "pending"
+    r = await cancel(client, order_id)  # the cancel of an unpaid order says the same
+    assert r.status_code == 409 and r.json()["message"] == "This order is being paid"
 
 
 async def test_amount_in_kopiyky(client, clock, fake):
@@ -918,6 +920,7 @@ async def test_card_payment_after_an_invoice_expired_in_its_gap_is_refused(clien
     monkeypatch.setattr(order_actions, "rearm", rearm_then_gap)
     r = await pay(client, order_id, {"method": "card", "cardId": card})
     assert r.status_code == 409 and r.json()["code"] == "order_changed", r.text
+    assert r.json()["message"] == "The payment page expired. Check the order and press Pay again."
     assert (await row(order_id)).payment_status == "unpaid"
     await never_oversold()
 
@@ -940,5 +943,6 @@ async def test_mono_payment_after_an_invoice_expired_in_its_gap_is_refused(clien
     r = await pay_mono(client, order_id)
     assert seen == ["pending"]
     assert r.status_code == 409 and r.json()["code"] == "order_changed", r.text
+    assert r.json()["message"] == "The payment page expired. Check the order and press Pay again."
     assert len(fake.created) == 1 and (await row(order_id)).payment_status == "unpaid"
     await never_oversold()

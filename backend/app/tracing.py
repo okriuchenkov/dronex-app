@@ -7,6 +7,7 @@ hash of the id; the e-mail, the cookie and the keys are never put on a span (doc
 import base64
 import hashlib
 import logging
+import os
 import threading
 import uuid
 from collections.abc import AsyncIterator
@@ -65,7 +66,8 @@ def setup() -> None:
     auth = base64.b64encode(f"{settings.langfuse_public_key}:{settings.langfuse_secret_key}".encode()).decode()
     endpoint = f"{(settings.langfuse_host or HOST).rstrip('/')}/api/public/otel/v1/traces"
     # A remote parent (a client's `traceparent`) never turns tracing on.
-    _provider = TracerProvider(resource=Resource.create({"service.name": "dronex-api"}),
+    env = "production" if os.environ.get("RENDER") else "development"  # Render sets RENDER; Langfuse reads this as its environment
+    _provider = TracerProvider(resource=Resource.create({"service.name": "dronex-api", "deployment.environment": env}),
                                sampler=ParentBased(Users(), remote_parent_sampled=ALWAYS_OFF,
                                                    remote_parent_not_sampled=ALWAYS_OFF))
     _provider.add_span_processor(BatchSpanProcessor(
@@ -105,7 +107,8 @@ def stream(events: AsyncIterator[str], user) -> AsyncIterator[str]:
 
 
 def note(**attrs) -> None:
-    """Attributes of the current turn (intent, error code); nothing when it is not traced."""
+    """Attributes of the current turn (intent, error code); nothing when it is not traced. `_` becomes `.`, so
+    `langfuse_trace_input` sets Langfuse's trace input."""
     trace.get_current_span().set_attributes({k.replace("_", "."): v for k, v in attrs.items()})
 
 

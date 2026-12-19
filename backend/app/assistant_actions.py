@@ -42,17 +42,20 @@ def _confirm(state: State) -> dict:
 async def _add_to_cart(action: AssistantAction) -> dict:
     """cart.add in one transaction: it checks the shelf row (the user's own), the shop and the quantity again. The
     card replaces only the cart it named (payload `replace`: that shop's id or None): a cart that moved to another
-    shop since is refused and kept."""
+    shop since is refused and kept, and so is one whose lines are no longer the ones the card named (`cart`)."""
     p, line = action.payload, {"order_id": None, "ok": False, "text": "Check your cart.", "amount": None}
     try:
         async with session_factory() as db:
             user = await db.get(User, action.user_id)
             stock_id = uuid.UUID(p["stock"])
             await cart.lock(db, user)  # cart.add takes it again in this transaction: the cart cannot change between
-            now = (await cart.get(db, user)).shop
+            here = await cart.get(db, user)
+            now = here.shop
             target = await db.scalar(select(Stock.shop_id).where(Stock.id == stock_id))
             if now and target and now.id not in (str(target), p["replace"]):
                 raise ApiError(409, f"Your cart changed and now has items from {now.name}", code="cart_other_shop")
+            if now and now.id == p["replace"] and p.get("cart") != cart.fingerprint(here):  # not what the card said
+                raise ApiError(409, f"Your cart from {now.name} changed. Ask again.", code="cart_changed")
             got = await cart.add(db, user, stock_id, p["quantity"], replace=bool(now) and now.id == p["replace"])
     except ApiError as e:
         return line | {"text": e.message}

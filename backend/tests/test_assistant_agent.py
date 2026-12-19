@@ -411,6 +411,8 @@ async def test_add_scenario_then_the_button_fills_the_cart(client, clock):
         "note": "Not reserved until checkout"}
     assert [d["text"] for e, d in ev if e == "status"] == ["Searching products…", "Checking your cart…"]
     assert "button on the card" in text(ev)
+    assert not [e for e, d in ev if e == "button"]  # no "Open cart" pill before the card is confirmed
+    assert (await client.get("/api/assistant/messages")).json()[-1]["button"] is None
     assert (await client.get("/api/cart")).json()["lines"] == []  # nothing without the button
     clock.advance(1)
     r = await client.post(f"/api/assistant/actions/{card['id']}", json={"confirm": True})
@@ -465,3 +467,16 @@ async def test_instructions_name_the_language_per_run(client):
         r = await client.post("/api/assistant/chat", json={"message": "Где мой заказ, это ещё не пришло?", "timeZone": "UTC"})
     assert r.status_code == 200
     assert "latest message is in Russian" in seen[-1] and assistant.PROMPT in seen[-1]
+
+
+def test_history_leaves_out_earlier_answers_to_the_same_question():
+    """Gemini copies an earlier answer to the same question, language included: that exchange is not sent."""
+    msg = lambda role, t: SimpleNamespace(role=role, text=t)  # noqa: E731
+    rows = [msg("user", "Where is my parcel?"), msg("assistant", "Ваша посылка в пути."),
+            msg("user", "Скасуй замовлення"), msg("assistant", "Готово.")]
+    kept = assistant.history_messages(rows, "  where IS my parcel ?! ")
+    assert [m.parts[0].content for m in kept] == ["Скасуй замовлення", "Готово."]
+    assert len(assistant.history_messages(rows, "Another question")) == 4
+    short = [msg("user", "Отмени заказ"), msg("assistant", "Отменить заказ A?"), msg("user", "да"),
+             msg("assistant", "Отменить заказ B?")]
+    assert len(assistant.history_messages(short, "Да!")) == 4

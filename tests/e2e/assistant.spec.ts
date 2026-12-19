@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 
-import { newDemo, newOrder, planOrder, shot, signUp } from '../helpers';
+import { addToCart, newDemo, newOrder, planOrder, shot, signUp } from '../helpers';
 
 async function tryDemo(page: Page) {
   await page.goto('/sign');
@@ -341,21 +341,173 @@ test('both buttons are locked while the request runs', async ({ page }) => {
   await expect(c.getByRole('status')).toContainText('Address changed');
 });
 
-test('add to cart: the card, the button, then Open cart has the product', async ({ page }) => {
+// M6b: the add_to_cart card (scripted model: "paracetamol" lists the shops, "add" proposes the first offer).
+test('add to cart: shops, the card, Confirm, the cart has it, Open cart', { tag: '@screens' }, async ({ page }) => {
+  await tryDemo(page);
+  await page.goto('/assistant');
+  await send(page, 'Is there paracetamol nearby?');
+  await expect(page.getByText(/^Paracetamol 500 mg, 10 tablets: Seaport Drugstore \$/)).toBeVisible(wait);
+  await send(page, 'Add one pack from the first one');
+  const c = card(page, 'Add to cart, Paracetamol 500 mg');
+  await expect(c).toBeVisible(wait);
+  await expect(c.getByText('Seaport Drugstore')).toBeVisible();
+  await expect(c.getByText('10 tablets')).toBeVisible();
+  await expect(c.getByText(/^1 × \$\d/)).toBeVisible();
+  await expect(c.getByText('Not reserved until checkout.')).toBeVisible();
+  await expect(c.getByText('Only a button confirms')).toHaveCount(0);
+  await expect(c.locator('img')).toHaveJSProperty('complete', true);
+  await expect(c).not.toContainText(/undefined|null/);
+  await expect(c.getByRole('button', { name: 'Don’t add' })).toBeEnabled();
+  await expect(page.getByRole('link', { name: 'Open cart' })).toHaveCount(0); // no pill before Confirm
+  await shot(page, 'assistant-card-add-to-cart');
+
+  await c.getByRole('button', { name: 'Add to cart' }).click();
+  await expect(c.getByRole('status')).toContainText('Added to the cart', wait);
+  await expect(c.getByRole('status')).toContainText('Your cart has 1 item from Seaport Drugstore. Nothing is reserved until checkout.', wait);
+  await expect(c.getByRole('button')).toHaveCount(0);
+  await shot(page, 'assistant-card-add-to-cart-done');
+
+  await c.getByRole('link', { name: 'Open cart' }).click();
+  await expect(page).toHaveURL('/cart');
+  await expect(page.getByRole('listitem').filter({ hasText: 'Paracetamol 500 mg' })).toBeVisible();
+});
+
+test('add to cart: a replace never shows the removed count as the new cart; an old card says no number', async ({ page }) => {
+  await tryDemo(page);
+  await addToCart(page, 'Ibuprofen 200 mg', '20 tablets', 'Meds Pharmacy', 3);
+  await page.goto('/assistant');
+  await send(page, 'Add one pack of paracetamol');
+  const c = card(page, 'Add to cart, Paracetamol 500 mg');
+  await expect(c).toBeVisible(wait);
+  await expect(c.getByText('Replaces your cart from Meds Pharmacy')).toBeVisible();
+  await expect(c.getByText('3 items will be removed.')).toBeVisible();
+  await c.getByRole('button', { name: 'Add to cart' }).click();
+  const result = c.getByRole('status');
+  await expect(result).toContainText('Added to the cart', wait);
+  await expect(result).toHaveText(/Your cart has 1 item from Seaport Drugstore\. Nothing is reserved until checkout\./); // never "3 items"
+  await expect(c).not.toContainText('3 items');
+
+  // a second add of the same shop in this chat: no card states a count that differs from the cart
+  await send(page, 'Add one pack of paracetamol');
+  const cards = card(page, 'Add to cart, Paracetamol 500 mg');
+  await expect(cards).toHaveCount(2, wait);
+  await cards.nth(1).getByRole('button', { name: 'Add to cart' }).click();
+  for (const i of [0, 1]) await expect(cards.nth(i).getByRole('status')).toHaveText(/Your cart has 2 items from Seaport Drugstore\./, wait);
+
+  // change the cart on the cart screen (client navigation) and come back: no card keeps the old number
+  await cards.nth(1).getByRole('link', { name: 'Open cart' }).click();
+  await expect(page).toHaveURL('/cart');
+  await page.getByRole('button', { name: 'More' }).first().click();
+  await expect(page.getByRole('group', { name: 'Quantity' }).first()).toContainText('3');
+  await page.goBack();
+  await expect(cards).toHaveCount(2, wait);
+  for (const i of [0, 1]) {
+    await expect(cards.nth(i).getByRole('status')).toContainText('Added from Seaport Drugstore. Nothing is reserved until checkout.');
+    await expect(cards.nth(i).getByRole('status')).not.toContainText(/\d+ items?/);
+  }
+
+  await page.reload(); // history: no number either
+  await expect(cards.first().getByRole('status')).toContainText('Added from Seaport Drugstore. Nothing is reserved until checkout.', wait);
+});
+
+test('add to cart: a fast double click adds once', async ({ page }) => {
   await tryDemo(page);
   await page.goto('/assistant');
   await send(page, 'Add one pack of paracetamol');
   const c = card(page, 'Add to cart, Paracetamol 500 mg');
   await expect(c).toBeVisible(wait);
-  await expect(c.getByText('Seaport Drugstore')).toBeVisible();
-  await expect(c.getByText('Not reserved until checkout.')).toBeVisible();
-  await expect(c).not.toContainText(/undefined|null/);
+  const posts: string[] = [];
+  page.on('request', (r) => { if (r.method() === 'POST' && r.url().includes('/assistant/actions/')) posts.push(r.url()); });
+  await c.getByRole('button', { name: 'Add to cart' }).dblclick();
+  await expect(c.getByRole('status')).toContainText('Added to the cart', wait);
+  expect(posts).toHaveLength(1);
+  const cart = await (await page.request.get('/api/cart')).json();
+  expect(cart.lines.map((l: { quantity: number }) => l.quantity)).toEqual([1]);
+});
 
+test('add to cart: "Don’t add" leaves the cart as it is', async ({ page }) => {
+  await tryDemo(page);
+  await page.goto('/assistant');
+  await send(page, 'Add one pack of paracetamol');
+  const c = card(page, 'Add to cart, Paracetamol 500 mg');
+  await expect(c).toBeVisible(wait);
+  await c.getByRole('button', { name: 'Don’t add' }).click();
+  await expect(c.getByRole('status')).toContainText('Not added');
+  await expect(c.getByRole('status')).toContainText('You chose not to add it. Your cart is unchanged.');
+  expect((await (await page.request.get('/api/cart')).json()).lines).toHaveLength(0);
+});
+
+test('add to cart: the cart changed since the card, the server refuses and says so', async ({ page }) => {
+  await tryDemo(page);
+  await page.goto('/assistant');
+  await send(page, 'Add one pack of paracetamol');
+  const c = card(page, 'Add to cart, Paracetamol 500 mg');
+  await expect(c).toBeVisible(wait);
+  // another shop's product reaches the cart after the card was made (as a tab or a second device would do)
+  await addToCart(page, 'Ibuprofen 200 mg', '20 tablets', 'Meds Pharmacy');
   await c.getByRole('button', { name: 'Add to cart' }).click();
-  await expect(c.getByRole('status')).toContainText('Added to cart', wait);
-  await expect(page.getByText(/^Done\. Your cart from Seaport Drugstore: 1 × Paracetamol 500 mg/)).toBeVisible();
+  await expect(c.getByRole('status')).toContainText('Couldn’t add it', wait);
+  await expect(c.getByRole('status')).toContainText('Your cart changed');
+  await expect(c.getByRole('button')).toHaveCount(0);
+});
 
-  await page.getByRole('link', { name: 'Open cart' }).click();
-  await expect(page).toHaveURL('/cart');
-  await expect(page.getByRole('listitem').filter({ hasText: 'Paracetamol 500 mg' })).toBeVisible();
+const cartAction = (id: string, status: string, over: object = {}, lines: object[] = []) => ({
+  id: `m-${id}`, role: 'assistant', text: 'Press “Add to cart” on the card to confirm.', button: null, sources: [],
+  createdAt: new Date(Date.now() - 60_000).toISOString(),
+  action: {
+    id: `a-${id}`, kind: 'add_to_cart', status, lines, message: null, expiresInSeconds: 600,
+    card: { title: 'Add to cart', product: 'Paracetamol 500 mg', variant: '20 tablets', shop: 'Meds Pharmacy', image: '/products/paracetamol-500-mg.jpg', price: 5.4, quantity: 2, total: 10.8, note: 'Not reserved until checkout', replacesCartFrom: null, ...over },
+  },
+});
+
+test('add to cart card: replace notice, busy, a lost answer, declined, expired, refused, the Open cart pill', { tag: '@screens' }, async ({ page }) => {
+  await tryDemo(page);
+  const done = [{ orderId: null, ok: true, text: 'Your cart from Meds Pharmacy: 2 × Paracetamol 500 mg, 20 tablets. Goods $10.80.', amount: 10.8 }];
+  const messages: object[] = [
+    cartAction('replace', 'pending', { replacesCartFrom: 'American Eagle' }),
+    { id: 'b1', role: 'assistant', text: 'You have 4 items from Meds Pharmacy: goods $25.20. Checkout and payment are done on the cart screen.', button: { kind: 'cart', orderId: null }, sources: [], action: null, createdAt: new Date(Date.now() - 50_000).toISOString() },
+    cartAction('declined', 'declined'),
+    cartAction('expired', 'expired'),
+    cartAction('refused', 'done', {}, [{ orderId: null, ok: false, text: 'Only 1 pack is left at this shop now. Ask me to search again.', amount: null }]),
+    cartAction('done', 'done', {}, done),
+  ];
+  const line = (n: number) => ({ id: `l${n}`, product: 'Jacket', variant: 'M', quantity: n, image: '/products/paracetamol-500-mg.jpg', unitPrice: 10 });
+  await page.route('**/api/cart', (r) => r.fulfill({ json: { shop: { id: 's', name: 'American Eagle', category: 'clothes', address: 'x' }, lines: [line(1), line(2)], goodsTotal: 30, fits: true } }));
+  await page.route('**/api/assistant/messages', (r) => r.fulfill({ json: messages }));
+  await page.route('**/api/realtime/ticket', (r) => r.abort());
+  await page.goto('/assistant');
+  const cards = page.getByRole('region', { name: 'Add to cart, Paracetamol 500 mg' });
+  const [replace, declined, expired, refused, ok] = [0, 1, 2, 3, 4].map((i) => cards.nth(i));
+  await expect(replace.getByText('Replaces your cart from American Eagle')).toBeVisible();
+  await expect(replace.getByText('3 items will be removed.')).toBeVisible();
+  await expect(declined.getByRole('status')).toContainText('You chose not to add it. Your cart is unchanged.');
+  await expect(expired.getByRole('status')).toContainText('Ask again and I will make a new one.');
+  await expect(refused.getByRole('status')).toContainText('Only 1 pack is left at this shop now. Ask me to search again.');
+  await expect(ok.getByRole('status')).toContainText('Added from Meds Pharmacy. Nothing is reserved until checkout.'); // the cart on file is another shop's: no count
+  await expect(ok.getByRole('link', { name: 'Open cart' })).toHaveAttribute('href', '/cart');
+  await expect(page.getByRole('link', { name: 'Open cart' }).first()).toHaveAttribute('href', '/cart');
+  await shot(page, 'assistant-card-add-to-cart-states');
+  await replace.scrollIntoViewIfNeeded();
+  await shot(page, 'assistant-card-add-to-cart-replace');
+});
+
+test('add to cart card: a slow answer shows Adding…, a lost answer says so and the buttons come back', { tag: '@screens' }, async ({ page }) => {
+  await tryDemo(page);
+  const messages = [cartAction('w', 'pending')];
+  await page.route('**/api/cart', (r) => r.fulfill({ json: { shop: null, lines: [], goodsTotal: 0, fits: true } }));
+  await page.route('**/api/assistant/messages', (r) => r.fulfill({ json: messages }));
+  await page.route('**/api/realtime/ticket', (r) => r.abort());
+  let release!: () => void;
+  const gate = new Promise<void>((res) => { release = res; });
+  await page.route('**/api/assistant/actions/*', async (r) => { await gate; await r.abort('connectionreset'); });
+  await page.goto('/assistant');
+  const c = card(page, 'Add to cart, Paracetamol 500 mg');
+  await c.getByRole('button', { name: 'Add to cart' }).click();
+  await expect(c.getByRole('button', { name: 'Adding…' })).toBeDisabled();
+  await expect(c.getByRole('button', { name: 'Don’t add' })).toBeDisabled();
+  await shot(page, 'assistant-card-add-to-cart-busy');
+  release();
+  await expect(c.getByRole('alert')).toContainText('The answer didn’t come through');
+  await shot(page, 'assistant-card-add-to-cart-lost');
+  await expect(c.getByRole('button', { name: 'Add to cart' })).toBeEnabled();
 });

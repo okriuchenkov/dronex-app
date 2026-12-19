@@ -431,7 +431,7 @@ async def test_propose_add_to_cart(client):
         assert await tools.propose_add_to_cart(c, *PARA, "Meds Pharmacy", 1) == {"error": tools.ONE_PROPOSAL}
     assert a.kind == "add_to_cart"
     assert a.payload == {"stock": str(c.deps.seen_offers[(PARA[0].lower(), PARA[1], "meds pharmacy")]),
-                         "quantity": 2, "replace": None}
+                         "quantity": 2, "replace": None, "cart": None}
     assert a.card == {"title": "Add to cart", "product": PARA[0], "variant": PARA[1], "shop": "Meds Pharmacy",
                       "image": "/products/paracetamol-500-mg.jpg", "price": 3.2, "quantity": 2, "total": 6.4,
                       "note": "Not reserved until checkout", "replacesCartFrom": None}
@@ -446,6 +446,7 @@ async def test_propose_add_to_cart_replaces_another_shops_cart(client):
         assert r == {"result": tools.SHOWN, "replacesCartFrom": "Meds Pharmacy"}
         a = proposed(c)
     assert a.payload["replace"] == await shop_id("Meds Pharmacy") and a.card["replacesCartFrom"] == "Meds Pharmacy"
+    assert len(a.payload["cart"]) == 1 and a.payload["cart"][0][1] == 1  # the lines the card drops
     async with ctx(me["email"]) as c:  # the same shop: nothing is replaced
         await tools.find_products(c, "paracetamol")
         await tools.propose_add_to_cart(c, *PARA, "Meds Pharmacy", 1)

@@ -118,39 +118,6 @@
 .eta b { font: 700 18px var(--font-heading), sans-serif; }
 
 /* the refusal of Confirm: a red bar on the left, as in the mockup */
-.refuse {
-  padding: 14px;
-  border-left: 4px solid var(--color-link);
-  border-radius: var(--radius-m);
-  background: var(--card);
-}
-
-.refuseHead { display: flex; gap: 10px; margin-bottom: 12px; }
-.refuseHead > :first-child { flex: none; margin-top: 1px; color: var(--color-link); }
-.refuseHead div { display: block; }
-.refuseHead b { display: block; margin-bottom: 2px; font-size: 16px; }
-.refuseHead span { display: block; color: var(--color-text-secondary); font-size: 14px; line-height: 1.4; }
-
-.failed { padding: 12px 0; border-top: 1px solid var(--color-border); }
-.failedHead { display: flex; align-items: center; gap: 12px; }
-.failedHead b { font-size: 16px; }
-.failedHead small { color: var(--color-text-secondary); font-size: 14px; }
-
-.photo {
-  position: relative;
-  flex: none;
-  width: 48px;
-  height: 48px;
-  overflow: hidden;
-  border-radius: var(--radius-m);
-  background: var(--color-surface-2);
-}
-
-.photo img { object-fit: cover; }
-
-.asked { margin: 8px 0; color: var(--color-text-secondary); font-size: 14px; }
-.asked b { color: var(--color-link); }
-
 .fixes { display: flex; gap: 8px; }
 
 .fix {

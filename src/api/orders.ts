@@ -1,5 +1,6 @@
 import { ApiError } from './errors';
 import { api } from './http';
+import type { Cart } from './cart';
 import type { AddressSuggestion } from './delivery';
 import type { Order, OrderStatus, Promo, Quote } from './types';
 
@@ -27,6 +28,9 @@ export const changeAddress = (id: string, address: AddressSuggestion, version: n
 export const simulateBreakdown = (id: string) => api<unknown>('POST', `/orders/${encodeURIComponent(id)}/breakdown`);
 
 export const cancelOrder = (id: string) => api<Order>('POST', `/orders/${encodeURIComponent(id)}/cancel`);
+
+// The goods of an unpaid order no longer fit: it is cancelled and the cart becomes its lines that are still available.
+export const backToCart = (id: string) => api<Cart>('POST', `/orders/${encodeURIComponent(id)}/back-to-cart`);
 
 // Asks the server to check a pending mono payment with mono (it does so only after a pause); changes nothing for the cache.
 export const checkPayment = (id: string) => api<Order>('POST', `/orders/${encodeURIComponent(id)}/payment/check`, undefined, true);

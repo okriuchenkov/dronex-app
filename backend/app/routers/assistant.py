@@ -161,6 +161,7 @@ async def _turn(user_id: uuid.UUID, slot: list, question: str, tz: str | None, h
     try:
         async with session_factory() as db:
             asked_at = clock.now()
+            tracing.note(langfuse_trace_input=question)
             asked = AssistantMessage(user_id=user_id, role="user", text=question, created_at=asked_at)
             try:
                 for i in range(len(RETRY_S) + 1):
@@ -200,7 +201,7 @@ async def _turn(user_id: uuid.UUID, slot: list, question: str, tz: str | None, h
                     await limits.forgive(db, attempts)
                 yield _sse("error", {"code": code, "message": TEXTS[code]})
                 return
-            tracing.note(intent=done.reply.intent)
+            tracing.note(intent=done.reply.intent, langfuse_trace_output=done.reply.answer)
             button = await assistant.checked_button(done.reply, deps)
             # Only headings search_rules returned in this turn, once each, in the model's order.
             sources = list(dict.fromkeys(h for h in done.reply.sources if h in deps.sources))
@@ -260,7 +261,7 @@ async def chat(body: ChatIn, user: AssistantUser, db: SessionDep, request: Reque
         _release(user.id, slot)
         raise
     return StreamingResponse(tracing.stream(_turn(user.id, slot, body.message, body.time_zone,
-                                                  assistant.history_messages(rows[::-1]), attempts), user),
+                                                  assistant.history_messages(rows[::-1], body.message), attempts), user),
                              media_type="text/event-stream", headers={"X-Accel-Buffering": "no"})
 
 
