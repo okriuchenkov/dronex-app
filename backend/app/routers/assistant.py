@@ -299,7 +299,7 @@ def _result(a: AssistantAction, status: str, names: dict[str, str]) -> str:
     if a.kind == "add_to_cart":
         (line,) = a.result
         return (f"Done. {line['text']} Check out and pay on the cart screen." if line["ok"]
-                else f"Nothing was added to your cart: {line['text'].rstrip('.')}.")
+                else f"Nothing was added to your cart: {line['text'][:1].lower()}{line['text'][1:].rstrip('.')}.")
     if a.kind == "change_address":
         (line,) = a.result
         tn = names[line["order_id"]]

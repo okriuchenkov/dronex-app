@@ -358,6 +358,12 @@ def test_legacy_zone_names_without_system_data():
 PARA = ("Paracetamol 500 mg", "10 tablets")
 
 
+async def shop_id(name) -> str:
+    from app.models import Shop
+    async with session_factory() as s:
+        return str(await s.scalar(select(Shop.id).where(Shop.name == name)))
+
+
 async def shelf_row(email, shop, product, variant) -> uuid.UUID:
     """The user's own shelf row (a demo guest's) of a shop's variant."""
     from app.models import Product, Shop, Stock, Variant
@@ -415,7 +421,7 @@ async def test_propose_add_to_cart(client):
         assert await tools.propose_add_to_cart(c, *PARA, "Meds Pharmacy", 1) == {"error": tools.ONE_PROPOSAL}
     assert a.kind == "add_to_cart"
     assert a.payload == {"stock": str(c.deps.seen_offers[(PARA[0].lower(), PARA[1], "meds pharmacy")]),
-                         "quantity": 2, "replace": False}
+                         "quantity": 2, "replace": None}
     assert a.card == {"title": "Add to cart", "product": PARA[0], "variant": PARA[1], "shop": "Meds Pharmacy",
                       "image": "/products/paracetamol-500-mg.jpg", "price": 3.2, "quantity": 2, "total": 6.4,
                       "note": "Not reserved until checkout", "replacesCartFrom": None}
@@ -429,11 +435,11 @@ async def test_propose_add_to_cart_replaces_another_shops_cart(client):
         r = await tools.propose_add_to_cart(c, *PARA, "Seaport Drugstore", 1)
         assert r == {"result": tools.SHOWN, "replacesCartFrom": "Meds Pharmacy"}
         a = proposed(c)
-    assert a.payload["replace"] is True and a.card["replacesCartFrom"] == "Meds Pharmacy"
+    assert a.payload["replace"] == await shop_id("Meds Pharmacy") and a.card["replacesCartFrom"] == "Meds Pharmacy"
     async with ctx(me["email"]) as c:  # the same shop: nothing is replaced
         await tools.find_products(c, "paracetamol")
         await tools.propose_add_to_cart(c, *PARA, "Meds Pharmacy", 1)
-        assert proposed(c).payload["replace"] is False and proposed(c).card["replacesCartFrom"] is None
+        assert proposed(c).payload["replace"] is None and proposed(c).card["replacesCartFrom"] is None
 
 
 async def test_invented_or_unseen_variant_proposes_nothing(client):

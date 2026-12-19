@@ -1,8 +1,9 @@
 """Actions the assistant proposes and the user confirms with a button: change the address of an unpaid order, cancel
 paid orders before takeoff (M6), add a product to the cart (M6b: cart.add, under the user's lock, no order). Who may
 run an action is decided by its row in assistant_actions (decide's claim), never by LangGraph: a node starts again
-from its beginning after interrupt(), and parallel resumes of one thread both run (seen with 1.3.4). The graph only describes the flow: confirm → execute or decline; its state is the action id
-and the decision, so the checkpoint tables hold nothing personal. The thread id is the action id.
+from its beginning after interrupt(), and parallel resumes of one thread both run (seen with 1.3.4). The graph only
+describes the flow: confirm → execute or decline; its state is the action id and the decision, so the checkpoint
+tables hold nothing personal. The thread id is the action id.
 Locks: the claim commits `running` before any order is locked; then one transaction and one order lock at a time
 (order_actions), never two orders and never the fleet, so a breakdown (the fleet, then its orders) cannot deadlock."""
 import logging
@@ -20,7 +21,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app import cart, clock, order_actions, payments
 from app.db import parse_db_url, session_factory
 from app.errors import ApiError
-from app.models import AssistantAction, User
+from app.models import AssistantAction, Stock, User
 from app.settings import settings
 
 log = logging.getLogger(__name__)
@@ -39,12 +40,20 @@ def _confirm(state: State) -> dict:
 
 
 async def _add_to_cart(action: AssistantAction) -> dict:
-    """cart.add in one transaction: it checks the shelf row (the user's own), the shop and the quantity again."""
+    """cart.add in one transaction: it checks the shelf row (the user's own), the shop and the quantity again. The
+    card replaces only the cart it named (payload `replace`: that shop's id or None): a cart that moved to another
+    shop since is refused and kept."""
     p, line = action.payload, {"order_id": None, "ok": False, "text": "Check your cart.", "amount": None}
     try:
         async with session_factory() as db:
             user = await db.get(User, action.user_id)
-            got = await cart.add(db, user, uuid.UUID(p["stock"]), p["quantity"], replace=p["replace"])
+            stock_id = uuid.UUID(p["stock"])
+            await cart.lock(db, user)  # cart.add takes it again in this transaction: the cart cannot change between
+            now = (await cart.get(db, user)).shop
+            target = await db.scalar(select(Stock.shop_id).where(Stock.id == stock_id))
+            if now and target and now.id not in (str(target), p["replace"]):
+                raise ApiError(409, f"Your cart changed and now has items from {now.name}", code="cart_other_shop")
+            got = await cart.add(db, user, stock_id, p["quantity"], replace=bool(now) and now.id == p["replace"])
     except ApiError as e:
         return line | {"text": e.message}
     except Exception as e:  # e.g. the account was deleted meanwhile

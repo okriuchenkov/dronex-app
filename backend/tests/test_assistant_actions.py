@@ -460,11 +460,14 @@ async def cart_lines(email) -> list[tuple[str, str, int]]:
             .where(User.email == email).order_by(Product.name))]
 
 
-async def propose_add(client, email, shop, quantity=1, replace=False):
+async def propose_add(client, email, shop, quantity=1, replace=None):
+    """replace: the name of the shop whose cart the card said it replaces (stored as its id), or None."""
     from test_assistant_tools import PARA, shelf_row
     async with session_factory() as s:
         uid = await s.scalar(select(User.id).where(User.email == email))
     sid = await shelf_row(email, shop, *PARA)
+    from test_assistant_tools import shop_id
+    replace = replace and await shop_id(replace)
     return await propose("add_to_cart", {"stock": str(sid), "quantity": quantity, "replace": replace}, uid)
 
 
@@ -519,9 +522,45 @@ async def test_add_to_cart_replaces_another_shops_cart(client, clock):
     me = await demo(client)
     await add_to_cart(me["email"], "Meds Pharmacy", *PARA)
     await add_to_cart(me["email"], "Meds Pharmacy", "Ibuprofen 200 mg", "10 tablets")
-    a = await propose_add(client, me["email"], "Seaport Drugstore", 1, replace=True)
+    a = await propose_add(client, me["email"], "Seaport Drugstore", 1, replace="Meds Pharmacy")
     assert (await press(client, a)).json()["lines"][0]["ok"]
     assert await cart_lines(me["email"]) == [("Seaport Drugstore", "Paracetamol 500 mg", 1)]
+
+
+async def empty_cart():
+    from app.models import CartItem
+    async with session_factory() as s:
+        await s.execute(delete(CartItem))
+        await s.commit()
+
+
+@pytest.mark.parametrize("meanwhile, ok, after", [
+    # the cart was emptied after the card: a plain add
+    ([], True, [("Seaport Drugstore", "Paracetamol 500 mg", 1)]),
+    # the cart is already the card's shop: a plain add, nothing dropped
+    ([("Seaport Drugstore", "Ibuprofen 200 mg")], True,
+     [("Seaport Drugstore", "Ibuprofen 200 mg", 1), ("Seaport Drugstore", "Paracetamol 500 mg", 1)]),
+    # review of #305: the cart moved to a third shop the card never named; it stays, nothing is added
+    ([("Tribeca Care Pharmacy", "Paracetamol 500 mg"), ("Tribeca Care Pharmacy", "Ibuprofen 200 mg"),
+      ("Tribeca Care Pharmacy", "Aspirin 325 mg")], False,
+     [("Tribeca Care Pharmacy", "Aspirin 325 mg", 1), ("Tribeca Care Pharmacy", "Ibuprofen 200 mg", 1),
+      ("Tribeca Care Pharmacy", "Paracetamol 500 mg", 1)]),
+])
+async def test_replace_card_rechecks_the_cart_when_pressed(client, clock, meanwhile, ok, after):
+    """The card for Seaport said it replaces the Meds cart; the cart changed before the press."""
+    from test_assistant_tools import PARA, add_to_cart
+    clock.set(NOW)
+    me = await demo(client)
+    await add_to_cart(me["email"], "Meds Pharmacy", *PARA)
+    a = await propose_add(client, me["email"], "Seaport Drugstore", 1, replace="Meds Pharmacy")
+    await empty_cart()
+    for shop, product in meanwhile:
+        await add_to_cart(me["email"], shop, product, "20 tablets" if product == "Aspirin 325 mg" else "10 tablets")
+    line = (await press(client, a)).json()["lines"][0]
+    assert line["ok"] is ok, line
+    if not ok:
+        assert line["text"] == "Your cart changed and now has items from Tribeca Care Pharmacy"
+    assert await cart_lines(me["email"]) == after
 
 
 async def test_add_to_cart_checks_again_when_pressed(client, clock):
@@ -533,10 +572,10 @@ async def test_add_to_cart_checks_again_when_pressed(client, clock):
     await add_to_cart(me["email"], "Meds Pharmacy", *PARA)
     r = (await press(client, a)).json()
     assert r["status"] == "done" and r["lines"][0]["ok"] is False
-    assert r["lines"][0]["text"] == "Your cart has items from Meds Pharmacy"
+    assert r["lines"][0]["text"] == "Your cart changed and now has items from Meds Pharmacy"
     assert await cart_lines(me["email"]) == [("Meds Pharmacy", "Paracetamol 500 mg", 1)]
     assert (await client.get("/api/assistant/messages")).json()[-1]["text"] == (
-        "Nothing was added to your cart: Your cart has items from Meds Pharmacy.")
+        "Nothing was added to your cart: your cart changed and now has items from Meds Pharmacy.")
 
 
 async def test_another_guests_shelf_row_is_refused(client, clock):

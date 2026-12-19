@@ -1,8 +1,9 @@
 """The assistant's tools, every query filtered by the session's user (deps.user_id), which the model never sees or
 picks. A foreign order is "not found", like a wrong number. Times come formatted in the request's zone, so the model
-only copies strings. No tool writes anything: the two proposals leave (kind, payload, card) in deps, and the router
-stores it as a pending action with the answer; only the user's button runs it (the cart too: find_products only reads the user's own shelves). No result holds an address the user typed (those are on the card only). Docstrings are
-what the model reads."""
+only copies strings. No tool writes anything: the three proposals leave (kind, payload, card) in deps, and the
+router stores it as a pending action with the answer; only the user's button runs it (the cart too: find_products
+only reads the user's own shelves). No result holds an address the user typed (those are on the card only).
+Docstrings are what the model reads."""
 import math
 from datetime import datetime, timedelta
 from typing import Annotated
@@ -275,12 +276,13 @@ async def propose_add_to_cart(ctx: RunContext[Deps], product: str, variant: str,
                                       .join(Product, Product.id == Variant.product_id)
                                       .join(Shop, Shop.id == Stock.shop_id).where(Stock.id == sid))).one()
     current = (await get_cart(ctx))["shop"]
-    replaces = current["name"] if current and current["id"] != str(sh.id) else None
+    replaces = current if current and current["id"] != str(sh.id) else None
     card = {"title": "Add to cart", "product": p.name, "variant": v.label, "shop": sh.name, "image": p.image,
             "price": float(s.price), "quantity": quantity, "total": float(s.price * quantity),
-            "note": "Not reserved until checkout", "replacesCartFrom": replaces}
-    d.proposal = ("add_to_cart", {"stock": str(sid), "quantity": quantity, "replace": bool(replaces)}, card)
-    return {"result": SHOWN} | ({"replacesCartFrom": replaces} if replaces else {})
+            "note": "Not reserved until checkout", "replacesCartFrom": replaces and replaces["name"]}
+    # replace: the shop whose cart the card names; the button replaces that cart only (assistant_actions._add_to_cart)
+    d.proposal = ("add_to_cart", {"stock": str(sid), "quantity": quantity, "replace": replaces and replaces["id"]}, card)
+    return {"result": SHOWN} | ({"replacesCartFrom": replaces["name"]} if replaces else {})
 
 
 # sequential: pydantic-ai runs the calls of one response concurrently, and they all share deps.db (one AsyncSession
