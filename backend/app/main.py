@@ -8,7 +8,7 @@ from fastapi import FastAPI
 
 from app import assistant_actions, cleanup, errors, realtime
 from app.payments import reconcile_forever
-from app.routers import assistant, auth, cards, catalog, history, me, notices, password_reset, payments, promos, shops
+from app.routers import assistant, auth, cards, cart, catalog, history, me, notices, password_reset, payments, promos, shops
 from app.routers import orders as orders_router
 from app.routers import realtime as realtime_router
 
@@ -59,6 +59,7 @@ app.include_router(me.router)
 app.include_router(cards.router)
 app.include_router(shops.router)
 app.include_router(catalog.router)
+app.include_router(cart.router)
 app.include_router(orders_router.router)
 app.include_router(history.router)
 app.include_router(notices.router)

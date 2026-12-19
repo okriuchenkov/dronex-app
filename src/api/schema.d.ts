@@ -282,6 +282,59 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/cart": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Cart */
+        get: operations["get_cart_api_cart_get"];
+        put?: never;
+        post?: never;
+        /** Empty */
+        delete: operations["empty_api_cart_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/cart/items": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Add Item */
+        post: operations["add_item_api_cart_items_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/cart/items/{line_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Remove Item */
+        delete: operations["remove_item_api_cart_items__line_id__delete"];
+        options?: never;
+        head?: never;
+        /** Set Quantity */
+        patch: operations["set_quantity_api_cart_items__line_id__patch"];
+        trace?: never;
+    };
     "/api/orders/quote": {
         parameters: {
             query?: never;
@@ -749,6 +802,21 @@ export interface components {
             /** Expiresinseconds */
             expiresInSeconds: number;
         };
+        /** AddIn */
+        AddIn: {
+            /**
+             * Stockid
+             * Format: uuid
+             */
+            stockId: string;
+            /** Quantity */
+            quantity: number;
+            /**
+             * Replace
+             * @default false
+             */
+            replace: boolean;
+        };
         /** AddressChangeIn */
         AddressChangeIn: {
             address: components["schemas"]["AddressIn"];
@@ -802,6 +870,37 @@ export interface components {
             exp: string;
             /** Isdefault */
             isDefault: boolean;
+        };
+        /** CartLine */
+        CartLine: {
+            /** Id */
+            id: string;
+            /** Stockid */
+            stockId: string;
+            /** Productid */
+            productId: string;
+            /** Product */
+            product: string;
+            /** Variant */
+            variant: string;
+            /** Image */
+            image: string;
+            /** Unitprice */
+            unitPrice: number;
+            /** Quantity */
+            quantity: number;
+            /** Available */
+            available: number;
+        };
+        /** CartOut */
+        CartOut: {
+            shop: components["schemas"]["ShopRef"] | null;
+            /** Lines */
+            lines: components["schemas"]["CartLine"][];
+            /** Goodstotal */
+            goodsTotal: number;
+            /** Fits */
+            fits: boolean;
         };
         /** ChatIn */
         ChatIn: {
@@ -1077,6 +1176,11 @@ export interface components {
             logo: string;
             /** Used */
             used: boolean;
+        };
+        /** QuantityIn */
+        QuantityIn: {
+            /** Quantity */
+            quantity: number;
         };
         /** QuoteOut */
         QuoteOut: {
@@ -1867,6 +1971,145 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ProductDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_cart_api_cart_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CartOut"];
+                };
+            };
+        };
+    };
+    empty_api_cart_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CartOut"];
+                };
+            };
+        };
+    };
+    add_item_api_cart_items_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AddIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CartOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    remove_item_api_cart_items__line_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                line_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CartOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_quantity_api_cart_items__line_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                line_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["QuantityIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CartOut"];
                 };
             };
             /** @description Validation Error */
