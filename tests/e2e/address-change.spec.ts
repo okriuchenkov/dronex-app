@@ -4,9 +4,15 @@ import { newCard, newOrder, payBodies, shot, signUp } from '../helpers';
 
 // Changing the address of an unpaid order from the payment sheet (M5c). Fresh user in every test.
 
+// The sheet fetches its own copy of the order (the banner "The order has changed" depends on it): a test that changes the order
+// elsewhere or pays must let that answer in first, or under load the answer lands after the change and the banner never shows.
+const sheetsOrder = (page: Page) => page.waitForResponse((r) => r.request().method() === 'GET' && /\/api\/orders\/[^/?]+$/.test(r.url()));
+
 async function openSheet(page: Page, trackingNumber: string) {
   await page.goto('/home');
+  const loaded = sheetsOrder(page);
   await page.getByRole('button', { name: `Pay ${trackingNumber}` }).click();
+  await loaded;
   return page.getByRole('dialog', { name: 'Payment' });
 }
 
@@ -223,9 +229,11 @@ for (const [name, card, promo] of [['card', true, false], ['card + promo', true,
     let sheet = await openSheet(other, order.trackingNumber);
     if (promo) {
       await sheet.getByRole('link', { name: 'Promocode' }).click();
+      const reloaded = sheetsOrder(other); // the sheet is mounted again after the promo
       await other.getByRole('button', { name: /DXL/ }).click();
       sheet = other.getByRole('dialog', { name: 'Payment' });
       await expect(sheet.getByText('DXL -5% on delivery')).toBeVisible();
+      await reloaded;
     }
     if (card) {
       await sheet.getByRole('radio', { name: /Saved card/ }).check();

@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page, type WebSocketRoute } from '@playwright/test';
 
 import { loginAs, shot, signUp } from '../helpers';
 
@@ -90,6 +90,26 @@ test('a lost answer: Confirm again gives the same order, not a second one', asyn
   expect(keys[0]).toMatch(/^[0-9a-f-]{36}$/);
   expect(keys[1]).toBe(keys[0]);
   expect(await (await page.request.get('/api/orders')).json()).toHaveLength(1);
+});
+
+// A realtime message refetches every query; the price quote is not one of them, and a tap on Confirm meanwhile must not be lost.
+test('a realtime message does not redo the quote or drop a tap on Confirm', async ({ page }) => {
+  await signUp(page);
+  let socket: WebSocketRoute | undefined;
+  await page.routeWebSocket(/\/ws\?ticket=/, (ws) => { socket = ws; });
+  await pickStore(page, 'American Eagle');
+  await page.getByPlaceholder('Enter delivery address').fill('worth');
+  await page.getByRole('button', { name: /34 Worth St/ }).click();
+  await expect(page.getByRole('button', { name: 'Confirm' })).toBeEnabled();
+  await expect.poll(() => socket).toBeTruthy();
+  let release!: () => void;
+  const held = new Promise<void>((r) => (release = r));
+  await page.route('**/api/orders/quote', async (r) => { await held; await r.continue(); });
+  socket!.send(JSON.stringify({ type: 'delivered', orderId: 'x', trackingNumber: 'x' }));
+  await page.waitForTimeout(500); // 50 ms after the message the lists refetch; the quote must not
+  await page.getByRole('button', { name: 'Confirm' }).click({ force: true }); // a finger does not wait for the button to be enabled
+  release();
+  await expect(page).toHaveURL('/home');
 });
 
 test('summary: change the address and go back', async ({ page }) => {
