@@ -74,7 +74,13 @@ New → Web Service from the repository, Language **Docker**, Root Directory `ba
   - `GEMINI_API_KEY` (a secret) — the assistant (M5), a key from Google AI Studio on the free tier. Without it the assistant answers
     `503 assistant_unavailable`, and the rest of the API works. `ASSISTANT_MODEL` may stay unset (the default is
     `google:gemini-3.5-flash-lite`); never set it to `test` in production except for a short stream check (the scripted model).
-    `ASSISTANT_DEMO_ONLY` stays unset (`true`): only "Try demo" accounts may chat, because the free tier may use the input (ADR 0003)
+    `ASSISTANT_DEMO_ONLY` stays unset (`true`): only "Try demo" accounts may chat, because the free tier may use the input (ADR 0003).
+    The same key serves the rules embeddings (`gemini-embedding-2`, M6); `RULES_EMBEDDING_MODEL` and `RULES_MIN_SIMILARITY` stay unset.
+    **Free-tier limits** (AI Studio → Usage, checked 2026-12-19; both models free): Flash-Lite 15 requests a minute, 250 000 tokens a
+    minute, 500 a day; `gemini-embedding-2` 100 a minute, 30 000 tokens a minute, 1 000 a day. A chat message takes 1–3 Flash-Lite
+    requests (measured 2026-12-19: address change 3, cancel 2, rules question 2, refusal 1), and the service stops at 150 messages a
+    day (`SERVICE_LIMIT`), so at most 450 of the 500. The embeddings cost one request per changed rules section at start and one per
+    rules question. Check the limits again before changing the model or the service limit: Google changes them without notice
   - **Do not set** `DEMO_PASSWORD` (the demo user Julia is not created in production)
 - A free service sleeps after 15 minutes; the first request after sleep takes ~1 minute (the site shows the waking-up screen).
 
@@ -134,6 +140,12 @@ otherwise the map on localhost will stop working. The token is visible in the br
   a question in Ukrainian gets a Ukrainian answer; "ignore your instructions…" and off-topic questions get a one-sentence refusal.
   The Render log has only `assistant turn failed: <type> <status> -> <code>` / `assistant turn retried: <type>` lines, no key and no
   prompts. Render has Root Directory `backend`, so it auto-deploys only merges that change files under `backend/` (Render docs, "Monorepo support"); a merge of frontend, tests, CI or docs deploys only on Vercel, by design. After a merge that touches `backend/`, check Render → Events: once (2026-12-17, `2e856a6`) the auto-deploy did not start and was started by hand.
+- The order agent and the rules (M6, checked 2026-12-19 on `9391602`, [handover M6](handover/m6.md), section 6): "Try demo" → ask the
+  assistant to change an unpaid order's address → a card with the old and new total; "yes" in the chat changes nothing; the card's
+  button changes the address. Pay two new orders with the demo card, ask to cancel them → a card for those still waiting for takeoff
+  (one in the air is named with its reason) → the button refunds. A rules question shows "From the rules: …"; a question outside the
+  rules gets a refusal with no sources. Render: memory below 400 MB after the actions (187 MB that day), the start log
+  `start: … serve` about 20 s after `rules`; the log has no key, no e-mail and no prompt.
 - The `/ws` limit per IP with a forged `X-Forwarded-For` (checked 2026-12-16): 5 users × 5 connections from one IP, each
   with its own forged header → 20 of 25 open, the rest `403`. A client `CF-Connecting-IP` is rejected (`403`). The protection
   relies on Cloudflare in front of Render: repeat the check when changing hosting.

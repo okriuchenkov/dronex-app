@@ -35,7 +35,7 @@ class Settings(BaseSettings):
     assistant_model: str = "google:gemini-3.5-flash-lite"  # "test" = the scripted offline model (tests, e2e)
     # Embeddings of the delivery rules (app/rules), with gemini_api_key; off when assistant_model is "test" or no key
     rules_embedding_model: str = "google:gemini-embedding-2"
-    rules_min_similarity: float = 0.6  # a guess: cosine similarity below it is "the rules do not cover this"
+    rules_min_similarity: float = 0.65  # real-model check 2026-12-19: right sections 0.69-0.83, others up to 0.60 (handover m6)
     assistant_demo_only: bool = True  # only "Try demo" accounts may chat (their data is generated)
 
 
