@@ -81,6 +81,15 @@ New → Web Service from the repository, Language **Docker**, Root Directory `ba
     requests (measured 2026-12-19: address change 3, cancel 2, rules question 2, refusal 1), and the service stops at 150 messages a
     day (`SERVICE_LIMIT`), so at most 450 of the 500. The embeddings cost one request per changed rules section at start and one per
     rules question. Check the limits again before changing the model or the service limit: Google changes them without notice
+  - `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY` (secrets) and `LANGFUSE_HOST` — tracing of the assistant (M7, `app/tracing.py`).
+    The owner creates a project in Langfuse Cloud (EU region, Hobby plan: 50 000 units a month, data kept 30 days; a message is
+    about 8 units), then Settings → API Keys → Create new API keys, and enters both keys in Render (Environment, as secrets) with
+    `LANGFUSE_HOST` = `https://cloud.langfuse.com`. Agents never see the keys. With either key unset tracing is off: nothing is
+    imported or sent. Only "Try demo" accounts' chat turns and confirmed cards are traced; the user is a hash of the id (threat
+    model, section 4, "Tracing (M7)"). Spans go out in the background over OTLP/HTTP to `<LANGFUSE_HOST>/api/public/otel`, at most
+    3 s per batch; a Langfuse that is down never slows the chat and gives one `app.tracing` warning in the log until it answers
+    again. Queued spans are sent when the instance stops. Check: one demo message in production, then Langfuse → Tracing shows a
+    `chat turn` trace with its model requests, tools and tokens
   - **Do not set** `DEMO_PASSWORD` (the demo user Julia is not created in production)
 - A free service sleeps after 15 minutes; the first request after sleep takes ~1 minute (the site shows the waking-up screen).
 
