@@ -37,6 +37,10 @@ class Settings(BaseSettings):
     rules_embedding_model: str = "google:gemini-embedding-2"
     rules_min_similarity: float = 0.65  # real-model check 2026-12-19: right sections 0.69-0.83, others up to 0.60 (handover m6)
     assistant_demo_only: bool = True  # only "Try demo" accounts may chat (their data is generated)
+    # Langfuse tracing of demo accounts' chat turns (app/tracing.py); off unless both keys are set
+    langfuse_public_key: str = ""
+    langfuse_secret_key: str = ""
+    langfuse_host: str = ""  # empty = https://cloud.langfuse.com (EU)
 
 
 settings = Settings()

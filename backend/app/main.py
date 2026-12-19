@@ -6,7 +6,7 @@ from contextlib import asynccontextmanager, suppress
 
 from fastapi import FastAPI
 
-from app import assistant_actions, cleanup, errors, realtime
+from app import assistant_actions, cleanup, errors, realtime, tracing
 from app.payments import reconcile_forever
 from app.routers import assistant, auth, cards, cart, catalog, history, me, notices, password_reset, payments, promos, shops
 from app.routers import orders as orders_router
@@ -37,6 +37,10 @@ for _name in ("uvicorn.error", "uvicorn.access"):
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
+    try:  # off without the Langfuse keys
+        tracing.setup()
+    except Exception as e:  # the API still starts, untraced. The type only, never the keys
+        _log.warning("tracing not set up: %s", type(e).__name__)
     try:  # the LangGraph checkpointer's own tables (not in Alembic); about 10 ms when they exist
         await assistant_actions.setup()
     except Exception as e:  # the API still starts: an action then ends as `failed`. The type only, never the URL
@@ -49,6 +53,7 @@ async def lifespan(_: FastAPI):
         task.cancel()
         with suppress(asyncio.CancelledError):
             await task  # finished before the engine goes
+    tracing.shutdown()  # sends the queued spans: Render stops an idle free instance
 
 
 app = FastAPI(title="Dronex API", lifespan=lifespan)
