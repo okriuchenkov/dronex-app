@@ -38,9 +38,35 @@ jobs:
       - run: uv sync --locked
       - run: uv run pytest
 
-  web:
+  # Lint and build run once; the shards reuse the build (.next) as an artifact.
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run build
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: next-build
+          path: .next/
+          include-hidden-files: true
+          retention-days: 1
+
+  e2e:
+    needs: build
+    name: e2e ${{ matrix.shard }}/3
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
     services:
       db:
         image: pgvector/pgvector:0.8.7-pg17-trixie
@@ -61,14 +87,29 @@ jobs:
           cache: npm
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
       - run: npm ci
-      - run: npm run lint
-      - run: npm run build
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: next-build
+          path: .next/
       - run: uv sync --locked --directory backend
       - run: npx playwright install --with-deps chromium
-      - run: npm run test:e2e
+      - run: npx playwright test --shard=${{ matrix.shard }}/3
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
         with:
-          name: test-results
-          path: test-results/
+          name: e2e-${{ matrix.shard }}
+          path: |
+            test-results/
+            playwright-report/
           retention-days: 7
+
+  # The required check: fails unless lint/build and every shard succeeded (a skipped or cancelled one fails it too).
+  web:
+    needs: [build, e2e]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: |
+          echo "build: ${{ needs.build.result }}, e2e: ${{ needs.e2e.result }}"
+          [ "${{ needs.build.result }}" = success ] && [ "${{ needs.e2e.result }}" = success ]
