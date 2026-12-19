@@ -33,7 +33,7 @@ DAY = timedelta(days=1)
 # The kinds are the error codes the chat shows (limits.hit puts the firing rule's kind in `code`).
 USER_LIMIT = Rule("assistant_user_limit", 20, DAY)
 IP_LIMIT = Rule("assistant_ip_limit", 60, DAY, per_ip=True)
-SERVICE_LIMIT = Rule("assistant_service_limit", 150, DAY)  # under the free tier's daily quota (2-3 requests a message)
+SERVICE_LIMIT = Rule("assistant_service_limit", 150, DAY)  # 1-3 model requests a message (measured 2026-12-19): 450 of 500 a day
 
 RESTING = "The assistant is resting — try again tomorrow"
 TEXTS = {

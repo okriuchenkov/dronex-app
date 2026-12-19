@@ -6,7 +6,7 @@ Mobile web app for tracking parcels delivered by drones: sign-up and login, trac
 
 **Live demo:** https://dronex-app.vercel.app. Press the "Try demo" button (the first visit after idle can take up to a minute while the free-tier API wakes up).
 
-**Stack:** Next.js 16 (App Router) + React 19 + TypeScript, CSS Modules; FastAPI + SQLAlchemy 2 async + Alembic + PostgreSQL 17 (pgvector); WebSocket for real-time tracking; pydantic-ai + Gemini for the assistant (tool calling, structured output, SSE streaming); Playwright e2e and pytest.
+**Stack:** Next.js 16 (App Router) + React 19 + TypeScript, CSS Modules; FastAPI + SQLAlchemy 2 async + Alembic + PostgreSQL 17 (pgvector); WebSocket for real-time tracking; pydantic-ai + Gemini for the assistant (tool calling, structured output, SSE streaming); LangGraph for actions confirmed by a button; RAG over the delivery rules (Gemini embeddings, pgvector, hybrid search); a local read-only MCP server; Playwright e2e and pytest.
 
 **How it is built:** by a team of role-based Claude Code agents (task planner, developer, reviewer, QA, designer) working from specs and plans kept in `docs/`, with tasks tracked on a GitHub Project board.
 
@@ -37,11 +37,20 @@ be cancelled with a full refund until takeoff. In the demo, "Simulate a breakdow
 order to the next free slot. Decision — [ADR 0004](docs/adr/0004-drone-fleet-fixed-slots.md), summary —
 [`docs/handover/m5d.md`](docs/handover/m5d.md).
 
+**Order agent and delivery rules (M6).** The assistant can change the address of an unpaid order and cancel paid orders before takeoff,
+several at once. The model only proposes: the server checks the rules and shows a card with its own text (the new total, the refund),
+and only the card's button changes anything; "yes" in the chat does not. One database claim makes a double click run once; LangGraph
+keeps the flow between the card and the button. Questions about the delivery rules are answered from their text (Gemini embeddings in
+pgvector plus full text, at most 3 sections), with "From the rules: …" under the answer. A local MCP server lets a developer's Claude
+read one user's orders. Try it in the demo: "change the address of my unpaid order to 26 Wall St". Decision —
+[ADR 0005](docs/adr/0005-agent-actions-and-rag.md), the real-model and production check — [`docs/handover/m6.md`](docs/handover/m6.md),
+MCP — [`docs/mcp.md`](docs/mcp.md).
+
 ```
 Browser ──/api/*──▶ Next.js (proxy.ts) ──▶ FastAPI ──▶ PostgreSQL
  (same address,        :3000                 :8000        :5432
   HttpOnly cookie)                             │
-                                               └──tools, SSE──▶ Gemini API (assistant)
+                                               └──tools, SSE──▶ Gemini API (assistant, rules embeddings)
 ```
 
 The browser talks only to Next; `src/proxy.ts` forwards `/api/*` to FastAPI (`API_URL`, `http://localhost:8000` by default).
@@ -109,4 +118,4 @@ links to code and tests, secrets, dependency audit, residual risks. In short:
 
 What can only be checked on a live HTTPS address (`client_ip` behind a proxy, HSTS, the `Secure` cookie, CSP with the Mapbox map,
 the cleanup schedule) was handed over to the "Deployment" milestone — see [`docs/handover/m3.md`](docs/handover/m3.md); the M3b summary and the production check —
-[`docs/handover/m3b.md`](docs/handover/m3b.md). mono payment and WebSocket in production (`MONO_TOKEN`, `MONO_UAH_PER_USD`, `PUBLIC_WS_URL`) — `docs/deploy.md`, M4 summary — [`docs/handover/m4.md`](docs/handover/m4.md). The assistant (`GEMINI_API_KEY`; prompt injection, data sent to the model, quota as DoS) — the threat model, section 4 "Assistant", and [`docs/handover/m5.md`](docs/handover/m5.md).
+[`docs/handover/m3b.md`](docs/handover/m3b.md). mono payment and WebSocket in production (`MONO_TOKEN`, `MONO_UAH_PER_USD`, `PUBLIC_WS_URL`) — `docs/deploy.md`, M4 summary — [`docs/handover/m4.md`](docs/handover/m4.md). The assistant (`GEMINI_API_KEY`; prompt injection, data sent to the model, quota as DoS) — the threat model, section 4 "Assistant", and [`docs/handover/m5.md`](docs/handover/m5.md). The order agent (injection that leads to a card, double confirmation, an expired card, MCP on a developer's computer) — section 4 "Order agent and rules (M6)" and [`docs/handover/m6.md`](docs/handover/m6.md).
