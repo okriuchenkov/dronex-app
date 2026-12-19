@@ -178,12 +178,15 @@ export const AssistantPage = ({ initial }: { initial: string }) => {
             {m.pending && !m.text ? (
               <div className={s.stat} role="status"><span className={s.spinner} aria-hidden="true" />{status || 'Thinking…'}</div>
             ) : (
-              <div className={s.bub}>
-                {m.text}{m.pending && <span className={s.caret} aria-hidden="true" />}
-                {m.sources.length > 0 && <p className={s.src}>From the rules: {m.sources.join(', ')}</p>}
-                {m.button && (
-                  <Link href={m.button.kind === 'cart' ? '/cart' : `/track/${m.button.orderId}`} className={s.abtn}>{{ live_map: 'Open live map', order: 'Open order', cart: 'Open cart' }[m.button.kind]}</Link>
-                )}
+              <div className={s.col}>
+                <div className={s.bub}>
+                  {m.text}{m.pending && <span className={s.caret} aria-hidden="true" />}
+                  {m.sources.length > 0 && <p className={s.src}>From the rules: {m.sources.join(', ')}</p>}
+                  {m.button && m.button.kind !== 'cart' && (
+                    <Link href={`/track/${m.button.orderId}`} className={s.abtn}>{{ live_map: 'Open live map', order: 'Open order' }[m.button.kind]}</Link>
+                  )}
+                </div>
+                {m.button?.kind === 'cart' && <Link href="/cart" className={s.open}><Icon src="/icons/cart.svg" size={20} />Open cart</Link>}
               </div>
             )}
           </div>

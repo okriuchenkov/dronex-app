@@ -53,6 +53,7 @@
 .chipq:focus-visible,
 .retry:focus-visible,
 .abtn:focus-visible,
+.open:focus-visible,
 .send:focus-visible {
   outline: 2px solid var(--color-link);
   outline-offset: 2px;
@@ -72,6 +73,7 @@
 
 .msg { display: flex; gap: 8px; align-items: flex-end; }
 .u { justify-content: flex-end; }
+.col { display: flex; flex-direction: column; align-items: flex-start; min-width: 0; }
 
 .av {
   display: flex;
@@ -159,6 +161,23 @@
 }
 
 .abtn:active { background: var(--color-accent-pressed); }
+
+/* "Open cart" under an answer: an outline pill, quieter than the filled buttons (docs/design/m6b) */
+.open {
+  display: inline-flex;
+  gap: 8px;
+  align-items: center;
+  min-height: 44px;
+  margin-top: 8px;
+  padding: 0 16px;
+  border: 1px solid var(--color-text-secondary);
+  border-radius: 60px;
+  color: var(--color-text);
+  font-size: 15px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
 
 .hello {
   display: flex;

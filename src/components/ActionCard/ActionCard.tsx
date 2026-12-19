@@ -1,7 +1,8 @@
 import Image from 'next/image';
-import { useEffect, useState } from 'react';
+import Link from 'next/link';
+import { useEffect, useRef, useState } from 'react';
 
-import { decideAction, listMessages, type ActionOut } from '@/api';
+import { decideAction, getCart, listMessages, type ActionOut } from '@/api';
 
 import { Icon } from '../Icon/Icon';
 import { categoryIcon } from '../ParcelCard/ParcelCard';
@@ -18,15 +19,20 @@ type Tone = 'ok' | 'bad' | 'mute';
 const TONE_ICON = { ok: '/icons/check-circle.svg', bad: '/icons/alert.svg', mute: '/icons/dash-circle.svg' };
 
 // What the footer says once the card is no longer waiting. Texts: docs/design/m6/notes.md.
-function outcome(a: ActionOut): { tone: Tone; title: string; text: string } {
+function outcome(a: ActionOut, items?: number): { tone: Tone; title: string; text: string } {
   const lines = a.lines;
   const ok = lines.filter((l) => l.ok);
+  if (a.kind === 'add_to_cart') { // texts: docs/design/m6b/notes.md
+    if (a.status === 'declined') return { tone: 'mute', title: 'Not added', text: 'You chose not to add it. Your cart is unchanged.' };
+    if (a.status === 'expired') return { tone: 'mute', title: 'This card expired', text: 'Ask again and I will make a new one.' };
+    if (a.status === 'failed') return { tone: 'bad', title: 'Something went wrong', text: a.message ?? 'Check your cart.' };
+    if (!lines[0]?.ok) return { tone: 'bad', title: 'Couldn’t add it', text: lines[0]?.text ?? 'Check your cart.' };
+    const mine = items ? `Your cart has ${items} ${items === 1 ? 'item' : 'items'} from ${a.card.shop}.` : `Added from ${a.card.shop}.`;
+    return { tone: 'ok', title: 'Added to the cart', text: `${mine} Nothing is reserved until checkout.` };
+  }
   if (a.status === 'declined') return { tone: 'mute', title: 'Kept as is', text: 'Nothing was changed.' };
   if (a.status === 'expired') return { tone: 'mute', title: 'This request has expired', text: 'Nothing was changed. Ask again if you still need it.' };
   if (a.status === 'failed') return { tone: 'bad', title: 'Something went wrong', text: a.message ?? 'Check your orders.' };
-  if (a.kind === 'add_to_cart') { // minimal until the M6b card (#280)
-    return lines[0]?.ok ? { tone: 'ok', title: 'Added to cart', text: lines[0].text } : { tone: 'bad', title: 'Not added', text: lines[0]?.text ?? 'Check your cart.' };
-  }
   if (a.kind === 'change_address') {
     return lines[0]?.ok ? { tone: 'ok', title: 'Address changed', text: lines[0].text } : { tone: 'bad', title: 'Address not changed', text: lines[0]?.text ?? 'Check your orders.' };
   }
@@ -52,6 +58,8 @@ interface Props {
 export const ActionCard = ({ action, expiresAt, onChange, onExpire }: Props) => {
   const [busy, setBusy] = useState<'yes' | 'no'>();
   const [lost, setLost] = useState(false);
+  const [units, setUnits] = useState<number>(); // items in the cart (the shop's, see below), for the notice and the result
+  const sent = useRef(false); // state is a render behind: two fast clicks would both get through
   const [now, setNow] = useState(() => Date.now());
   const waiting = action.status === 'pending';
   const left = expiresAt - now;
@@ -66,7 +74,8 @@ export const ActionCard = ({ action, expiresAt, onChange, onExpire }: Props) => 
   }
 
   async function press(confirm: boolean) {
-    if (busy) return;
+    if (busy || sent.current) return;
+    sent.current = true;
     setBusy(confirm ? 'yes' : 'no');
     setLost(false);
     try {
@@ -76,6 +85,7 @@ export const ActionCard = ({ action, expiresAt, onChange, onExpire }: Props) => 
       if (!a || a.status === 'pending') setLost(true);
     }
     setBusy(undefined);
+    sent.current = false;
   }
 
   useEffect(() => {
@@ -91,15 +101,22 @@ export const ActionCard = ({ action, expiresAt, onChange, onExpire }: Props) => 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [action.status, action.id]);
 
-  const isCancel = action.kind === 'cancel';
   const isCart = action.kind === 'add_to_cart';
+  const wantsCart = isCart && (waiting ? !!action.card.replacesCartFrom : action.status === 'done' && !!action.lines[0]?.ok);
+  useEffect(() => { // the card carries no count: ask the cart (what a replace removes; what the cart holds now)
+    if (!wantsCart) return;
+    const shop = waiting ? action.card.replacesCartFrom : action.card.shop; // a cart of another shop is not the one the card is about
+    getCart().then((c) => setUnits(c.shop?.name === shop ? c.lines.reduce((n, l) => n + l.quantity, 0) || undefined : undefined), () => {});
+  }, [wantsCart, action.status]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const isCancel = action.kind === 'cancel';
   const card = action.card;
   const orders = isCancel ? action.card.orders : [];
   const many = orders.length > 1;
   const verb = isCancel ? (many ? `Cancel ${orders.length} orders` : 'Cancel order') : isCart ? 'Add to cart' : 'Change address';
   const label = action.kind === 'cancel' ? (many ? card.title : `${card.title} ${orders[0].trackingNumber}`)
     : action.kind === 'add_to_cart' ? `${card.title}, ${action.card.product}` : `${card.title}, order ${action.card.trackingNumber}`;
-  const out = !waiting && action.status !== 'running' ? outcome(action) : undefined;
+  const out = !waiting && action.status !== 'running' ? outcome(action, units) : undefined;
   const past = !!out && out.tone !== 'ok' ? s.past : '';
   const lineOf = (id: string) => action.lines.find((l) => l.orderId === id);
 
@@ -133,16 +150,20 @@ export const ActionCard = ({ action, expiresAt, onChange, onExpire }: Props) => 
           {many && !out && <div className={s.sum}><span>Total refund</span><span>{usd(action.card.totalRefund)}</span></div>}
           {!out && <p className={`${s.hint} ${s.strong}`}>Full refund to the card you paid with.</p>}
         </>
-      ) : action.kind === 'add_to_cart' ? ( // minimal until the M6b card (#280): the server's fields in the existing markup
+      ) : action.kind === 'add_to_cart' ? (
         <>
-          <div className={s.ord}><span className={s.om}><small>{action.card.shop}</small><b>{action.card.product}</b></span></div>
-          <dl className={s.adr}>
-            {action.card.variant && <><dt>Variant</dt><dd>{action.card.variant}</dd></>}
-            <dt>Quantity</dt><dd>{action.card.quantity} × {usd(action.card.price)}</dd>
-          </dl>
-          <div className={s.sum}><span>Total</span><span>{usd(action.card.total)}</span></div>
+          <div className={s.ord}>
+            <span className={s.photo}><Image src={action.card.image} alt="" fill sizes="48px" /></span>
+            <span className={s.om}><small>{action.card.shop}</small><b>{action.card.product}</b>{action.card.variant && <small>{action.card.variant}</small>}</span>
+            <span className={s.amt}><small>{action.card.quantity} × {usd(action.card.price)}</small><b>{usd(action.card.total)}</b></span>
+          </div>
+          {!out && action.card.replacesCartFrom && (
+            <div className={s.notice}>
+              <Icon src="/icons/alert.svg" size={20} />
+              <div><b>Replaces your cart from {action.card.replacesCartFrom}</b><span>{units ? `${units} ${units === 1 ? 'item' : 'items'} will be removed.` : 'Its items will be removed.'}</span></div>
+            </div>
+          )}
           {!out && <p className={s.hint}>{action.card.note}.</p>}
-          {!out && action.card.replacesCartFrom && <p className={`${s.hint} ${s.strong}`}>Replaces your cart from {action.card.replacesCartFrom}.</p>}
         </>
       ) : (
         <>
@@ -157,20 +178,23 @@ export const ActionCard = ({ action, expiresAt, onChange, onExpire }: Props) => 
         </>
       )}
       {out ? (
+        <>
         <div className={`${s.res} ${s[out.tone]}`} role="status">
           <Icon src={TONE_ICON[out.tone]} size={22} />
           <div><b>{out.title}</b><small>{out.text}</small></div>
         </div>
+        {isCart && out.tone === 'ok' && <Link href="/cart" className={`${s.btn} ${s.ghost}`}>Open cart</Link>}
+        </>
       ) : (
         <>
-          <p className={s.hint}>Only a button confirms this. Writing “yes” in the chat does nothing.</p>
+          {!isCart && <p className={s.hint}>Only a button confirms this. Writing “yes” in the chat does nothing.</p>}
           {lost && <p className={s.lost} role="alert">The answer didn’t come through. Check the card and try again.</p>}
           <div className={s.acts}>
             <button type="button" className={`${s.btn} ${s.primary}`} disabled={!!busy || !waiting} onClick={() => press(true)}>
               {busy === 'yes' && <span className={s.spinner} aria-hidden="true" />}
               {busy === 'yes' ? (isCancel ? 'Cancelling…' : isCart ? 'Adding…' : 'Changing…') : verb}
             </button>
-            <button type="button" className={`${s.btn} ${s.ghost}`} disabled={!!busy || !waiting} onClick={() => press(false)}>Keep as is</button>
+            <button type="button" className={`${s.btn} ${s.ghost}`} disabled={!!busy || !waiting} onClick={() => press(false)}>{isCart ? 'Don’t add' : 'Keep as is'}</button>
           </div>
           {waiting && left <= 60_000 && (
             <p className={s.left} role="timer" aria-live="off"><Icon src="/icons/clock.svg" size={16} />Expires in {clock(Math.max(left, 0))}</p>
