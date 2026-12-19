@@ -15,6 +15,7 @@ import { FlightEventRow } from '../FlightEventRow/FlightEventRow';
 import { Icon } from '../Icon/Icon';
 import { Spinner } from '../Spinner/Spinner';
 import { TakeoffCountdown } from '../TakeoffCountdown/TakeoffCountdown';
+import { isFollowing } from '@/lib/mapFollow';
 import TrackingMap from '../TrackingMap/TrackingMap';
 
 import s from './LiveTrackingPage.module.css';
@@ -121,7 +122,7 @@ export const LiveTrackingPage = ({ orderId }: { orderId: string }) => {
 
   return (
     <div className={s.page}>
-      <TrackingMap route={update.route} position={update.position} theme={theme} />
+      <TrackingMap route={update.route} position={update.position} theme={theme} follow={isFollowing(update.stage)} />
       <div className={s.top}>
         {/* dark like the header in both themes; not on .top itself, the side menu inside follows the page theme */}
         <div className={s.fade} data-theme="dark" aria-hidden="true" />
