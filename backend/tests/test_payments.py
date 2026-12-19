@@ -43,13 +43,13 @@ async def test_requires_login(client):
 async def test_card_payment_writes_transaction(client, clock):
     order_id = await paid(client, clock, promo=True)
     o = (await client.get(f"/api/orders/{order_id}")).json()
-    total = o["amount"] - o["discount"] + o["taxes"]
+    total = o["goods"] + o["amount"] - o["discount"] + o["taxes"]
     [p] = await mine(client, "demo_card")
     last4 = (await client.get("/api/cards")).json()[0]["last4"]
     assert set(p) == {"id", "orderId", "trackingNumber", "provider", "kind", "status", "amountUsd", "amountUah",
                       "cardLast4", "createdAt"}
     assert (p["orderId"], p["trackingNumber"], p["kind"], p["status"]) == (order_id, o["trackingNumber"], "payment", "success")
-    assert p["amountUsd"] == round(total, 2) == 22 - 4.40 + 2.84 and p["amountUah"] is None and p["cardLast4"] == last4
+    assert p["amountUsd"] == round(total, 2) == 18 + 22 - 4.40 + 2.84 and p["amountUah"] is None and p["cardLast4"] == last4
     assert datetime.fromisoformat(p["createdAt"]) == NOW
 
 
@@ -122,8 +122,8 @@ async def test_cancel_race_with_departure(client, clock):
 
 
 async def test_cancel_foreign_or_unpaid(client, clock):
-    order_id, _ = await setup(client, clock)
-    r = await cancel(client, order_id)  # not paid yet
+    await setup(client, clock)
+    r = await cancel(client, await new_order())  # not paid yet, delivery only (the seeded one has goods: it is dropped)
     assert r.status_code == 409 and r.json()["message"] == "This order is not paid"
     order_id = await paid(client, clock)
     await register(client, "stranger@gmail.com")
@@ -156,7 +156,8 @@ async def test_seed_payments_are_demo_seed(client):
     assert {p["orderId"] for p in ps} == paid_ids
     assert {(p["provider"], p["kind"], p["status"]) for p in ps} == {("demo_seed", "payment", "success")}
     by_id = {o["id"]: o for o in orders}
-    assert all(p["amountUsd"] == round(by_id[p["orderId"]]["amount"] + by_id[p["orderId"]]["taxes"], 2) for p in ps)
+    assert all(p["amountUsd"] == round(sum(by_id[p["orderId"]][k] for k in ("goods", "amount", "taxes")), 2) for p in ps)
+    assert all(by_id[p["orderId"]]["goods"] > 0 for p in ps)
     assert all(p["createdAt"] == by_id[p["orderId"]]["paidAt"] for p in ps)
 
 

@@ -363,7 +363,7 @@ async def test_address_change_through_the_chat_and_the_button(client, clock):
     assert r.json()["status"] == "done" and r.json()["lines"][0]["ok"], r.text
     after = await row(str(unpaid.id))
     assert after.address == "26 Wall St, New York" and after.version == unpaid.version + 1
-    total = float(after.amount + after.taxes)
+    total = float(after.goods_total + after.amount + after.taxes)
     assert total == card["card"]["new"]["total"]
     assert (await client.get("/api/assistant/messages")).json()[-1]["text"] == (
         f"Done. {unpaid.tracking_number} now goes to 26 Wall St, New York. The new total is ${total:,.2f}.")
@@ -440,7 +440,11 @@ def test_prompt_sends_checkout_and_payment_to_the_cart():
 def test_reply_language():
     lang = assistant.reply_language
     assert lang("Где мой заказ, это ещё не пришло?") == lang("Это что за ёж") == "Russian"
-    assert lang("Отмени заказ") == lang("Де моя посилка?") == "Russian or Ukrainian"
+    for ru in ("Можно ли использовать промокод другого магазина?", "Сколько стоит доставка дроном?", "Отмени заказ",
+               "Что в правилах про задержки?"):
+        assert lang(ru) == "Russian", ru
+    assert lang("Де моя посилка?") == lang("Скасуй моє замовлення") == "Ukrainian"
+    assert lang("Дрон") == lang("Моя доставка") == "Russian or Ukrainian"
     assert lang("Де моя посилка, чи вона в дорозі?") == lang("Скасуй замовлення, будь ласка, мені") == "Ukrainian"
     assert lang("Where is my parcel?") == lang("Cancel order FG044190921PN") == "English"
     assert lang("42?") == "the language of that message"

@@ -195,7 +195,7 @@ async def propose_address_change(ctx: RunContext[Deps], order: str, address: str
     card = {"title": "Address change", "orderId": str(o.id), "trackingNumber": o.tracking_number, "shop": shop.name,
             "category": shop.category, "from": o.address, "to": a["label"],
             "now": {"flightMinutes": _minutes(o.duration_s), "total": float(payments.total_usd(o))},
-            "new": {"flightMinutes": _minutes(duration), "total": float(amount + taxes)},
+            "new": {"flightMinutes": _minutes(duration), "total": float(o.goods_total + amount + taxes)},
             "takeoffInMinutes": await fleet.takeoff_in_minutes(d.db, user, duration, d.now)}
     payload = {"order": str(o.id), "version": o.version, "address": dict(a)}  # an int version, always
     d.proposal = ("change_address", payload, card)

@@ -2,6 +2,7 @@
 nothing: a proposal becomes an action that only the user's button runs (app/assistant_actions.py)."""
 import functools
 import os
+import re
 import uuid
 from collections.abc import AsyncIterator
 from dataclasses import dataclass, field
@@ -86,15 +87,24 @@ class Reply(BaseModel):
     sources: list[str] = Field(default=[], description="Headings of the search_rules sections the answer uses")
 
 
+# Frequent words spelled differently in the two languages (identical ones, like моя or доставку, are left out).
+_RU_WORDS = set("где что как это ли можно или сколько когда мне мой моё мои почему какой какая какие если только нет есть "
+                "заказ посылку оплатить".split())
+_UK_WORDS = set("де що як це чи та й можна або коли мені мій моє мої чому який яка які якщо тільки ні немає замовлення "
+                "посилку посилка оплатити".split())
+
+
 def reply_language(text: str) -> str:
     """Russian and Ukrainian are close, so the model mixes them up: decide in code where the letters allow it.
-    Other Cyrillic ("Отмени заказ", "Де моя посилка?") is either one: "Russian or Ukrainian", the model tells."""
+    Other Cyrillic is told by frequent words that differ; with no clear winner it is "Russian or Ukrainian", the model tells."""
     if any(c in "іїєґІЇЄҐ" for c in text):
         return "Ukrainian"
     if any(c in "ыэъёЫЭЪЁ" for c in text):
         return "Russian"
     if any("\u0400" <= c <= "\u04ff" for c in text):
-        return "Russian or Ukrainian"
+        words = re.findall(r"[\u0400-\u04ff]+", text.lower())
+        ru, uk = (sum(w in s for w in words) for s in (_RU_WORDS, _UK_WORDS))
+        return "Russian" if ru > uk else "Ukrainian" if uk > ru else "Russian or Ukrainian"
     if any("a" <= c <= "z" for c in text.lower()):  # "the language of that message" let "Cancel order X" get Russian
         return "English"
     return "the language of that message"

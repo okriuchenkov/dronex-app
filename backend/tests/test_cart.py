@@ -1,14 +1,17 @@
 """M6b cart: one shop's lines on the user's own shelves, changed only by its owner, holding nothing."""
 import asyncio
+import uuid
 
 import pytest
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 
 from app.db import session_factory
-from app.models import CartItem, Product, Shop, Stock, User, Variant
+from app.models import CartItem, Order, OrderItem, Product, Shop, Stock, User, Variant
 from app.seed import seed_catalog
+from helpers import assert_never_oversold
 from test_auth import PASSWORD, register
-from test_demo import demo
+from test_demo import demo, from_ip
+from test_orders import WORTH
 
 
 @pytest.fixture(autouse=True)
@@ -154,3 +157,99 @@ async def test_deleting_the_account_deletes_its_cart(client):
     assert r.status_code == 204
     async with session_factory() as s:
         assert await s.scalar(select(func.count()).select_from(CartItem).where(CartItem.user_id == me)) == 0
+
+
+# --- "Another buyer" (demo only): the cart's first line, as listed, becomes short by one, on the guest's own shelf
+
+def another_buyer(client):
+    return client.post("/api/cart/another-buyer")
+
+
+def buy(client):
+    return client.post("/api/orders", json={"address": WORTH})
+
+
+async def quantities():
+    async with session_factory() as s:
+        return dict((await s.execute(select(Stock.id, Stock.quantity))).all())
+
+
+async def test_another_buyer_is_demo_only(client):
+    await register(client)
+    await add(client, (await rows(*PARA10))[0], 3)
+    before = await quantities()
+    r = await another_buyer(client)
+    assert r.status_code == 403 and r.json() == {
+        "message": "Only a demo account can simulate another buyer", "field": None, "code": "demo_only"}
+    assert await quantities() == before
+    client.cookies.clear()
+    assert (await another_buyer(client)).status_code == 401
+
+
+async def test_another_buyer_makes_the_first_line_short_and_checkout_refuses_it(client):
+    guest = await demo(client)
+    owner = await uid(guest["email"])
+    assert (await another_buyer(client)).status_code == 409  # an empty cart
+    [para] = await rows(*PARA10, owner=owner)
+    [ibu] = await rows("Meds Pharmacy", "Ibuprofen 200 mg", "10 tablets", owner=owner)
+    await add(client, para, 3)
+    await add(client, ibu, 2)
+    hit, other = ibu, para  # the first line as the cart lists it: Ibuprofen before Paracetamol
+    assert [ln["stockId"] for ln in (await client.get("/api/cart")).json()["lines"]] == [ibu, para]
+    before = await quantities()
+    r = await another_buyer(client)
+    assert r.status_code == 200, r.text
+    lines = {ln["stockId"]: ln for ln in r.json()["lines"]}
+    assert lines[hit]["available"] == lines[hit]["quantity"] - 1 and r.json()["fits"] is False
+    assert lines[other]["available"] >= lines[other]["quantity"]
+    after = await quantities()
+    assert {k for k in after if after[k] != before[k]} == {uuid.UUID(hit)}  # one row: the guest's own
+    r = await buy(client)
+    assert r.status_code == 409 and r.json()["code"] == "out_of_stock"
+    assert [ln["stockId"] for ln in r.json()["lines"]] == [hit]
+    async with session_factory() as s:
+        await assert_never_oversold(s)
+
+
+async def test_another_buyer_on_a_short_line_touches_nothing_held(client):
+    """Review focus 5: the shelf has less than the line already; the stock never goes negative or under what is held."""
+    guest = await demo(client)
+    owner = await uid(guest["email"])
+    [para] = await rows(*PARA10, owner=owner)
+    await add(client, para, 4)
+    assert (await buy(client)).status_code == 201  # an unpaid order now holds 4 of the guest's 30
+    async with session_factory() as s:
+        await s.execute(update(Stock).where(Stock.id == uuid.UUID(para)).values(quantity=5))  # 1 left
+        await s.commit()
+    await add(client, para, 3)  # wants 3, 1 left: already short
+    r = await another_buyer(client)
+    assert r.status_code == 200 and r.json()["lines"][0]["available"] == 1
+    assert (await quantities())[uuid.UUID(para)] == 5  # not raised to fit 3 − 1, not lowered under what is held
+    async with session_factory() as s:
+        await s.execute(update(Stock).where(Stock.id == uuid.UUID(para)).values(quantity=4))  # 0 left
+        await s.commit()
+    r = await another_buyer(client)
+    assert r.status_code == 200 and r.json()["lines"][0]["available"] == 0
+    assert (await quantities())[uuid.UUID(para)] == 4
+    async with session_factory() as s:
+        held = await s.scalar(select(func.sum(OrderItem.quantity)).join(Order, Order.id == OrderItem.order_id)
+                              .where(Order.user_id == owner, Order.payment_status == "unpaid", OrderItem.stock_id == uuid.UUID(para)))
+        assert held == 4
+        await assert_never_oversold(s)
+
+
+async def test_another_buyer_never_touches_a_shelf_that_is_not_the_guests(client):
+    """Even a cart line forged onto the shared shelves or another guest's: only the guest's own row may change."""
+    await demo(client)
+    async with from_ip("10.0.0.7") as other:
+        b = await demo(other)
+    guest = (await client.get("/api/auth/session")).json()
+    me, them = await uid(guest["email"]), await uid(b["email"])
+    [shared], [theirs] = await rows(*PARA10), await rows(*PARA10, owner=them)
+    before = await quantities()
+    async with session_factory() as s:
+        s.add_all([CartItem(user_id=me, stock_id=uuid.UUID(shared), quantity=3),
+                   CartItem(user_id=me, stock_id=uuid.UUID(theirs), quantity=3)])
+        await s.commit()
+    assert (await another_buyer(client)).status_code == 409  # no line on the guest's own shelves
+    assert await quantities() == before

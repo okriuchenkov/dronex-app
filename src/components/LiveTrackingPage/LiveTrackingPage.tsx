@@ -192,7 +192,7 @@ export const LiveTrackingPage = ({ orderId }: { orderId: string }) => {
       <ConfirmDialog
         open={asking}
         title="Cancel this order?"
-        text={`The drone hasn't taken off yet. You'll get a full refund of $${(found.amount - (found.discount ?? 0) + found.taxes).toFixed(2)}.`}
+        text={`The drone hasn't taken off yet. You'll get a full refund of $${((found.goods ?? 0) + found.amount - (found.discount ?? 0) + found.taxes).toFixed(2)}.`}
         confirm="Cancel order"
         keep="Keep order"
         busy={cancelling}

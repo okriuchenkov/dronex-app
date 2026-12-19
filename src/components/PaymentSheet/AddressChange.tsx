@@ -1,6 +1,6 @@
 import { useState } from 'react';
 
-import { ApiError, changeAddress, quoteDelivery, useApi, type AddressSuggestion, type Order } from '@/api';
+import { ApiError, changeAddress, quote, quoteDelivery, useApi, type AddressSuggestion, type Order } from '@/api';
 
 import { AddressField } from '../AddressField/AddressField';
 import { Button } from '../Button/Button';
@@ -42,7 +42,7 @@ export const AddressChange = ({ order, busy, setBusy, onSaved, onChanged, onKeep
   }
 
   const price = next.data;
-  const old = { amount: order.amount, taxes: order.taxes, total: order.amount + order.taxes };
+  const old = quote(order); // its shop's delivery quote below has no goods: they stay the same, so both totals add them
   const min = (m: number) => `${m} min`;
 
   return (
@@ -58,10 +58,11 @@ export const AddressChange = ({ order, busy, setBusy, onSaved, onChanged, onKeep
         <>
           <dl className={s.cmp}>
             <div className={s.head}><span /><span>Now</span><span>New</span></div>
+            {old.goods > 0 && <div><dt>Goods</dt><dd>{usd(old.goods)}</dd><dd>{usd(old.goods)}</dd></div>}
             <div><dt>Delivery</dt><dd>{usd(old.amount)}</dd><dd>{usd(price.amount)}</dd></div>
             <div><dt>Taxes</dt><dd>{usd(old.taxes)}</dd><dd>{usd(price.taxes)}</dd></div>
             <div><dt>Flight time</dt><dd>{min(order.etaMinutes)}</dd><dd>{min(price.etaMinutes)}</dd></div>
-            <div><dt>Total</dt><dd>{usd(old.total)}</dd><dd>{usd(price.total)}</dd></div>
+            <div><dt>Total</dt><dd>{usd(old.total)}</dd><dd>{usd((Math.round(old.goods * 100) + Math.round(price.total * 100)) / 100)}</dd></div>
           </dl>
           {price.takeoffInMinutes > 0 && <WaitingLine minutes={price.takeoffInMinutes} />}
         </>

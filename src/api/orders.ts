@@ -42,10 +42,13 @@ export function uahTotal(order: Order, promo?: Promo): number | undefined {
 }
 
 // Integer cents, the discount rounded half up like the server's Decimal (a float here is off by a cent on exact halves).
+// The total is what the server charges (payments.total_usd): goods + delivery − discount (on delivery only) + taxes.
 export function quote(order: Order, promo?: Promo): Quote {
+  const goods = order.goods ?? 0;
   const ac = Math.round(order.amount * 100);
   const dc = Math.floor((ac * (promo?.discountPercent ?? 0) + 50) / 100);
-  return { amount: order.amount, discount: dc / 100, taxes: order.taxes, total: (ac - dc + Math.round(order.taxes * 100)) / 100 };
+  const total = (Math.round(goods * 100) + ac - dc + Math.round(order.taxes * 100)) / 100;
+  return { goods, amount: order.amount, discount: dc / 100, taxes: order.taxes, total };
 }
 
 export function matchesQuery(order: Order, query: string): boolean {

@@ -4,8 +4,9 @@ export type OrderStatus = 'awaiting_payment' | 'payment_pending' | 'in_progress'
 export type Category = 'clothes' | 'food' | 'animals' | 'medicine' | 'electronics';
 export type Stage = 'accepted' | 'sent' | 'arriving' | 'delivered';
 export interface Order { id: string; trackingNumber: string; shop: string; category: Category; status: OrderStatus;
-  createdAt: string; paidAt?: string | null; eta?: string | null; address: string; amount: number; taxes: number; discount?: number; uahPerUsd?: string; shopId: string; version: number; etaMinutes: number; drone?: string | null; departsAt?: string | null }
-export interface Quote { amount: number; discount: number; taxes: number; total: number }
+  createdAt: string; paidAt?: string | null; eta?: string | null; address: string; amount: number; taxes: number; discount?: number; uahPerUsd?: string; shopId: string; version: number; etaMinutes: number; drone?: string | null; departsAt?: string | null;
+  goods?: number } // M6b: the goods at their checkout prices; 0 or absent for a delivery-only order
+export interface Quote { goods: number; amount: number; discount: number; taxes: number; total: number }
 export interface NewCardInput { holder: string; number: string; exp: string; cvv: string }
 export interface Promo { id: string; shop: string; title: string; discountPercent: number; validFrom: string; validTo: string; logo: string; used?: boolean }
 export interface Notice { id: string; title: string; body: string; createdAt: string; read: boolean; orderId?: string }

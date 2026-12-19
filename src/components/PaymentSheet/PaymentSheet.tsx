@@ -166,6 +166,7 @@ const PaymentForm = ({ order: first, promo, onPaid, onClose, busy, setBusy, edit
       </Link>
 
       <dl className={s.totals}>
+        {q.goods > 0 && <div><dt>Goods:</dt><dd>{usd(q.goods)}</dd></div>}
         <div><dt>Amount:</dt><dd>{usd(q.amount)}</dd></div>
         {q.discount > 0 && <div><dt>Discount:</dt><dd>−{usd(q.discount)}</dd></div>}
         <div><dt>Taxes:</dt><dd>{usd(q.taxes)}</dd></div>
