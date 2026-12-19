@@ -122,6 +122,9 @@ class Order(Base):
     held_until: Mapped[datetime | None] = _ts(nullable=True)  # M6b: an unpaid order holds its goods until then
     # Read-only (fleet.launch sets drone_id and drone both): a writable one would reorder the flush's INSERTs
     drone: Mapped[Drone | None] = relationship(lazy="selectin", viewonly=True)
+    # M6b: the lines (none for a delivery-only order); the database deletes them with the order
+    items: Mapped[list["OrderItem"]] = relationship(lazy="selectin", passive_deletes=True,
+                                                    order_by=lambda: (OrderItem.product, OrderItem.variant))
 
 
 class Card(Base):

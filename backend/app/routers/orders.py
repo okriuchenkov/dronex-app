@@ -1,9 +1,7 @@
 import asyncio
 import logging
 import math
-import random
 import re
-import string
 import uuid
 from dataclasses import asdict
 from datetime import datetime, timedelta
@@ -30,16 +28,25 @@ log = logging.getLogger(__name__)
 
 
 class OrderIn(Api):  # amount, status, paidAt, durationS, route and the like are ignored: pydantic drops extras
-    shop_id: str
+    shop_id: str | None = None  # M6b: none = the cart's shop and goods; a shop = the delivery-only order (until Task 11)
     address: AddressIn
 
 
 class QuoteOut(Api):
+    goods: float = 0  # the cart's goods at today's prices; 0 for a delivery-only quote
     amount: float
     taxes: float
-    total: float
+    total: float  # goods + amount + taxes
     eta_minutes: int
     takeoff_in_minutes: int  # an estimate (no lock): 0 = a drone is free, it leaves after the usual 30 s
+
+
+class OrderLineOut(Api):  # a line of an order: the product, variant and price of its checkout
+    stock_id: str
+    product: str
+    variant: str
+    unit_price: float
+    quantity: int
 
 
 class OrderOut(Api):
@@ -61,6 +68,9 @@ class OrderOut(Api):
     version: int  # goes up when the content changes (the address): pay with the version the user saw
     eta_minutes: int  # flight time of the current address, rounded like QuoteOut.eta_minutes
     uah_per_usd: str  # the invoice's rate: the client shows ₴ = round half up (cents × rate), kopiyky as mono is asked
+    goods: float = 0  # M6b: the lines' total at their checkout prices; 0 for a delivery-only order
+    held_until: datetime | None = None  # M6b: an unpaid order holds its goods until then
+    lines: list[OrderLineOut] = []
 
 
 def out(o: Order, shop: Shop) -> OrderOut:
@@ -71,45 +81,53 @@ def out(o: Order, shop: Shop) -> OrderOut:
         eta=orders.eta(o, now), drone=o.drone and o.drone.code,
         departs_at=o.departs_at if o.payment_status == "paid" else None, address=o.address, amount=o.amount, taxes=o.taxes,
         discount=o.discount, version=o.version, eta_minutes=max(1, math.ceil(o.duration_s / 60)),
-        uah_per_usd=str(payments.uah_rate()))
+        uah_per_usd=str(payments.uah_rate()), goods=o.goods_total,
+        held_until=o.held_until if o.payment_status == "unpaid" else None,
+        lines=[OrderLineOut(stock_id=str(i.stock_id), product=i.product, variant=i.variant, unit_price=i.unit_price,
+                       quantity=i.quantity) for i in o.items])
 
 
 @router.post("/quote")
 async def quote(body: OrderIn, user: CurrentUser, db: SessionDep) -> QuoteOut:
-    _shop, amount, taxes, duration, _route = await plan(db, body.shop_id, body.address)
-    return QuoteOut(amount=amount, taxes=taxes, total=amount + taxes, eta_minutes=max(1, math.ceil(duration / 60)),
+    """{address}: the cart's goods and its shop's delivery; takes nothing. {shopId, address}: delivery only."""
+    shop_id, goods = body.shop_id, Decimal(0)
+    if shop_id is None:
+        c = await order_actions.cart_to_buy(db, user)
+        shop_id, goods = c.shop.id, Decimal(str(c.goods_total))
+    _shop, amount, taxes, duration, _route = await plan(db, shop_id, body.address)
+    return QuoteOut(goods=goods, amount=amount, taxes=taxes, total=goods + amount + taxes,
+                    eta_minutes=max(1, math.ceil(duration / 60)),
                     takeoff_in_minutes=await fleet.takeoff_in_minutes(db, user, duration, clock.now()))
 
 
 async def replay(db: SessionDep, user, key: uuid.UUID, body: OrderIn) -> OrderOut | None:
     """The order this user already made with this key (the same details), None if there is none; other details: 409."""
-    row = (await db.execute(select(Order, Shop).join(Shop).where(Order.user_id == user.id,
-                                                                 Order.idempotency_key == key))).first()
-    if not row:
-        return None
-    o, shop = row
-    a = body.address
-    if (str(o.shop_id), o.lng, o.lat) != (body.shop_id.lower(), a.lng, a.lat):
-        raise ApiError(409, "This order was already created with other details")
-    return out(o, shop)
+    o = await order_actions.replay(db, user, key, body.address, body.shop_id)
+    return o and out(o, await db.get(Shop, o.shop_id))
+
+
+# Orders made per hour, both shapes; refused checkouts and replays count. Without it one account could keep the
+# shared shelves held by checking out and never paying.
+CHECKOUT = Rule("checkout", 20, timedelta(hours=1))
+CHECKOUT_IP = Rule("checkout_ip", 60, timedelta(hours=1), per_ip=True)
 
 
 @router.post("", status_code=201)
-async def create(body: OrderIn, user: CurrentUser, db: SessionDep,
+async def create(body: OrderIn, request: Request, user: CurrentUser, db: SessionDep,
                  idempotency_key: Annotated[uuid.UUID | None, Header()] = None) -> OrderOut:
-    """Idempotency-Key (optional): the same key from the same user gives back the order it made, never a second one."""
+    """{address}: the checkout of the cart (order_actions.checkout). {shopId, address}: a delivery-only order.
+    Idempotency-Key (optional): the same key from the same user gives back the order it made, never a second one."""
+    await limits.hit(db, [(CHECKOUT, str(user.id)), (CHECKOUT_IP, client_ip(request))])  # commits; before any lock
+    if body.shop_id is None:
+        order = await order_actions.checkout(db, user, body.address, idempotency_key)
+        return out(order, await db.get(Shop, order.shop_id))
     if idempotency_key and (again := await replay(db, user, idempotency_key, body)):
         return again
     shop, amount, taxes, duration, route = await plan(db, body.shop_id, body.address)
-    for _ in range(5):  # ~6e11 numbers: a collision is practically impossible, the unique index is the backstop
-        track = "DX" + "".join(random.choices(string.digits, k=9)) + "".join(random.choices(string.ascii_uppercase, k=2))
-        if not await db.scalar(select(Order.id).where(Order.tracking_number == track)):
-            break
-    else:
-        raise ApiError(503, "Try again")
+    track = await order_actions.tracking_number(db)
     order = Order(user_id=user.id, shop_id=shop.id, tracking_number=track, address=body.address.label,
                   lng=body.address.lng, lat=body.address.lat, amount=amount, taxes=taxes, discount=0,
-                  route=route, duration_s=duration, idempotency_key=idempotency_key)
+                  route=route, duration_s=duration, idempotency_key=idempotency_key, items=[])
     try:
         async with db.begin_nested():  # a savepoint: a full rollback() would expire `user` and break the session
             db.add(order)
