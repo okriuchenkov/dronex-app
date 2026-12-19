@@ -69,6 +69,5 @@ so a single run's percentage is good to about ±2 cases.
 
 ## Not counted, seen in the answers
 
-- `en-payment` answers "using demo_seed": the raw payment provider of the seed data reaches the user. A label for
-  providers would fix it.
+- `en-payment` answers "using demo_seed": the raw payment provider reaches the user (#316).
 - Times keep the US "10:00 AM" form in Russian and Ukrainian answers.
