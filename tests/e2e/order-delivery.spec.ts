@@ -17,7 +17,7 @@ async function pickStore(page: Page, name: string) {
 
 // Tests that create orders use a fresh user: the demo is shared by every test, and the home, promo and payment
 // tests count and pay its orders.
-test('a user orders a delivery: price and ETA from the API, the order awaits payment', async ({ page }) => {
+test('a user orders a delivery: price and ETA from the API, the order awaits payment', { tag: '@screens' }, async ({ page }) => {
   await signUp(page);
   await page.goto('/home');
   await expect(page.getByRole('link', { name: 'Order delivery' })).toBeVisible();
@@ -105,7 +105,7 @@ test('summary: change the address and go back', async ({ page }) => {
   await expect(page).toHaveURL('/home');
 });
 
-test('Times Square is out of the zone: the error sits under the field', async ({ page }) => {
+test('Times Square is out of the zone: the error sits under the field', { tag: '@screens' }, async ({ page }) => {
   await page.route('**/api/addresses/suggest*', (r) =>
     r.fulfill({ json: [{ label: '1560 Broadway, Times Square, New York', lng: -73.9855, lat: 40.758 }] }));
   await pickStore(page, 'American Eagle');
@@ -123,7 +123,7 @@ test('Times Square is out of the zone: the error sits under the field', async ({
   await expect(page.getByText("We don't deliver there yet")).toBeHidden();
 });
 
-test('address search error and nothing found', async ({ page }) => {
+test('address search error and nothing found', { tag: '@screens' }, async ({ page }) => {
   let fail = true;
   await page.route('**/api/addresses/suggest*', (r) => (fail ? r.fulfill({ status: 500, json: { message: 'boom' } }) : r.continue()));
   await pickStore(page, 'American Eagle');

@@ -10,7 +10,7 @@ async function openSheet(page: import('@playwright/test').Page, trackingNumber: 
   return page.getByRole('dialog', { name: 'Payment' });
 }
 
-test('mono: sheet → mono page → "Confirming payment…" → tracking with takeoff countdown', async ({ page }) => {
+test('mono: sheet → mono page → "Confirming payment…" → tracking with takeoff countdown', { tag: '@screens' }, async ({ page }) => {
   await signUp(page);
   const order = await newOrder(page);
   const sheet = await openSheet(page, order.trackingNumber);
@@ -65,7 +65,7 @@ test('mono with a promo: the ₴ in the sheet is the invoice amount', async ({ p
   await expect(page.getByRole('heading', { name: `Pay ${shown} UAH` })).toBeVisible();
 });
 
-test('mono declined: "Payment didn\'t go through" and Pay again', async ({ page }) => {
+test('mono declined: "Payment didn\'t go through" and Pay again', { tag: '@screens' }, async ({ page }) => {
   await signUp(page);
   const order = await newOrder(page);
   const sheet = await openSheet(page, order.trackingNumber);
@@ -78,7 +78,7 @@ test('mono declined: "Payment didn\'t go through" and Pay again', async ({ page 
   await expect(page.getByRole('dialog', { name: 'Payment' })).toBeVisible();
 });
 
-test('demo card: paid at once, cancel before takeoff → Cancelled, both transactions in the history', async ({ page }) => {
+test('demo card: paid at once, cancel before takeoff → Cancelled, both transactions in the history', { tag: '@screens' }, async ({ page }) => {
   await signUp(page);
   const card = await newCard(page);
   const order = await newOrder(page);
@@ -152,7 +152,7 @@ test('mono payment shows $ and ₴; no cancel button after takeoff', async ({ pa
   await expect(row).toContainText('Paid');
 });
 
-test('transactions: empty, error with Try again, menu entry', async ({ page }) => {
+test('transactions: empty, error with Try again, menu entry', { tag: '@screens' }, async ({ page }) => {
   await signUp(page);
   let release = () => {};
   const held = new Promise<void>((r) => (release = r));

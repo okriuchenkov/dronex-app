@@ -22,7 +22,7 @@ process.env.PW_API_URL = apiUrl;
 process.env.PW_PROXY_SECRET ||= randomUUID();
 const proxySecret = process.env.PW_PROXY_SECRET;
 
-// Mobile-only app: browser tests run at the design width (375 px) in both themes.
+// Mobile-only app: browser tests run at the design width (375 px), in the dark theme; the ones with screenshots in the light one too.
 const mobile = { ...devices['iPhone 13 Mini'], browserName: 'chromium' as const, viewport: { width: 375, height: 812 } };
 
 export default defineConfig({
@@ -33,7 +33,8 @@ export default defineConfig({
   globalTeardown: './tests/e2e/global-teardown.ts',
   projects: [
     { name: 'dark', testDir: './tests/e2e', grepInvert: /@demo-writes/, use: { ...mobile, colorScheme: 'dark' } },
-    { name: 'light', testDir: './tests/e2e', grepInvert: /@demo-writes/, use: { ...mobile, colorScheme: 'light' } },
+    // Logic does not depend on the theme: the light theme runs only the tests that take screenshots (shot() in tests/helpers.ts checks the tag).
+    { name: 'light', testDir: './tests/e2e', grep: /@screens/, grepInvert: /@demo-writes/, use: { ...mobile, colorScheme: 'light' } },
     { name: 'unit', testDir: './tests/unit' },
     // Tests that change the shared demo account (e.g. pay its order): once, after every test that reads it.
     { name: 'demo-writes', testDir: './tests/e2e', grep: /@demo-writes/, dependencies: ['dark', 'light'], use: { ...mobile, colorScheme: 'dark' } },
@@ -84,9 +85,12 @@ export default defineConfig({
       env: { MONO_STUB_PORT: String(monoPort), MONO_TOKEN: monoToken },
     },
     {
-      command: `npm run dev -- --port ${port}`,
+      // The built app, as in production: no per-route compile and no doubled dev effects. PW_DEV=1 runs `next dev` instead (debugging).
+      // CI builds in its own step (ci.yml), so it only starts the server here.
+      command: process.env.PW_DEV ? `npm run dev -- --port ${port}` : `${process.env.CI ? '' : 'npm run build && '}npm run start -- --port ${port}`,
       url,
       reuseExistingServer: !process.env.CI,
+      timeout: 180_000,
       // No Mapbox token so tests never touch the network.
       env: { API_URL: apiUrl, PROXY_SECRET: proxySecret, NEXT_PUBLIC_MAPBOX_TOKEN: '' },
     },

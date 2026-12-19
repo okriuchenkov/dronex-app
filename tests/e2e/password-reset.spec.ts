@@ -14,7 +14,7 @@ async function requestLink(page: Page, email: string): Promise<string> {
   return url.pathname + url.hash;
 }
 
-test('reset password by e-mail link', async ({ page }) => {
+test('reset password by e-mail link', { tag: '@screens' }, async ({ page }) => {
   const user = await signUp(page);
   const link = await requestLink(page, user.email);
   const token = link.split('#token=')[1];
@@ -76,7 +76,7 @@ test('Back from Return shows the new password screen again', async ({ page }) =>
   await expect(page.getByText('Remembered the password')).toBeVisible(); // not the sign-in screen under this address
 });
 
-test('used link shows invalid state', async ({ page }) => {
+test('used link shows invalid state', { tag: '@screens' }, async ({ page }) => {
   const user = await signUp(page);
   const link = await requestLink(page, user.email);
   await page.goto(link);

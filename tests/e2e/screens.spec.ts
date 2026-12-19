@@ -26,7 +26,7 @@ const screens = [
 ];
 
 for (const { path, text, session } of screens) {
-  test(`screen ${path}`, async ({ page }) => {
+  test(`screen ${path}`, { tag: '@screens' }, async ({ page }) => {
     if (session) await loginAs(page);
     await page.route('**/api/notices/read', (route) => route.fulfill({ status: 204 })); // opening /notifications must not read the shared demo's notice
     await page.clock.install({ time: new Date('2026-06-01T10:00:00') }); // flows normally; fixed start keeps times on the screenshots stable

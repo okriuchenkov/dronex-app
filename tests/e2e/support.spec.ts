@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 
 import { loginAs, shot } from '../helpers';
 
-test('menu leads to the AI chat placeholder with a disabled input', async ({ page }) => {
+test('menu leads to the AI chat placeholder with a disabled input', { tag: '@screens' }, async ({ page }) => {
   await loginAs(page);
   await page.goto('/home');
   await page.getByRole('button', { name: 'Menu' }).click();
@@ -16,7 +16,7 @@ test('menu leads to the AI chat placeholder with a disabled input', async ({ pag
   await shot(page, 'support');
 });
 
-test('rate us: pick stars with the keyboard, submit, thank you, reopen shows the saved rating, Esc closes', async ({ page }) => {
+test('rate us: pick stars with the keyboard, submit, thank you, reopen shows the saved rating, Esc closes', { tag: '@screens' }, async ({ page }) => {
   await loginAs(page);
   await page.goto('/home');
   await expect(page.getByRole('button', { name: 'Pay FD554385773PW' })).toBeVisible(); // home list under the dialog has loaded
