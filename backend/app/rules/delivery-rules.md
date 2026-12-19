@@ -18,7 +18,7 @@ When you check out, Dronex holds the goods of your order for 15 minutes, so nobo
 
 ## Out of stock
 
-When goods run out, Dronex refuses with "Some items are no longer available" and lists the lines that do not fit. At checkout nothing is taken and the cart stays as it was. At payment the order stays unpaid and nothing is charged. The "Back to the cart" button cancels that unpaid order and puts its lines that are still available back into the cart, each at most what is left. Lines with nothing left are dropped.
+When goods run out, Dronex refuses with "Some items are no longer available" and lists the lines that do not fit. At checkout nothing is taken and the cart stays as it was. At payment the order stays unpaid and nothing is charged. The "Back to the cart" button cancels that unpaid order and puts its lines that are still available back into your cart, replacing what is in the cart now, each at most what is left. Lines with nothing left are dropped.
 
 ## Cancelling an unpaid order
 
