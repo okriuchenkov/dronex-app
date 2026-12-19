@@ -54,7 +54,7 @@ export async function newCard(page: Page): Promise<{ id: string; last4: string }
 export interface TestOrder { id: string; trackingNumber: string; shop: string; goods: number; amount: number; taxes: number }
 
 // An order is made only from the cart. If the cart is empty, one pack of the shop's deepest product (the most shelf rows, then the
-// cheapest, then by name: always the same one) goes in, from the row with the most left so the shared shelves last the run.
+// cheapest, then by name: always the same one) goes in, in its cheapest variant that has stock (then the variants' order).
 // A cart that already has lines is checked out as it is: `shopName`, when given, must be its shop.
 const deepest = new Map<string, string>();
 
@@ -71,7 +71,7 @@ async function stockCart(page: Page, shopName: string): Promise<void> {
   }
   const offers = (await detail(deepest.get(shopName)!)).filter((o) => o.available > 0);
   if (!offers.length) throw new Error(`the shelves of ${shopName} are empty`);
-  const best = offers.reduce((a, b) => (b.available > a.available ? b : a));
+  const best = offers.reduce((a, b) => (b.price < a.price ? b : a)); // the cheapest, then the first in the variants' order: the same row every run while it has stock
   expect((await page.request.post('/api/cart/items', { data: { stockId: best.stockId, quantity: 1 } })).status()).toBe(200);
 }
 
@@ -144,7 +144,7 @@ export function planOrder(orderId: string, departsInS: number, flightS: number):
   execFileSync('uv', ['run', '--quiet', '--directory', 'backend', 'python', '../tests/e2e/e2e_db.py', 'plan', orderId, String(departsInS), String(flightS)]);
 }
 
-interface Offer { stockId: string; shop: { name: string } }
+interface Offer { stockId: string; shop: { name: string }; price: number }
 
 // The cart of the signed-in user gets a product, through the API: the shelf row of (product, variant, shop) as this user sees it (a demo has its own).
 export async function addToCart(page: Page, product: string, variant: string, shop: string, quantity = 1): Promise<void> {

@@ -6,6 +6,7 @@ import subprocess
 import sys
 import uuid
 from datetime import timedelta
+from decimal import ROUND_HALF_UP, Decimal
 
 import pytest
 from sqlalchemy import delete, func, select, text, update
@@ -168,6 +169,8 @@ async def test_cancel_of_goods_with_a_promo_refunds_everything_paid(client, cloc
     assert r.status_code == 200, r.text
     order = await row(o)
     assert order.goods_total > 0 and order.discount > 0
+    assert order.discount == (order.amount * Decimal("0.20")).quantize(Decimal("0.01"), ROUND_HALF_UP)  # delivery only
+    assert order.discount != ((order.goods_total + order.amount) * Decimal("0.20")).quantize(Decimal("0.01"), ROUND_HALF_UP)
     total = float(order.goods_total + order.amount - order.discount + order.taxes)
     assert total != float(order.goods_total + order.amount + order.taxes)
     r = await press(client, await propose_cancel(o))
