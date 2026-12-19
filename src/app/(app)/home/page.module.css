@@ -56,3 +56,27 @@
 
 .askText b { font: 700 17px var(--font-heading), sans-serif; }
 .askText small { margin-top: 2px; color: var(--color-text-secondary); font-size: 14px; }
+
+/* Over the tab bar, inside the phone column */
+.toast {
+  position: fixed;
+  bottom: calc(88px + env(safe-area-inset-bottom));
+  left: 50%;
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  box-sizing: border-box;
+  width: min(100% - 24px, 406px);
+  margin: 0;
+  padding: 14px 12px;
+  transform: translateX(-50%);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-m);
+  background: var(--color-surface-2);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 35%);
+  color: var(--color-text);
+  font-size: 15px;
+}
+
+.toast > :first-child { flex: none; color: var(--color-success); }

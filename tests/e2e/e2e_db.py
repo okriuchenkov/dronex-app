@@ -6,6 +6,7 @@ Run from backend/ (`uv run --directory backend python ../tests/e2e/e2e_db.py url
   event <order-id> <at> <wind|hold> <delay-s> — give the order one flight event (the generator draws none at a tiny FLIGHT_SCALE);
   plan <order-id> <departs-in-s> <flight-s> — set the paid order's takeoff (from now, may be negative) and flight time, no events
     (a breakdown can only move an order when the fleet's busy times are minutes apart, but flights here last under a second);
+  hold <order-id> <seconds-left> — set the unpaid order's hold to end that long from now (negative: it ended);
   drop  — drop it (global teardown, so bases of removed worktrees do not pile up).
 """
 import asyncio
@@ -68,6 +69,15 @@ elif sys.argv[1:2] == ["plan"] and len(sys.argv) == 5:
         await c.close()
 
     asyncio.run(plan())
+elif sys.argv[1:2] == ["hold"] and len(sys.argv) == 4:
+    _, oid, left = sys.argv[1:]
+
+    async def hold() -> None:
+        c = await asyncpg.connect(base.set(drivername="postgresql", database=NAME).render_as_string(hide_password=False))
+        await c.execute("UPDATE orders SET held_until = now() + $1 * interval '1 second' WHERE id = $2::uuid", float(left), oid)
+        await c.close()
+
+    asyncio.run(hold())
 elif sys.argv[1:] == ["drop"]:
     asyncio.run(admin(DROP))
 else:

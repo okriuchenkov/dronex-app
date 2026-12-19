@@ -1,6 +1,5 @@
 'use client';
 
-import Image from 'next/image';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
@@ -15,6 +14,7 @@ import { Icon } from '../Icon/Icon';
 import { LoadError } from '../LoadError/LoadError';
 import { categoryIcon, categoryName } from '../ParcelCard/ParcelCard';
 import { Problem } from '../Problem/Problem';
+import { RefusalList } from '../RefusalList/RefusalList';
 import { Spinner } from '../Spinner/Spinner';
 import { WaitingLine } from '../WaitingLine/WaitingLine';
 import s from './CheckoutPage.module.css';
@@ -133,39 +133,34 @@ export const CheckoutPage = () => {
                 </div>
 
                 {refused.length > 0 && (
-                  <section className={s.refuse} aria-labelledby="refusal">
-                    <div className={s.refuseHead}>
-                      <Icon src="/icons/alert.svg" size={24} />
-                      <div>
-                        <b id="refusal">Some products are not available</b>
-                        <span>Nothing was reserved and you were not charged. The rest of your cart is unchanged.</span>
-                      </div>
-                    </div>
-                    {refused.map((r) => {
-                      const line = cart.lines.find((l) => l.stockId === r.stockId);
-                      return (
-                        <div key={r.stockId} className={s.failed}>
-                          <div className={s.failedHead}>
-                            <span className={s.photo}>{line && <Image src={line.image} alt="" fill sizes="48px" />}</span>
-                            <span className={s.grow}><b>{r.product}</b><small>{r.variant}</small></span>
-                          </div>
-                          <p className={s.asked}>You asked for {r.requested}. <b>{r.available ? `Only ${r.available} left.` : 'Out of stock.'}</b></p>
-                          <div className={s.fixes}>
-                            {r.available > 0 && (
-                              <button type="button" className={`${s.fix} ${s.primary}`} disabled={!!fixing} onClick={() => fix(r, false)}>
-                                {fixing === r.stockId ? 'Setting…' : `Set to ${r.available}`}
-                              </button>
-                            )}
-                            <button type="button" className={s.fix} disabled={!!fixing} onClick={() => fix(r, true)}>Remove</button>
-                          </div>
+                  <RefusalList
+                    title="Some products are not available"
+                    text="Nothing was reserved and you were not charged. The rest of your cart is unchanged."
+                    lines={refused.map((r) => ({
+                      id: r.stockId,
+                      image: cart.lines.find((l) => l.stockId === r.stockId)?.image,
+                      product: r.product,
+                      variant: r.variant,
+                      requested: r.requested,
+                      available: r.available,
+                      actions: (
+                        <div className={s.fixes}>
+                          {r.available > 0 && (
+                            <button type="button" className={`${s.fix} ${s.primary}`} disabled={!!fixing} onClick={() => fix(r, false)}>
+                              {fixing === r.stockId ? 'Setting…' : `Set to ${r.available}`}
+                            </button>
+                          )}
+                          <button type="button" className={s.fix} disabled={!!fixing} onClick={() => fix(r, true)}>Remove</button>
                         </div>
-                      );
-                    })}
-                    {fixFailed && <p role="alert" className={s.fixError}>Couldn’t update the cart. Try again.</p>}
-                    {fine.length > 0 && (
-                      <p className={s.fine}>{fine.length} other line{fine.length === 1 ? ' is' : 's are'} fine: {fine.map((l) => `${l.product} · ${l.variant}`).join(', ')}.</p>
-                    )}
-                  </section>
+                      ),
+                    }))}
+                    footer={<>
+                      {fixFailed && <p role="alert" className={s.fixError}>Couldn’t update the cart. Try again.</p>}
+                      {fine.length > 0 && (
+                        <p className={s.fine}>{fine.length} other line{fine.length === 1 ? ' is' : 's are'} fine: {fine.map((l) => `${l.product} · ${l.variant}`).join(', ')}.</p>
+                      )}
+                    </>}
+                  />
                 )}
 
                 {quote.error ? <Problem title="Couldn’t calculate the price." onRetry={quote.reload} /> : (

@@ -1,4 +1,5 @@
 import Image from 'next/image';
+import type { ReactNode } from 'react';
 
 import { Icon } from '../Icon/Icon';
 import s from './ParcelCard.module.css';
@@ -28,7 +29,7 @@ interface ParcelCardProps {
   action: keyof typeof actionIcon;
   onAction: () => void;
   disabled?: boolean;
-  note?: string; // a muted second line, e.g. "Waiting for a drone"
+  note?: ReactNode; // a second line, e.g. "Waiting for a drone" or the hold note
 }
 
 export const ParcelCard = ({ category, shop, trackingNumber, meta, metaKind, action, onAction, disabled, note }: ParcelCardProps) => (
@@ -42,7 +43,7 @@ export const ParcelCard = ({ category, shop, trackingNumber, meta, metaKind, act
         <span className={s.number}>{trackingNumber}</span>
         <span className={metaKind === 'time' ? s.time : s.date}>{meta}</span>
       </p>
-      {note && <p className={s.note}>{note}</p>}
+      {note && <div className={s.note}>{note}</div>}
     </div>
     <button
       type="button"

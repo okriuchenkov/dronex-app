@@ -69,7 +69,7 @@ export const PaymentResultPage = ({ orderId }: { orderId: string }) => {
           <Button onClick={() => setPaying(true)}>Pay ${quote(order).total.toFixed(2)}</Button>
           <Link href="/home" className={s.back}>Back to home</Link>
         </div>
-        {paying && <PaymentSheet order={order} open onClose={() => setPaying(false)} onPaid={() => router.replace(`/track/${orderId}`)} />}
+        {paying && <PaymentSheet order={order} open onClose={() => setPaying(false)} onPaid={() => router.replace(`/track/${orderId}`)} onCancelled={() => router.replace('/home')} />}
       </div>
     );
   }

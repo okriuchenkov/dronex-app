@@ -120,6 +120,7 @@ export const PromoPage = ({ orderId }: { orderId?: string }) => {
           open
           onClose={() => setPaying(undefined)}
           onPaid={() => setPaying(undefined)}
+          onCancelled={() => setPaying(undefined)}
         />
       )}
       <TabBar active="promo" />
