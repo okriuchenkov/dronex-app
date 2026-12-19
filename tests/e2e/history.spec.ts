@@ -45,8 +45,11 @@ test('months, sticky month, Load more by 10 with focus kept, end of list', { tag
   await shot(page, 'history-end');
 
   // month heading sticks to the top while its cards scroll
+  // (the demo dates are relative to now: on some days too little follows this month to scroll it to the top, so the test
+  // adds room below the list; it scrolls only a few px into the month, which any month's cards cover)
   const april = page.getByRole('heading', { level: 2 }).nth(2);
-  await april.evaluate((e) => window.scrollTo(0, e.getBoundingClientRect().top + window.scrollY + 150));
+  await page.evaluate(() => (document.body.style.paddingBottom = '100vh'));
+  await april.evaluate((e) => window.scrollTo(0, e.getBoundingClientRect().top + window.scrollY + 20));
   await expect.poll(() => april.evaluate((e) => Math.round(e.getBoundingClientRect().top))).toBe(0);
 });
 
