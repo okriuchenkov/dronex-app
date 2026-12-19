@@ -48,7 +48,8 @@ The assistant's read-only tools, for that user only:
 
 - The chat's two actions (change an address, cancel orders) need the user's button on a card. There is no button
   in Claude Desktop, so the proposal tools are not offered at all.
-- Every tool runs in a `SET TRANSACTION READ ONLY` transaction: the database refuses a write even if a tool had a bug.
+- Every tool except `search_rules` runs in a `SET TRANSACTION READ ONLY` transaction: the database refuses a write even
+  if a tool had a bug. `search_rules` is the exception: it opens its own session and only runs SELECTs on the rules table.
 - No tool takes a user id. The user is fixed at start by `DRONEX_MCP_USER`, and every query is filtered by it, so a
   foreign order is "not found".
 - `mcp` is in the `dev` dependency group only. The production image (`uv sync --no-dev`) does not contain it, and

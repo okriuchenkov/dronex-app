@@ -1,7 +1,8 @@
 """MCP server for a developer's computer (dev dependency `mcp`, never in the production image): Claude Desktop or
 Claude Code ask about the orders of one local user, read-only, over stdio (no port). Run: `python -m app.mcp_server`.
 The user is the e-mail in DRONEX_MCP_USER; no tool takes a user. The proposals are not offered: no button outside the
-chat. Every tool runs in a read-only transaction. Details: docs/mcp.md."""
+chat. Every tool but `search_rules` runs in a read-only transaction; `search_rules` opens its own session and only
+SELECTs from the rules table. Details: docs/mcp.md."""
 import asyncio
 import inspect
 import os
