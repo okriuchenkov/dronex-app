@@ -172,7 +172,7 @@ async def test_cancel_of_goods_with_a_promo_refunds_everything_paid(client, cloc
     assert total != float(order.goods_total + order.amount + order.taxes)
     r = await press(client, await propose_cancel(o))
     assert r.status_code == 200, r.text
-    assert r.json()["lines"] == [{"orderId": o, "ok": True, "text": f"${total:.2f} refunded.", "amount": total}]
+    assert r.json()["lines"] == [{"orderId": o, "ok": True, "text": f"${total:.2f} refunded.", "amount": total, "items": None}]
     [refund] = await refunds(o)
     assert float(refund.amount_usd) == total
 
