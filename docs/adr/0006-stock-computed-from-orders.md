@@ -19,7 +19,7 @@ and no cron, PostgreSQL 17, and the project already runs on row locks with a wri
   `quantity − Σ quantity of the lines of holding orders` (`stock.available`). An order holds its goods when it is
   `paid` or `pending`, or `unpaid` with `now < held_until` (`stock.holding`, the one place the rule is written).
 - **Taking or prolonging locks; giving back does not.** Checkout (`order_actions.checkout`), the re-arm at the start of
-  every payment (`order_actions.rearm`) and the demo "another buyer" lock the shelf rows they touch in id order
+  every payment of an order that is not yet `pending` (`order_actions.rearm`) and the demo "another buyer" lock the shelf rows they touch in id order
   (`stock.lock`: `ORDER BY id FOR UPDATE`), then read the clock, then count in a separate statement. A cancel, an
   expired hold and a failed or expired mono invoice only change a status or let a time pass: no shelf lock, no release
   step that could run twice or never.
@@ -59,8 +59,10 @@ count), which the parallel tests check directly (`test_checkout.py::test_last_pa
   are still read through the index and then dropped by `holding`.
 - **`quantity` only grows.** It means "delivered to the shop in total", not a number a person would type; the seed's
   top-up is the restock.
-- **A reader may see less than there is, never more.** A count taken without the shelf locks (the cart screen, the
-  product page) can be stale by a hold that just ended. The checkout counts again under the locks.
+- **A screen's count can be stale either way.** The cart (`cart.get`) and the catalog (`catalog.product`) read
+  `stock.available` without a lock, so right after another user's checkout commits a screen can show more than is
+  left, and right after a hold ends, less. That is why `checkout` counts again under the shelf locks and refuses what
+  no longer fits.
 
 ## When to change it
 
@@ -76,7 +78,7 @@ count), which the parallel tests check directly (`test_checkout.py::test_last_pa
 - One more level in the global lock order: the `users` row → the order → shelf rows in id order → the fleet. The cart
   lock is the user row (`FOR NO KEY UPDATE`). The threat model lists every path that takes locks
   ([section "Catalog, cart and stock (M6b)"](../security/threat-model.md#catalog-cart-and-stock-m6b)).
-- Every payment starts with a re-arm in its own short transaction (it commits before the payment takes the order's
+- Every payment (except a mono Pay on an order that is already `pending`, which returns the open invoice) starts with a re-arm in its own short transaction (it commits before the payment takes the order's
   lock and the fleet), so no network call to mono is made while shelf rows are locked
   (`test_mono.py::test_no_shelf_lock_while_mono_creates_the_invoice`).
 - A pending order holds its goods for as long as its mono invoice is open, with no time bound of its own; if mono

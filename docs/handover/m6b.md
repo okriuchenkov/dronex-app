@@ -1,8 +1,9 @@
 # Handover: milestone M6b (catalog, cart and stock)
 
-State as of 2026-12-19: all the M6b code is in `main` (`2767fb1`, #277 the last task). The coordinator's part of the
-production check (section 6) passed on that commit; the owner's part (a mono test payment and a registered account) is
-pending. Spec: [`docs/spec/2026-12-19-m6b-catalog-cart-design.md`](../spec/2026-12-19-m6b-catalog-cart-design.md), plan:
+State as of 2026-12-19: all the M6b code is in `main` (`2767fb1`, #277 the last task). The coordinator's walk on that
+commit (section 6, steps 1–29) found no bug. No payment has been made by anyone in the check yet: the payment steps
+(mono's test card, a registered account, the app's demo card, the refusal at payment) are pending, see "Pending" in
+section 6. Spec: [`docs/spec/2026-12-19-m6b-catalog-cart-design.md`](../spec/2026-12-19-m6b-catalog-cart-design.md), plan:
 [`docs/plans/2026-12-19-m6b-catalog-cart.md`](../plans/2026-12-19-m6b-catalog-cart.md), mockups:
 [`docs/design/m6b/`](../design/m6b/notes.md), decision: [ADR 0006](../adr/0006-stock-computed-from-orders.md), threat
 model: [`docs/security/threat-model.md`](../security/threat-model.md) ("Catalog, cart and stock (M6b)"), photo credits:
@@ -23,7 +24,7 @@ stock and adds to the cart only after the card's button; it never checks out or 
 | #271 M6b.5 🔒 | #292 | `7dcc1b3` | `order_actions.checkout` under shelf locks, `409 out_of_stock`, the checkout limit, goods in `payments.total_usd` |
 | #274 M6b.8 | #293 | `85da888` | Screens: catalog, product, cart |
 | #301 | #302 | `000a613` | `seed_products` locks the shared shelf rows in id order before its upsert (it could deadlock with a multi-line checkout) |
-| #272 M6b.6 🔒 | #304 | `d23e7e2` | `rearm` at the start of every payment, `not_rearmed`, `cancel_unpaid`, `back_to_cart` |
+| #272 M6b.6 🔒 | #304 | `d23e7e2` | `rearm` at the start of every payment (not of a mono Pay on a `pending` order), `not_rearmed`, `cancel_unpaid`, `back_to_cart` |
 | #278 M6b.12 🔒 | #305 | `b32965e` | Assistant tools `find_products`, `get_cart`, `propose_add_to_cart`; the `add_to_cart` action; migration `0019_assistant_add_to_cart`; a plain card and "Open cart" in the chat |
 | #273 M6b.7 🔒 | #314 | `fa28f24` | Seeded orders carry goods lines; `POST /api/cart/another-buyer` |
 | #307 | #319 | `cdcd94e` | One price on a catalog card when all shops ask the same (`toPrice`), the shop category in the cart (`ShopRef.category`), mockup fixes |
@@ -58,7 +59,7 @@ The planned tasks went dev → review → QA, the 🔒 ones on Opus. CI is green
 - **Checkout.** Step 2 is the address, step 3 the totals (goods + delivery + taxes), the takeoff estimate and Confirm.
   All lines or nothing: a refusal names each short line with what is left, stays on step 3, and offers "Set to N" or
   "Remove". A new order holds its goods for 15 minutes (`stock.HOLD`).
-- **Paying.** Every Pay first re-arms the hold in its own short transaction (the order, its shelf rows, the clock); a hold
+- **Paying.** Every Pay (except a mono Pay on an order that is already `pending`, which returns the open invoice's page) first re-arms the hold in its own short transaction (the order, its shelf rows, the clock); a hold
   that ended is counted again and may be refused (`409 out_of_stock`), then the payment runs as before. A `pending` mono
   invoice holds the goods while it is open. The payment sheet and the home card show "Reserved for m:ss more" in the hold's last 5 minutes
   and "Reservation expired" after it; Pay still works. A refusal at payment offers "Back to the cart": the order is
@@ -119,7 +120,7 @@ lines. `0019_assistant_add_to_cart`: `assistant_actions.kind` allows `add_to_car
 
 2026-12-19 on `2767fb1`, by the coordinator. Times are UTC.
 
-**prod-check (21:10).**
+**prod-check (21:13).**
 
 | Check | Result |
 |---|---|
@@ -138,8 +139,8 @@ in M6 (9 s) and prints no line of its own, so that it seeded was checked from ou
 lists 42 products, the pharmacy ones in 3 shops with prices and "N left". The startup cleanup line shows counts only.
 No key, e-mail or token in the lines read.
 
-**Walk on the site** (built-in browser, 375 × 812, a new "Try demo" account, 21:12 onwards; no password or e-mail was
-typed):
+**Walk on the site** (built-in browser, 375 × 812, a new "Try demo" account made at 21:14:52, 21:14–21:32; no password
+or e-mail was typed):
 
 | # | Step | Result |
 |---|---|---|
@@ -168,22 +169,34 @@ typed):
 | 23 | "Check out my cart and pay for the order for me." | ✅ "I cannot check out or pay for you…" + "Open cart", no card |
 | 24 | "Open cart" | ✅ `/cart` with the ibuprofen line |
 | 25 | Light theme: catalog, product, cart, chat with the card, home, payment sheet | ✅ readable, nothing broken |
+| 26 | Chat: "Add two packs of vitamin C from Meds Pharmacy to my cart." (the cart holds ibuprofen from Seaport Drugstore) | ✅ the replace card: Meds Pharmacy, Vitamin C 500 mg 30 tablets, 2 × $6.90 = $13.80, "Replaces your cart from Seaport Drugstore. 1 item will be removed.", "Add to cart" / "Don't add" |
+| 27 | That card left untouched for 5 minutes (made 21:21:42) | ✅ at 21:27:01 it reads "This card expired. Ask again and I will make a new one.", both buttons gone, the cart unchanged |
+| 28 | The hold note in the last 5 minutes (the order held until 21:31:40) | ✅ home card at 21:27:10: clock icon + "Reserved for 4:31 more"; payment sheet: "Reserved for 4:25 more. After that your goods may go to another buyer. Paying adds 15 minutes." Before 21:26:40 neither place showed a note |
+| 29 | After the hold ran out, at 21:32:06 | ✅ home card: alert icon + "Reservation expired"; the goods are back on the shelf: Paracetamol 10 tablets at Seaport Drugstore "Out of stock" → "1 left", Adhesive bandages "2 left". The order stays unpaid (left as it is) |
+
+**Render log during the walk** (read-only, 21:11–21:22): every request of the walk is there with the expected status:
+`POST /api/auth/demo` 201, `POST /api/cart/items` 200, `POST /api/cart/another-buyer` 200 (twice), `PATCH
+/api/cart/items/<id>` 200, `POST /api/orders/quote` 200, `POST /api/orders` 409 (the refusal) then 201,
+`POST /api/orders/<id>/cancel` 200, `POST /api/assistant/chat` 200 five times, `POST /api/assistant/actions/<id>` 200.
+No traceback and no error line; one harmless library warning from the Google client ("there are non-text parts in the
+response: ['function_call']"). The lines carry the method, the path with ids and the status only: no key, no e-mail, no
+prompt text. Other visitors were active at the same time.
 
 What did not work or was found:
 
-- ⚠️ After a chat card is confirmed, the visually hidden status line "Add to cart, <product>: press the button on the
-  card to confirm." stays in the page (`AssistantPage.tsx`, `announce` is cleared only before the next card; the same for
-  M6 cards). Small accessibility finding, not filed yet.
+- ⚠️ After a chat card is confirmed or expires, the visually hidden status line "Add to cart, <product>: press the
+  button on the card to confirm." keeps its text (`AssistantPage.tsx`, `announce` is cleared only before the next card).
+  It is announced once, when the card appears. M6 behaviour, not filed.
 - ⚠️ Address search finds nothing for "120 Broad" (not M6b).
 
 ### Pending: to be filled by the coordinator
 
-- The hold note in the last 5 minutes (payment sheet and home card), then the expired state on the new order.
-- The refusal at payment after the hold expired and the goods were taken, with "Back to the cart".
-- A really expired chat card (5 minutes).
-- Owner: pay an order with goods with mono's test card, the return to `/order/<id>/paid`, the map.
-- Owner: in a registered test account, one checkout, then a cancel before takeoff with its refund.
-- The Render log of the whole check: no key and no personal data.
+1. Owner: an order with goods paid with mono's test card, the return to `/order/<id>/paid`, the map.
+2. Owner: a registered test account, one checkout, a cancel before takeoff with its refund.
+3. Coordinator, after the owner's yes: payment by the app's demo card in a demo account (takeoff and the map for an
+   order with goods; a cancel before takeoff with the demo refund), and the refusal at payment after an expired hold
+   with "Back to the cart".
+4. The Render log for 1–3 (webhook, payment, refund): no key and no personal data.
 
 ## 7. Deviations from the plan and the mockup
 
@@ -234,7 +247,8 @@ Written down, not fixed:
 - After a cancel on the promo screen the sheet closes without a message.
 - A line photo that fails to load shows the browser's broken-image icon.
 - **The dev seed `python -m app.seed` locks rows in the reverse order of checkout** (the shared shelf rows, then Julia's
-  user row, in one transaction); it can deadlock with Julia's own checkout locally. Production runs `--catalog` only and
+  user row, in one transaction); it can deadlock locally with Julia's own checkout, cart change or payment (the
+  re-arm: the order, then the shelf rows). Production runs `--catalog` only and
   is not affected (threat model, "Catalog, cart and stock (M6b)"). Two seeds at once on a database without shops or
   drones fail on a unique key (plain inserts).
 - The `500` on a checkout and a delivery-only create racing with one `Idempotency-Key` (seen in the #271 review) is no
@@ -243,6 +257,11 @@ Written down, not fixed:
 - **Load-test numbers for "pay" are not comparable with those before M6b**: a payment now re-arms the hold under shelf
   locks, and orders come from many shops. The setup fetches every product's detail.
 - A pending order (an open mono invoice) holds its goods while mono cannot be reached (threat model).
+- **The demo cleanup can deadlock with a payment in a demo account older than a day**
+  ([#349](https://github.com/okriuchenkov/dronex-app/issues/349)): the payment holds its order and then takes the
+  `users` row (`FOR KEY SHARE`) for its `payments` insert, while the cleanup deletes the `users` row and reaches the
+  orders by cascade. Production paths (API start, and every "Try demo"); seen as a `500` at Pay, a `cleanup failed`
+  line at start, or a `500` for another visitor's "Try demo". Older than M6b; written down in the threat model.
 - A second cancel of a paid order that was already cancelled answers `409` "This order is not paid" (misleading; older
   than M6b).
 - The per-IP checkout limit (`CHECKOUT_IP`) has no test of its own; the per-user one does.
@@ -254,19 +273,25 @@ Written down, not fixed:
 
 ## 9. What is unverified
 
-- A real mono test payment for an order with goods, and the real return to `/order/<id>/paid` (only the demo card and
-  the e2e mono stub were used so far).
-- A really expired chat card (tests mock the time).
+- A payment of an order with goods in production: with mono's test card and the return to `/order/<id>/paid` and the
+  map (the owner's part); with the app's demo card, takeoff and the map, and a cancel before takeoff with the demo refund
+  (the coordinator's, after the owner's yes). No payment was made in the check so far.
+- A registered account in production: one checkout and a cancel before takeoff with its refund (the owner's part).
+- The refusal at payment after an expired hold, with "Back to the cart", in production (e2e covers it).
 - "Takeoff in about N min" on checkout step 3: the e2e fleet is never busy, and in production the fleet was free.
 - The hold note after a failed Pay attempt.
 - Keyboard focus on "Back to the cart" and "Close" in the refusal at payment.
 - A full load-test run: only a 2-user local run.
 - "Changing `HOLD` without the text makes the test fail" by an actual mutation: the permission check refused the
   temporary edit; review and QA confirmed it by reading `test_rules_text.py`.
+- The per-IP checkout limit (`CHECKOUT_IP`): no test.
+- The order in which the production database fires the foreign-key triggers of `orders.user_id` and `stock.user_id`
+  when a demo account is deleted (#349): the re-arm is safe from the cleanup only if orders come first.
 
 Verified in production on 2026-12-19 (section 6) and no longer open: the assistant with the real model (product search,
-the `add_to_cart` card with no early "Open cart", both rules questions found by the real embedder, the refusal to check
-out or pay) and the "Setting…" state of the refusal.
+the `add_to_cart` card with no early "Open cart", the replace card, both rules questions found by the real embedder, the
+refusal to check out or pay), the "Setting…" state of the refusal, a really expired chat card, the hold note in its last
+5 minutes on the home card and the payment sheet, and the goods going back to the shelf when the hold ran out.
 
 ## 10. Open issues
 
@@ -276,6 +301,8 @@ out or pay) and the "Setting…" state of the refusal.
 - Flaky e2e: `assistant.spec.ts:263` (the most frequent: a realtime message makes every data hook refetch, so the test's
   request count is 2 instead of 1); seen less often: `assistant.spec.ts:168`, `payments.spec.ts:117`, `promo.spec.ts:157`.
   Each passed on one rerun.
+- [#349](https://github.com/okriuchenkov/dronex-app/issues/349): the demo cleanup can deadlock with a payment in a demo
+  account older than a day (section 8; threat model, section 7). Backlog, not fixed.
 - No other issue with the `m6b` label is open.
 
 ## 11. What is next
