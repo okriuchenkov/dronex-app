@@ -8,15 +8,16 @@ import sys
 import uuid
 from datetime import timedelta
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, func, literal_column, select
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app import clock, fleet, flight, payments
+from app import clock, fleet, flight, payments, stock
 from app.auth import hasher
 from app.db import session_factory, engine
-from app.models import Card, Drone, Order, Payment, Promo, Shop, User
+from app.models import Card, Drone, Order, OrderItem, Payment, Product, Promo, Shop, Stock, User, Variant
 from app.geo import build_route, distance_km, flight_seconds
-from app.seed_data import ADDRESS, CARDS, ORDERS, PAST_SHOPS, PROMOS, SHOPS
+from app.seed_data import ADDRESS, CARDS, ORDERS, PAST_SHOPS, PROMOS, SHOPS, catalog, image, label, shelves
 from app.settings import settings
 
 DEMO_EMAIL = "julia_mayer@gmail.com"
@@ -50,7 +51,47 @@ async def seed_catalog(s: AsyncSession) -> dict[str, Shop]:
         s.add(promo)
     have = set(await s.scalars(select(Drone.code).where(Drone.user_id.is_(None))))
     s.add_all(d for d in drones(settings.fleet_size) if d.code not in have)
+    await s.flush()
+    await seed_products(s, shops)
     return shops
+
+
+def _key(values: dict) -> tuple:
+    return tuple(sorted(values.items()))
+
+
+async def seed_products(s: AsyncSession, shops: dict[str, Shop]) -> None:
+    """Products and variants by name and values; then the shared shelves: missing rows are added, prices updated, and
+    a quantity topped up to its base level plus what holding orders take. It never goes down. Nothing is deleted."""
+    products = {p.name: p for p in await s.scalars(select(Product))}
+    for name, category, description, options, _ in catalog():
+        p = products.setdefault(name, Product(name=name))
+        p.category, p.description, p.image, p.options = category, description, image(name), list(options)
+        s.add(p)
+    await s.flush()
+    have = {(v.product_id, _key(v.values)): v for v in await s.scalars(select(Variant))}
+    for name, _, _, _, variants in catalog():
+        for i, (values, _) in enumerate(variants):
+            v = have.get((products[name].id, _key(values))) or Variant(product_id=products[name].id, values=values)
+            v.label, v.position = label(values), i
+            s.add(v)
+    await s.flush()
+    rows = await shelf_rows(s, shops)
+    ins = insert(Stock).values([{**r, "user_id": None} for r in rows])
+    held = (select(func.coalesce(func.sum(OrderItem.quantity), 0)).select_from(OrderItem)
+            .join(Order, Order.id == OrderItem.order_id).where(OrderItem.stock_id == literal_column("stock.id"), stock.holding(clock.now()))
+            .scalar_subquery())  # stock.id: the row ON CONFLICT hit; the ORM would add `stock` to the FROM
+    await s.execute(ins.on_conflict_do_update(
+        constraint="stock_shop_id_variant_id_user_id_key",
+        set_={"price": ins.excluded.price, "quantity": func.greatest(Stock.quantity, ins.excluded.quantity + held)}))
+
+
+async def shelf_rows(s: AsyncSession, shops: dict[str, Shop]) -> list[dict]:
+    """The seed's shelf rows at base quantities, without an owner: [{shop_id, variant_id, price, quantity}]."""
+    ids = {(n, _key(v)): i for i, n, v in await s.execute(
+        select(Variant.id, Product.name, Variant.values).join(Product, Product.id == Variant.product_id))}
+    return [{"shop_id": shops[shop].id, "variant_id": ids[name, _key(values)], "price": price, "quantity": qty}
+            for shop, name, values, price, qty in shelves()]
 
 
 async def seed(password: str | None = None) -> None:

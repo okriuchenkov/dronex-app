@@ -13,7 +13,7 @@ from app.auth import current_user
 from app.db import Base, session_factory
 from app.errors import USER_FKS
 from app.main import app
-from app.models import (AssistantAction, AssistantMessage, AuthSession, Drone, Order, PasswordReset, Payment, Promo, PromoRedemption, User)
+from app.models import (AssistantAction, AssistantMessage, AuthSession, CartItem, Drone, Order, PasswordReset, Payment, Promo, PromoRedemption, Stock, User)
 from app.seed import seed_catalog
 from test_auth import PASSWORD, login
 from test_orders import WORTH
@@ -203,6 +203,11 @@ async def test_delete_account_removes_everything(client):
                    AssistantMessage(user_id=uid, role="user", text="hi"),
                    AssistantAction(user_id=uid, kind="cancel", payload={}, card={}, expires_at=now),
                    Drone(user_id=uid, code="DX-01")])  # an own fleet, as a demo account has
+        shared = await s.scalar(select(Stock).limit(1))  # own shelves too, with a cart line on one
+        mine = Stock(shop_id=shared.shop_id, variant_id=shared.variant_id, user_id=uid, price=1, quantity=1)
+        s.add(mine)
+        await s.flush()
+        s.add(CartItem(user_id=uid, stock_id=mine.id, quantity=1))
     before = await leftovers(uid)
     assert all(before.values()), f"give the test a row in every user table, so it proves the cascade: {before}"
     old = client.cookies["dronex_session"]

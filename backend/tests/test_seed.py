@@ -6,7 +6,7 @@ from sqlalchemy.exc import IntegrityError
 
 from app import clock
 from app.db import session_factory
-from app.models import Card, Order, Promo, Shop, User
+from app.models import Card, Order, Product, Promo, Shop, Stock, User, Variant
 from app.seed import DEMO_EMAIL, main, seed
 
 
@@ -28,7 +28,7 @@ async def test_seed_is_idempotent_and_keeps_foreign_data():
     async with session_factory() as s:
         count = lambda m: s.scalar(select(func.count()).select_from(m))  # noqa: E731
         demo = (await s.scalars(select(User).where(User.email == DEMO_EMAIL))).one()
-        assert await count(Shop) == 7  # 6 partners + Other Shop
+        assert await count(Shop) == 9  # 8 partners + Other Shop
         assert await count(Promo) == 3
         assert await count(User) == 2
         assert await count(Card) == 2
@@ -54,7 +54,10 @@ async def test_catalog_only():  # python -m app.seed --catalog
     await main(["--catalog"])
     async with session_factory() as s:
         count = lambda m: s.scalar(select(func.count()).select_from(m))  # noqa: E731
-        assert (await count(Shop), await count(Promo), await count(User), await count(Order)) == (6, 3, 0, 0)
+        assert (await count(Shop), await count(Promo), await count(User), await count(Order)) == (8, 3, 0, 0)
+        # the catalog comes with it: 42 products, every shelf row shared (no owner)
+        assert (await count(Product), await count(Variant), await count(Stock)) == (42, 100, 138)
+        assert await s.scalar(select(func.count()).select_from(Stock).where(Stock.user_id.is_not(None))) == 0
 
 
 async def test_unknown_argument_seeds_nothing():

@@ -118,6 +118,8 @@ class Order(Base):
     events: Mapped[list] = mapped_column(JSONB, default=list, server_default=text("'[]'::jsonb"))
     drone_id: Mapped[uuid.UUID | None] = mapped_column(  # app/fleet.py, at payment; orders paid before M5d have none
         UUID(as_uuid=True), ForeignKey("drones.id", ondelete="SET NULL"), nullable=True, index=True)
+    goods_total: Mapped[Decimal] = mapped_column(Numeric(10, 2), default=0, server_default="0")  # M6b: the lines' sum
+    held_until: Mapped[datetime | None] = _ts(nullable=True)  # M6b: an unpaid order holds its goods until then
     # Read-only (fleet.launch sets drone_id and drone both): a writable one would reorder the flush's INSERTs
     drone: Mapped[Drone | None] = relationship(lazy="selectin", viewonly=True)
 
@@ -223,3 +225,57 @@ class RuleChunk(Base):  # app/rules: one "##" section of delivery-rules.md
     embedding: Mapped[list[float] | None] = mapped_column(Vector(768), nullable=True)
     tsv: Mapped[str] = mapped_column(TSVECTOR,
                                      Computed("to_tsvector('english', heading || ' ' || text)", persisted=True))
+
+
+class Product(Base):  # M6b: what is sold; the options name what a variant's values choose ("Size", "Color")
+    __tablename__ = "products"
+    __table_args__ = (CheckConstraint("category in ('clothes','food','animals','medicine','electronics')"),)
+    id: Mapped[uuid.UUID] = _id()
+    name: Mapped[str] = mapped_column(String, unique=True)
+    category: Mapped[str] = mapped_column(String)
+    description: Mapped[str] = mapped_column(String)
+    image: Mapped[str] = mapped_column(String)  # /products/<slug>.jpg
+    options: Mapped[list] = mapped_column(JSONB)  # ["Size", "Color"]; none: one variant with empty values
+
+
+class Variant(Base):  # what is counted: a product with a value for each option
+    __tablename__ = "variants"
+    __table_args__ = (UniqueConstraint("product_id", "values"),)
+    id: Mapped[uuid.UUID] = _id()
+    product_id: Mapped[uuid.UUID] = _fk("products.id", index=True)
+    values: Mapped[dict] = mapped_column(JSONB)  # {"Size": "M", "Color": "Navy"}
+    label: Mapped[str] = mapped_column(String)  # "M · Navy", "10 tablets" or ""
+    position: Mapped[int] = mapped_column(Integer, default=0, server_default="0")  # the order the screens show
+
+
+class Stock(Base):  # a shelf row: how many of a variant a shop has had in total (app/stock.py computes what is left)
+    __tablename__ = "stock"
+    __table_args__ = (CheckConstraint("quantity >= 0"), CheckConstraint("price >= 0"),
+                      UniqueConstraint("shop_id", "variant_id", "user_id", postgresql_nulls_not_distinct=True))
+    id: Mapped[uuid.UUID] = _id()
+    shop_id: Mapped[uuid.UUID] = _fk("shops.id", index=True)
+    variant_id: Mapped[uuid.UUID] = _fk("variants.id", index=True)
+    user_id: Mapped[uuid.UUID | None] = _fk("users.id", nullable=True, index=True)  # null: shared shelves; else a demo account's
+    price: Mapped[Decimal] = mapped_column(Numeric(10, 2))
+    quantity: Mapped[int] = mapped_column(Integer)
+
+
+class CartItem(Base):
+    __tablename__ = "cart_items"
+    __table_args__ = (CheckConstraint("quantity between 1 and 10"), UniqueConstraint("user_id", "stock_id"))
+    id: Mapped[uuid.UUID] = _id()
+    user_id: Mapped[uuid.UUID] = _fk("users.id")
+    stock_id: Mapped[uuid.UUID] = _fk("stock.id", index=True)
+    quantity: Mapped[int] = mapped_column(Integer)
+
+
+class OrderItem(Base):  # a line of an order; product, variant and unit_price are the snapshot at checkout
+    __tablename__ = "order_items"
+    __table_args__ = (CheckConstraint("quantity > 0"),)
+    id: Mapped[uuid.UUID] = _id()
+    order_id: Mapped[uuid.UUID] = _fk("orders.id", index=True)
+    stock_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("stock.id"), index=True)  # NO ACTION
+    quantity: Mapped[int] = mapped_column(Integer)
+    product: Mapped[str] = mapped_column(String)
+    variant: Mapped[str] = mapped_column(String)
+    unit_price: Mapped[Decimal] = mapped_column(Numeric(10, 2))

@@ -248,6 +248,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/products": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Products */
+        get: operations["products_api_products_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/products/{product_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Product */
+        get: operations["product_api_products__product_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/orders/quote": {
         parameters: {
             query?: never;
@@ -874,6 +908,18 @@ export interface components {
             /** Orderid */
             orderId: string;
         };
+        /** OfferOut */
+        OfferOut: {
+            /** Stockid */
+            stockId: string;
+            shop: components["schemas"]["ShopRef"];
+            /** Price */
+            price: number;
+            /** Available */
+            available: number;
+            /** Flightminutes */
+            flightMinutes: number | null;
+        };
         /** OrderIn */
         OrderIn: {
             /** Shopid */
@@ -971,6 +1017,40 @@ export interface components {
              */
             createdAt: string;
         };
+        /** ProductDetail */
+        ProductDetail: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /** Category */
+            category: string;
+            /** Description */
+            description: string;
+            /** Image */
+            image: string;
+            /** Options */
+            options: string[];
+            /** Variants */
+            variants: components["schemas"]["VariantOut"][];
+        };
+        /** ProductOut */
+        ProductOut: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /** Category */
+            category: string;
+            /** Image */
+            image: string;
+            /** Fromprice */
+            fromPrice: number;
+            /** Shopcount */
+            shopCount: number;
+            /** Shopname */
+            shopName: string | null;
+        };
         /** PromoOut */
         PromoOut: {
             /** Id */
@@ -1045,6 +1125,15 @@ export interface components {
             name: string;
             /** Category */
             category: string;
+            /** Address */
+            address: string;
+        };
+        /** ShopRef */
+        ShopRef: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
             /** Address */
             address: string;
         };
@@ -1147,6 +1236,19 @@ export interface components {
             input?: unknown;
             /** Context */
             ctx?: Record<string, never>;
+        };
+        /** VariantOut */
+        VariantOut: {
+            /** Id */
+            id: string;
+            /** Label */
+            label: string;
+            /** Values */
+            values: {
+                [key: string]: string;
+            };
+            /** Offers */
+            offers: components["schemas"]["OfferOut"][];
         };
         /** WsDelivered */
         WsDelivered: {
@@ -1700,6 +1802,69 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Suggestion"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    products_api_products_get: {
+        parameters: {
+            query?: {
+                q?: string;
+                category?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    product_api_products__product_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                product_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductDetail"];
                 };
             };
             /** @description Validation Error */
