@@ -166,7 +166,9 @@ Lock order, added to the threat model: the users row, then an order, then shelf 
 - Create, in one transaction: lock the shelf rows of the cart in id order, count, and either refuse or insert the
   order with its lines (`held_until = now + 15 min`) and empty the cart.
 - A refusal is `409` with a code and the list of lines that do not fit, each with what is available. Nothing is taken,
-  the cart is untouched. The cart screen marks those lines and offers "set to 2" or "remove".
+  the cart is untouched. Checkout step 3 shows those lines in place and offers "Set to 2" or "Remove" on each; the
+  address stays as typed (the owner approved this with the mockups on 2026-12-19, instead of marking them on the cart
+  screen).
 - The `Idempotency-Key` keeps working: a repeat with the same key gives back the order it made, also after the cart
   was emptied by that first call.
 - An empty cart is `422`.
@@ -203,8 +205,9 @@ Lock order, added to the threat model: the users row, then an order, then shelf 
   seeded history gets order lines.
 - A demo-only endpoint, refused with `403 demo_only` for others like the breakdown button: "another buyer took it".
   It lowers one of the guest's shelf rows so that a line of the cart no longer fits. The button is in the cart
-  ("Simulate: another buyer takes the last ones"); pressing Confirm after it shows the refusal. Which line, and the
-  button's exact place, are for the mockup.
+  and on checkout step 3 ("Simulate: another buyer takes the last ones"): in the cart it makes the line say "Only N
+  left" and Checkout inactive, on step 3 the next Confirm shows the refusal. It always hits the first line of the cart
+  (`docs/design/m6b/`).
 - The seed makes the states visible without the button: at least one product with 1–2 left in one pharmacy and one
   product that is out of stock in one pharmacy and available in another.
 
@@ -220,7 +223,7 @@ All new or changed, mockups in both themes first:
    The flight minutes to the address of the user's latest order are shown per shop when there is such an order
    (my call: the address is otherwise unknown before checkout).
 3. **Cart**: the shop, lines with steppers and stock warnings, the goods total, "Checkout", the demo button. A cart
-   entry with a count on the catalog and product screens.
+   entry with a count (units, not lines) on the catalog and product screens.
 4. **Checkout** (today's steps 2–3 of `/order`): address, then goods + delivery + taxes + total, takeoff estimate,
    Confirm; the refusal state.
 5. **Order and payment sheet**: the lines, the goods line in the total, the hold's time left, "Reservation expired".

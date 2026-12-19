@@ -27,7 +27,7 @@ One photo per product, square, 800 × 800 source (task #268). `next/image` makes
 - Cart: the line total is shown under the stepper; remove is a trash button. A line that does not fit gets a `link` border and the reason.
   Checkout is inactive until the cart fits, with the reason under the button.
 - Refusal at checkout is shown inline on step 3 (the address and the cart are kept; no navigation). Each failed line has
-  "Set to N" and "Remove". The spec said "the cart screen marks those lines"; the same list could be shown on the cart screen too. Open question 1.
+  "Set to N" and "Remove".
 - The demo button is drawn twice: in the cart (as the plan says; the line gets "Only N left" and Checkout turns inactive) and on step 3 (the way to the
   refusal, because the cart refreshes at once). It always hits the **first line** of the cart and leaves one fewer than the line asks for (0 if it asks for 1).
 - Payment sheet: lines, then Goods / Delivery / Taxes, Pay, "Cancel order" as a quiet link. The hold note appears only in the last 5 minutes. It is a `notice` block with the clock icon.
@@ -96,11 +96,13 @@ Reuse: `AppHeader` (back + title variant of M2), `Button`, `TextField`, `Address
 `EmptyState`, `LoadError`, `Spinner`, `ParcelCard` (hold note), `ActionCard` (new kind), `WaitingLine`, the demo block of M5d.
 Add: `ProductCard`, `ProductImage` (`next/image` + the placeholder), `CategoryChips`, `OptionChips`, `ShopRow`, `QuantityStepper`, `CartButton` (header pill with a count), `CartLine`, `RefusalList`, `HoldNote`.
 
-## Open questions for the owner
+## Owner's decisions (2026-12-19)
 
-1. Where does the refusal show: inline on step 3 (drawn) or on the cart screen after a redirect? Inline keeps the address and shows the cart as it was.
-2. The demo button in two places (cart and step 3): is the second one acceptable? Without it the cart screen disables Checkout before Confirm can be refused.
-3. Cart count in the header is units (4) or lines (3)? Drawn: units.
-4. The five category chips scroll sideways. Should they wrap on two lines to show all five at once?
-5. The order's lines are shown on the payment sheet only. Should the tracking sheet and history detail show them too (not in the plan)?
-6. "Reserved for 4:32 more" counts down in the last 5 minutes only; should the full hold time (for example "until 2:41 PM") show from the start?
+The owner approved the mockups as drawn. The six questions asked with them:
+
+1. The refusal shows inline on checkout step 3, not on the cart screen. The spec and the plan say the same now.
+2. The demo button is in two places: the cart and step 3.
+3. The cart count in the header is units (4), not lines (3).
+4. The five category chips scroll sideways; they do not wrap.
+5. The order's lines are on the payment sheet only. Tracking and history detail are outside M6b.
+6. The hold note shows in the last 5 minutes only, as the spec says.
