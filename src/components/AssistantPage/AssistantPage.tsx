@@ -34,6 +34,7 @@ export const AssistantPage = ({ initial }: { initial: string }) => {
   const [status, setStatus] = useState(''); // the tool line of the running turn
   const [running, setRunning] = useState(false);
   const [problem, setProblem] = useState<Problem>();
+  const [confirmed, setConfirmed] = useState<string[]>([]); // cards whose Confirm was pressed on this screen (their ids survive the re-read of the chat)
   const [announce, setAnnounce] = useState(''); // a polite live region: a card that appears is read out, focus stays in the input
   const [asking, setAsking] = useState(false);
   const [clearing, setClearing] = useState(false);
@@ -103,7 +104,8 @@ export const AssistantPage = ({ initial }: { initial: string }) => {
   }
 
   // a decided card: the server added its result message to the chat, so read the conversation again (not mid-turn: the live bubble has no stored id)
-  const setAction = (id: string, action: ActionOut) => {
+  const setAction = (id: string, action: ActionOut, confirmedHere?: boolean) => {
+    if (confirmedHere) setConfirmed((c) => [...c, action.id]);
     setItems((all) => all.map((m) => (m.id === id ? { ...m, action, expiresAt: deadline(action) } : m)));
     if (action.status === 'pending' || action.status === 'running' || busy.current) return;
     listMessages().then((all) => { if (!busy.current) setItems(all.map((m) => ({ ...m, expiresAt: deadline(m.action) }))); }, () => {});
@@ -190,7 +192,7 @@ export const AssistantPage = ({ initial }: { initial: string }) => {
               </div>
             )}
           </div>
-          {m.action && <ActionCard action={m.action} expiresAt={m.expiresAt ?? 0} onChange={(a) => setAction(m.id, a)} onExpire={() => expire(m.id)} />}
+          {m.action && <ActionCard action={m.action} confirmed={confirmed.includes(m.action.id)} expiresAt={m.expiresAt ?? 0} onChange={(a, here) => setAction(m.id, a, here)} onExpire={() => expire(m.id)} />}
           </Fragment>
         ))}
         {problem && (notice ? (

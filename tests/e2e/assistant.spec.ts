@@ -386,10 +386,27 @@ test('add to cart: a replace never shows the removed count as the new cart; an o
   await expect(result).toHaveText(/Your cart has 1 item from Seaport Drugstore\. Nothing is reserved until checkout\./); // never "3 items"
   await expect(c).not.toContainText('3 items');
 
-  await addToCart(page, 'Paracetamol 500 mg', '10 tablets', 'Seaport Drugstore', 2); // the same shop's cart changes
-  await page.reload();
-  await expect(result).toContainText('Added from Seaport Drugstore. Nothing is reserved until checkout.', wait);
-  await expect(result).not.toContainText(/\d+ items?/);
+  // a second add of the same shop in this chat: no card states a count that differs from the cart
+  await send(page, 'Add one pack of paracetamol');
+  const cards = card(page, 'Add to cart, Paracetamol 500 mg');
+  await expect(cards).toHaveCount(2, wait);
+  await cards.nth(1).getByRole('button', { name: 'Add to cart' }).click();
+  for (const i of [0, 1]) await expect(cards.nth(i).getByRole('status')).toHaveText(/Your cart has 2 items from Seaport Drugstore\./, wait);
+
+  // change the cart on the cart screen (client navigation) and come back: no card keeps the old number
+  await cards.nth(1).getByRole('link', { name: 'Open cart' }).click();
+  await expect(page).toHaveURL('/cart');
+  await page.getByRole('button', { name: 'More' }).first().click();
+  await expect(page.getByRole('group', { name: 'Quantity' }).first()).toContainText('3');
+  await page.goBack();
+  await expect(cards).toHaveCount(2, wait);
+  for (const i of [0, 1]) {
+    await expect(cards.nth(i).getByRole('status')).toContainText('Added from Seaport Drugstore. Nothing is reserved until checkout.');
+    await expect(cards.nth(i).getByRole('status')).not.toContainText(/\d+ items?/);
+  }
+
+  await page.reload(); // history: no number either
+  await expect(cards.first().getByRole('status')).toContainText('Added from Seaport Drugstore. Nothing is reserved until checkout.', wait);
 });
 
 test('add to cart: a fast double click adds once', async ({ page }) => {

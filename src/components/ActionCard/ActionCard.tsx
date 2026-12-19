@@ -19,7 +19,7 @@ type Tone = 'ok' | 'bad' | 'mute';
 const TONE_ICON = { ok: '/icons/check-circle.svg', bad: '/icons/alert.svg', mute: '/icons/dash-circle.svg' };
 
 // What the footer says once the card is no longer waiting. Texts: docs/design/m6/notes.md.
-function outcome(a: ActionOut, count?: number): { tone: Tone; title: string; text: string } {
+function outcome(a: ActionOut): { tone: Tone; title: string; text: string } {
   const lines = a.lines;
   const ok = lines.filter((l) => l.ok);
   if (a.kind === 'add_to_cart') { // texts: docs/design/m6b/notes.md
@@ -27,8 +27,7 @@ function outcome(a: ActionOut, count?: number): { tone: Tone; title: string; tex
     if (a.status === 'expired') return { tone: 'mute', title: 'This card expired', text: 'Ask again and I will make a new one.' };
     if (a.status === 'failed') return { tone: 'bad', title: 'Something went wrong', text: a.message ?? 'Check your cart.' };
     if (!lines[0]?.ok) return { tone: 'bad', title: 'Couldn’t add it', text: lines[0]?.text ?? 'Check your cart.' };
-    const mine = count ? `Your cart has ${items(count)} from ${a.card.shop}.` : `Added from ${a.card.shop}.`;
-    return { tone: 'ok', title: 'Added to the cart', text: `${mine} Nothing is reserved until checkout.` };
+    return { tone: 'ok', title: 'Added to the cart', text: `Added from ${a.card.shop}. Nothing is reserved until checkout.` };
   }
   if (a.status === 'declined') return { tone: 'mute', title: 'Kept as is', text: 'Nothing was changed.' };
   if (a.status === 'expired') return { tone: 'mute', title: 'This request has expired', text: 'Nothing was changed. Ask again if you still need it.' };
@@ -49,9 +48,13 @@ function outcome(a: ActionOut, count?: number): { tone: Tone; title: string; tex
 
 const unitsOf = (c: Cart, shop: string) => (c.shop?.name === shop ? c.lines.reduce((n, l) => n + l.quantity, 0) || undefined : undefined);
 const items = (n: number) => `${n} ${n === 1 ? 'item' : 'items'}`;
-// The cart's count after a confirm pressed in this session, by action id: a card that is rebuilt from the stored chat still shows it.
-// Cards from history have none and say no number: only the card's own press reads the cart, right after the answer.
-const counted = new Map<string, number>();
+// The cart's count right now, only for a card confirmed on this screen (`confirmed`): the cart is read after the answer
+// and again after every change (useApi), so it never states a number from before. Cards from history have no number.
+const Held = ({ shop }: { shop: string }) => {
+  const { data } = useApi(() => getCart(), []);
+  const n = data && unitsOf(data, shop);
+  return <>{n ? `Your cart has ${items(n)} from ${shop}.` : `Added from ${shop}.`} Nothing is reserved until checkout.</>;
+};
 
 // What a replace removes: the cart now, again after every change (useApi refetches on invalidate()), only while the card waits.
 const Removes = ({ shop }: { shop: string }) => {
@@ -63,12 +66,13 @@ const Removes = ({ shop }: { shop: string }) => {
 interface Props {
   action: ActionOut;
   expiresAt: number; // ms on this device's clock: Date.now() + the server's expiresInSeconds when the card arrived
-  onChange: (a: ActionOut) => void; // a state that came from the server
+  confirmed?: boolean; // Confirm was pressed on this screen (not a card from history): the done text may state the cart's count
+  onChange: (a: ActionOut, confirmedHere?: boolean) => void; // a state that came from the server
   onExpire: () => void; // the countdown ended here: the card hides its buttons, nothing is fetched
 }
 
 // The confirmation card of the chat: the server's text, never the model's. Only the buttons confirm.
-export const ActionCard = ({ action, expiresAt, onChange, onExpire }: Props) => {
+export const ActionCard = ({ action, expiresAt, confirmed, onChange, onExpire }: Props) => {
   const [busy, setBusy] = useState<'yes' | 'no'>();
   const [lost, setLost] = useState(false);
   const sent = useRef(false); // state is a render behind: two fast clicks would both get through
@@ -91,12 +95,7 @@ export const ActionCard = ({ action, expiresAt, onChange, onExpire }: Props) => 
     setBusy(confirm ? 'yes' : 'no');
     setLost(false);
     try {
-      const a = await decideAction(action.id, confirm);
-      if (confirm && a.kind === 'add_to_cart' && a.lines[0]?.ok) { // the count is read after the answer, never before the press
-        const n = await getCart().then((c) => unitsOf(c, a.card.shop), () => undefined);
-        if (n) counted.set(a.id, n);
-      }
-      onChange(a);
+      onChange(await decideAction(action.id, confirm), confirm);
     } catch {
       const a = await refresh();
       if (!a || a.status === 'pending') setLost(true);
@@ -127,7 +126,7 @@ export const ActionCard = ({ action, expiresAt, onChange, onExpire }: Props) => 
   const verb = isCancel ? (many ? `Cancel ${orders.length} orders` : 'Cancel order') : isCart ? 'Add to cart' : 'Change address';
   const label = action.kind === 'cancel' ? (many ? card.title : `${card.title} ${orders[0].trackingNumber}`)
     : action.kind === 'add_to_cart' ? `${card.title}, ${action.card.product}` : `${card.title}, order ${action.card.trackingNumber}`;
-  const out = !waiting && action.status !== 'running' ? outcome(action, counted.get(action.id)) : undefined;
+  const out = !waiting && action.status !== 'running' ? outcome(action) : undefined;
   const past = !!out && out.tone !== 'ok' ? s.past : '';
   const lineOf = (id: string) => action.lines.find((l) => l.orderId === id);
 
@@ -192,7 +191,7 @@ export const ActionCard = ({ action, expiresAt, onChange, onExpire }: Props) => 
         <>
         <div className={`${s.res} ${s[out.tone]}`} role="status">
           <Icon src={TONE_ICON[out.tone]} size={22} />
-          <div><b>{out.title}</b><small>{out.text}</small></div>
+          <div><b>{out.title}</b><small>{isCart && out.tone === 'ok' && confirmed ? <Held shop={action.card.shop} /> : out.text}</small></div>
         </div>
         {isCart && out.tone === 'ok' && <Link href="/cart" className={`${s.btn} ${s.ghost}`}>Open cart</Link>}
         </>
