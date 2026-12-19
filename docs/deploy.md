@@ -163,7 +163,8 @@ otherwise the map on localhost will stop working. The token is visible in the br
   another buyer takes the last ones" → Checkout waits with the reason → fix → checkout step 3 → the demo button → Confirm is
   refused inline naming the line → "Set to N" → Confirm → the order is "Expecting payment" with its lines on the payment sheet;
   "Cancel order" on an unpaid order; the chat's `add_to_cart` card and its button. A mono test payment of an order with goods and
-  a cancel before takeoff in a registered account are the owner's part (the handover lists what is still pending). In the Render
+  a cancel before takeoff in a registered account were not made (the owner closed M6b without them; handover, section 6,
+  "Not done"). In the Render
   log the `catalog` step takes about 10 s.
 - The `/ws` limit per IP with a forged `X-Forwarded-For` (checked 2026-12-16): 5 users × 5 connections from one IP, each
   with its own forged header → 20 of 25 open, the rest `403`. A client `CF-Connecting-IP` is rejected (`403`). The protection

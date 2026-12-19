@@ -2,7 +2,8 @@
 
 State as of 2026-12-20: all the M6b code is in `main` (`2767fb1`, #277 the last task). The coordinator's walk on that
 commit and the demo-card checks (section 6, steps 1–38) found no M6b bug; two findings older than M6b are listed in
-section 6. No mono payment and no registered-account check have been made yet, see "Pending" in section 6. Spec: [`docs/spec/2026-12-19-m6b-catalog-cart-design.md`](../spec/2026-12-19-m6b-catalog-cart-design.md), plan:
+section 6. No mono payment and no registered-account check was made: the owner decided on 2026-12-20 to close M6b
+without them; they stay unverified (section 9), the steps are in section 6, "Not done". Spec: [`docs/spec/2026-12-19-m6b-catalog-cart-design.md`](../spec/2026-12-19-m6b-catalog-cart-design.md), plan:
 [`docs/plans/2026-12-19-m6b-catalog-cart.md`](../plans/2026-12-19-m6b-catalog-cart.md), mockups:
 [`docs/design/m6b/`](../design/m6b/notes.md), decision: [ADR 0006](../adr/0006-stock-computed-from-orders.md), threat
 model: [`docs/security/threat-model.md`](../security/threat-model.md) ("Catalog, cart and stock (M6b)"), photo credits:
@@ -218,11 +219,16 @@ What did not work or was found:
   It is announced once, when the card appears. M6 behaviour, not filed.
 - ⚠️ Address search finds nothing for "120 Broad" (not M6b).
 
-### Pending: to be filled by the coordinator
+### Not done: the owner's part
 
-1. Owner: mono's test card in a demo account for an order with goods, the return to `/order/<id>/paid`, the map.
-2. Owner: a registered test account, one checkout, a cancel before takeoff with its refund.
-3. The Render log for 1–2 (webhook, payment, refund): no key and no personal data.
+Two checks were not made:
+
+1. mono's test card in a demo account for an order with goods, the return to `/order/<id>/paid`, the map;
+2. a registered test account, one checkout, a cancel before takeoff with its refund.
+
+The coordinator does not type a card number or a password on a production host, so they are the owner's. The owner
+closed M6b without them on 2026-12-20. Whoever makes them later reads the Render log for the webhook, the payment and
+the refund (no key, no personal data) and adds the result here.
 
 ## 7. Deviations from the plan and the mockup
 
@@ -300,8 +306,8 @@ Written down, not fixed:
 
 ## 9. What is unverified
 
-- A mono test payment of an order with goods in production, and the return to `/order/<id>/paid` (the owner's part).
-- A registered account in production: one checkout and a cancel before takeoff with its refund (the owner's part).
+- A mono test payment of an order with goods in production, and the return to `/order/<id>/paid`: not made.
+- A registered account in production: one checkout and a cancel before takeoff with its refund: not made.
 - "Takeoff in about N min" on checkout step 3: the e2e fleet is never busy, and in production the fleet was free (the
   slot was 30 s after payment both times).
 - The hold note after a failed Pay attempt.
@@ -334,7 +340,7 @@ cart", a payment of an order with goods with takeoff and the map, and a cancel b
 
 ## 11. What is next
 
-- The coordinator's and the owner's pending checks (section 6), then this issue (#281) is closed.
+- The owner's two production checks (section 6, "Not done") whenever they are made; #349 (Backlog).
 - M7: evals over the new tools (the M7.2 cases for products and the cart are in `main`), the load test re-run with
   goods, the demo video and the final README.
 - If the shelves are ever filled by something other than the seed, or a shared row grows to tens of thousands of lines:

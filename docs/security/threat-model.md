@@ -450,6 +450,7 @@ Audit of 2026-12-15, nothing was updated (updates are made only with the owner's
   the real-model and production check — [`m6.md`](../handover/m6.md)). Two actions only, each behind the card's button; no payment
   through the chat. The Render log of the check had no key, e-mail or prompt.
 - **M6b, catalog, cart and stock: built; documents, the coordinator's production walk and the demo-card checks done;
-  the owner's mono payment and registered-account check pending** (the section "Catalog, cart and stock (M6b)"; [ADR 0006](../adr/0006-stock-computed-from-orders.md);
+  a mono payment of an order with goods and a registered-account check were not made in production (handover, section
+  9)** (the section "Catalog, cart and stock (M6b)"; [ADR 0006](../adr/0006-stock-computed-from-orders.md);
   the production check — [`m6b.md`](../handover/m6b.md)). The assistant adds to the cart only behind the card's button and never checks
   out or pays.
