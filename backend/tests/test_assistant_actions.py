@@ -469,7 +469,12 @@ async def propose_add(client, email, shop, quantity=1, replace=None):
     sid = await shelf_row(email, shop, *PARA)
     from test_assistant_tools import shop_id
     replace = replace and await shop_id(replace)
-    return await propose("add_to_cart", {"stock": str(sid), "quantity": quantity, "replace": replace}, uid)
+    fp = None
+    if replace:  # what the real proposal stores: the cart the card says it drops
+        from app import cart
+        async with session_factory() as s:
+            fp = cart.fingerprint(await cart.get(s, await s.get(User, uid)))
+    return await propose("add_to_cart", {"stock": str(sid), "quantity": quantity, "replace": replace, "cart": fp}, uid)
 
 
 @pytest.fixture
@@ -526,6 +531,19 @@ async def test_add_to_cart_replaces_another_shops_cart(client, clock):
     a = await propose_add(client, me["email"], "Seaport Drugstore", 1, replace="Meds Pharmacy")
     assert (await press(client, a)).json()["lines"][0]["ok"]
     assert await cart_lines(me["email"]) == [("Seaport Drugstore", "Paracetamol 500 mg", 1)]
+
+
+async def test_replace_card_refused_when_the_same_shops_cart_changed(client, clock):
+    """#336: the card said the cart of 3 is dropped; it became 5 in another tab: nothing is replaced."""
+    from test_assistant_tools import PARA, add_to_cart
+    clock.set(NOW)
+    me = await demo(client)
+    await add_to_cart(me["email"], "Meds Pharmacy", *PARA, 3)
+    a = await propose_add(client, me["email"], "Seaport Drugstore", 1, replace="Meds Pharmacy")
+    await add_to_cart(me["email"], "Meds Pharmacy", *PARA, 2)
+    line = (await press(client, a)).json()["lines"][0]
+    assert line["ok"] is False and line["text"] == "Your cart from Meds Pharmacy changed. Ask again."
+    assert await cart_lines(me["email"]) == [("Meds Pharmacy", "Paracetamol 500 mg", 5)]
 
 
 async def empty_cart():

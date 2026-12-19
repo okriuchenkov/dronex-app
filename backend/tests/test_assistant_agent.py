@@ -411,6 +411,8 @@ async def test_add_scenario_then_the_button_fills_the_cart(client, clock):
         "note": "Not reserved until checkout"}
     assert [d["text"] for e, d in ev if e == "status"] == ["Searching products…", "Checking your cart…"]
     assert "button on the card" in text(ev)
+    assert not [e for e, d in ev if e == "button"]  # no "Open cart" pill before the card is confirmed
+    assert (await client.get("/api/assistant/messages")).json()[-1]["button"] is None
     assert (await client.get("/api/cart")).json()["lines"] == []  # nothing without the button
     clock.advance(1)
     r = await client.post(f"/api/assistant/actions/{card['id']}", json={"confirm": True})
