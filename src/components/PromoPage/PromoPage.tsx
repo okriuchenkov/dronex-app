@@ -25,12 +25,12 @@ const usd = (n: number) => `$${n.toFixed(2)}`;
 // `orderId` comes from the address (the payment sheet's "Promocode" link) and is only a hint:
 // it counts when it is one of the user's unpaid orders, otherwise the screen is the tab-bar one.
 export const PromoPage = ({ orderId }: { orderId?: string }) => {
-  const { data: promos } = useApi(listPromos, []);
+  const { data: promos, loading: promosLoading } = useApi(listPromos, []);
   const { data: awaiting, loading } = useApi(() => listOrders('awaiting_payment'), []);
   const [paying, setPaying] = useState<{ order: Order; promo?: Promo }>();
   const [choosing, setChoosing] = useState<{ orders: Order[]; promo: Promo }>();
   const [note, setNote] = useState('');
-  const [tapped, setTapped] = useState<Promo>();
+  const [tapped, setTapped] = useState<string>(); // id: the promo itself is looked up again, its `used` may have changed
   const order = awaiting?.find((o) => o.id === orderId);
   // A promo is for its own shop's orders (shop names are unique); the server refuses any other order with a 422.
   const usable = promos?.filter((p) => !order || p.shop === order.shop) ?? [];
@@ -47,9 +47,10 @@ export const PromoPage = ({ orderId }: { orderId?: string }) => {
 
   // A tap during a refetch (a realtime message starts one) is not lost: it is applied to the fresh list when it arrives.
   // `awaiting` keeps the old list meanwhile and a just-paid order would still be in it.
-  if (tapped && !loading) {
+  if (tapped && !loading && !promosLoading) {
     setTapped(undefined);
-    apply(tapped);
+    const fresh = promos?.find((p) => p.id === tapped);
+    if (fresh) apply(fresh);
   }
 
   const card = (p: Promo, off?: boolean) => (
@@ -59,7 +60,7 @@ export const PromoPage = ({ orderId }: { orderId?: string }) => {
         className={`${s.card} ${off ? s.off : p.used ? s.used : ''}`}
         // not `disabled`: the card stays focusable, a tap or Enter says why it does not apply
         aria-disabled={off || undefined}
-        onClick={() => (off ? setNote(`This promo is for ${p.shop} orders. Order ${order!.trackingNumber} is from ${order!.shop}.`) : (loading ? setTapped(p) : apply(p)))}
+        onClick={() => (off ? setNote(`This promo is for ${p.shop} orders. Order ${order!.trackingNumber} is from ${order!.shop}.`) : (loading || promosLoading ? setTapped(p.id) : apply(p)))}
       >
         <Image className={s.logo} src={p.logo} width={48} height={48} alt="" />
         <span className={s.info}>
