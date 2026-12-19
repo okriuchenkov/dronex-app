@@ -174,7 +174,7 @@ test('from the tab bar: one unpaid order of the shop opens its sheet, two ask wh
   await page.getByRole('button', { name: /American Eagle/ }).click();
   await expect(choice).toContainText('American Eagle -20% on delivery');
   await expect(sheet).toBeHidden();
-  const usd = (o: { amount: number; taxes: number }) => `$${(o.amount + o.taxes).toFixed(2)}`;
+  const usd = (o: { goods: number; amount: number; taxes: number }) => `$${(o.goods + o.amount + o.taxes).toFixed(2)}`;
   const rows = choice.getByRole('button');
   await expect(rows).toHaveCount(2); // newest first, the total before the discount
   await expect(rows.nth(0)).toHaveAccessibleName(`${newer.trackingNumber}, American Eagle, ${usd(newer)}`);

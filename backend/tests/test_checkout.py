@@ -179,14 +179,13 @@ async def test_empty_cart_and_the_checkout_limit(client):
     assert (r.status_code, r.json()["code"]) == (422, "cart_empty")
     r = await client.post("/api/orders/quote", json={"address": WORTH})
     assert (r.status_code, r.json()["code"]) == (422, "cart_empty")
-    for _ in range(18):  # refused checkouts count, both shapes count
+    for _ in range(18):  # refused checkouts count
         assert (await checkout(client)).status_code == 422
-    shop = (await client.get("/api/shops")).json()[0]["id"]
-    assert (await client.post("/api/orders", json={"shopId": shop, "address": WORTH})).status_code == 201
+    [para] = await rows(*PARA10)
+    assert (await add(client, para)).status_code == 200
+    assert (await checkout(client)).status_code == 201
     r = await checkout(client)
     assert (r.status_code, r.json()["code"]) == (429, "checkout") and "Retry-After" in r.headers
-    r = await client.post("/api/orders", json={"shopId": shop, "address": WORTH})
-    assert (r.status_code, r.json()["code"]) == (429, "checkout")
 
 
 async def test_seed_price_change_keeps_the_order_price(client, clock):

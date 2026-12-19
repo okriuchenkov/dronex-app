@@ -1,6 +1,6 @@
 import { expect, test, type Page, type WebSocketRoute } from '@playwright/test';
 
-import { addToCart, cartOrder, newCard, newDemo, newOrder, setHold, shot, signUp, silentSocket } from '../helpers';
+import { addToCart, bareOrder, newCard, newDemo, newOrder, setHold, shot, signUp, silentSocket } from '../helpers';
 
 // Payment screens on the real API; plata by mono is the stand-in (tests/e2e/mono_stub.py).
 
@@ -241,7 +241,7 @@ const section = (page: Page, name: string) => page.locator('section', { has: pag
 async function goodsOrder(page: Page) {
   await addToCart(page, 'Paracetamol 500 mg', '20 tablets', MEDS, 2);
   await addToCart(page, 'Vitamin D3 1000 IU', '60 softgels', MEDS, 1);
-  return cartOrder(page);
+  return newOrder(page);
 }
 
 test('the sheet shows the order lines and the goods row; Cancel order drops it, nothing is charged', { tag: '@screens' }, async ({ page }) => {
@@ -279,10 +279,10 @@ test('the sheet shows the order lines and the goods row; Cancel order drops it, 
 });
 
 test('an order without lines (from before M6b) is cancelled the same way', async ({ page }) => {
-  await signUp(page);
-  const order = await newOrder(page);
+  const order = bareOrder((await signUp(page)).email);
   const sheet = await openSheet(page, order.trackingNumber);
   await expect(sheet.getByRole('list', { name: 'Order lines' })).toHaveCount(0);
+  await expect(sheet.getByText('Amount:')).toBeVisible(); // the old order's one price line
   await sheet.getByRole('button', { name: 'Cancel order' }).click();
   await page.getByRole('dialog', { name: 'Cancel this order?' }).getByRole('button', { name: 'Cancel order' }).click();
   await expect(sheet).toBeHidden();
@@ -386,7 +386,7 @@ test('375×812: with many lines the sheet scrolls and Pay and Cancel order stay 
   for (const [product, variant] of [['Paracetamol 500 mg', '20 tablets'], ['Vitamin D3 1000 IU', '60 softgels'], ['Ibuprofen 200 mg', '10 tablets'], ['Oral rehydration salts', ''], ['Antacid chewables', '']]) {
     await addToCart(page, product, variant, MEDS);
   }
-  const order = await cartOrder(page);
+  const order = await newOrder(page);
   const sheet = await openSheet(page, order.trackingNumber);
   const pay = sheet.getByRole('button', { name: /^Pay \$/ });
   const cancel = sheet.getByRole('button', { name: 'Cancel order' });

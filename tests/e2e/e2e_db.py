@@ -7,6 +7,8 @@ Run from backend/ (`uv run --directory backend python ../tests/e2e/e2e_db.py url
   plan <order-id> <departs-in-s> <flight-s> — set the paid order's takeoff (from now, may be negative) and flight time, no events
     (a breakdown can only move an order when the fleet's busy times are minutes apart, but flights here last under a second);
   hold <order-id> <seconds-left> — set the unpaid order's hold to end that long from now (negative: it ended);
+  bare <email> — give that user an unpaid order without lines, as the orders from before M6b (the API cannot make one any more);
+    prints {"id", "trackingNumber"};
   drop  — drop it (global teardown, so bases of removed worktrees do not pile up).
 """
 import asyncio
@@ -16,6 +18,7 @@ import os
 import re
 import subprocess
 import sys
+import uuid
 from pathlib import Path
 
 import asyncpg
@@ -78,6 +81,27 @@ elif sys.argv[1:2] == ["hold"] and len(sys.argv) == 4:
         await c.close()
 
     asyncio.run(hold())
+elif sys.argv[1:2] == ["bare"] and len(sys.argv) == 3:
+    async def bare() -> None:
+        from sqlalchemy import select
+        from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
+
+        from app.models import Order, Shop, User
+
+        engine = create_async_engine(url)
+        async with AsyncSession(engine) as s:
+            user = (await s.scalars(select(User).where(User.email == sys.argv[2]))).one()
+            shop = (await s.scalars(select(Shop).where(Shop.name == "American Eagle"))).one()
+            o = Order(user_id=user.id, shop_id=shop.id, tracking_number=f"DX{uuid.uuid4().int % 10**9:09d}BA", amount=22, taxes=2.84,
+                      discount=0, address="34 Worth St, New York", lng=-74.0066, lat=40.7178, route=[[-74.0094, 40.7095], [-74.0066, 40.7178]],
+                      duration_s=600)
+            s.add(o)
+            await s.flush()
+            print(json.dumps({"id": str(o.id), "trackingNumber": o.tracking_number}))
+            await s.commit()
+        await engine.dispose()
+
+    asyncio.run(bare())
 elif sys.argv[1:] == ["drop"]:
     asyncio.run(admin(DROP))
 else:

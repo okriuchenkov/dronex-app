@@ -3,7 +3,8 @@ from datetime import timedelta
 from app import clock as c
 from helpers import add_orders
 from test_auth import post
-from test_orders import WORTH, a_shop, signed_in
+from helpers import new_order
+from test_orders import signed_in
 
 
 async def test_tracking_stages_and_errors(client, clock):
@@ -17,7 +18,7 @@ async def test_tracking_stages_and_errors(client, clock):
     t = (await client.get(f"/api/orders/{oid}/tracking")).json()
     assert t["stage"] == "delivered" and [s["stage"] for s in t["stages"]][-1] == "delivered"
 
-    o = (await post(client, "/api/orders", {"shopId": await a_shop(), "address": WORTH})).json()
+    o = (await new_order(client)).json()
     r = await client.get(f"/api/orders/{o['id']}/tracking")
     assert r.status_code == 409 and r.json()["message"] == "Order is not paid yet"
 

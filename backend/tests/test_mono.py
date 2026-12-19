@@ -21,9 +21,9 @@ from app.db import engine, session_factory
 from app.models import Order, Payment
 from app.settings import settings
 from conftest import BACKEND
-from helpers import add_orders
+from helpers import add_orders, delivery_only_order
 from test_cards import register
-from test_pay import NOW, new_order, pay, promo_id, redemptions, row, setup
+from test_pay import NOW, pay, promo_id, redemptions, row, setup
 from test_payments import cancel, mine
 
 TOKEN = "test-token-not-a-secret"
@@ -180,7 +180,7 @@ async def test_mono_pay_returns_page_and_is_reused(client, clock, fake):
 async def test_amount_in_kopiyky(client, clock, fake):
     clock.set(NOW)
     await setup(client, clock)
-    order_id = await new_order(amount=10, taxes=2.34)  # total $12.34
+    order_id = await delivery_only_order(amount=10, taxes=2.34)  # total $12.34
     assert (await pay_mono(client, order_id)).status_code == 200
     [body] = fake.created
     assert body["amount"] == 51211 and body["ccy"] == 980  # 12.34 × 41.5 = 512.11 UAH
@@ -347,7 +347,7 @@ async def test_waiting_order_cancelled_2_min_after_payment(client, clock, fake, 
     monkeypatch.setattr(settings, "fleet_size", 1)
     order_id, inv = await pending(client, clock, fake)
     card = (await client.get("/api/cards")).json()[0]["id"]
-    busy = await new_order()
+    busy = await delivery_only_order()
     assert (await pay(client, busy, {"cardId": card})).json()["drone"] == "DX-01"
     assert (await webhook(client, fake, invoice(inv, "success", 1))).status_code == 200
     o = await row(order_id)
@@ -447,7 +447,7 @@ async def test_migration_0009_fixes_refunded_payments(client, clock, fake):
     order_id, inv = await paid(client, clock, fake)
     clock.set(DEP - timedelta(seconds=1))
     assert (await cancel(client, order_id)).status_code == 200
-    failed_id = await new_order()  # its refund was refused: the payment stays as mono said
+    failed_id = await delivery_only_order()  # its refund was refused: the payment stays as mono said
     inv2 = (await pay_mono(client, failed_id)).json()["pageUrl"].rsplit("/", 1)[1]
     assert (await webhook(client, fake, invoice(inv2, "success", 1))).status_code == 200
     assert (await cancel(client, failed_id)).status_code == 200
@@ -514,7 +514,7 @@ async def test_payment_check_throttled_and_mono_down(client, clock, fake):
 
 async def test_reconcile_picks_stuck_pending(client, clock, fake, caplog):
     order_id, inv = await pending(client, clock, fake)
-    cancelling_id = await new_order()
+    cancelling_id = await delivery_only_order()
     r = await pay_mono(client, cancelling_id)
     inv2 = r.json()["pageUrl"].rsplit("/", 1)[1]
     await webhook(client, fake, invoice(inv2, "success", 1))
@@ -532,7 +532,7 @@ async def test_reconcile_picks_stuck_pending(client, clock, fake, caplog):
     assert await status(client, order_id) == "in_progress"
     assert await status(client, cancelling_id) == "cancelled"
     # mono down: logged without the token or mono's answer, and nothing breaks
-    order3 = await new_order()
+    order3 = await delivery_only_order()
     inv3 = (await pay_mono(client, order3)).json()["pageUrl"].rsplit("/", 1)[1]
     fake.status[inv3] = invoice(inv3, "success", 1)
     fake.fail.add("/api/merchant/invoice/status")
@@ -628,7 +628,7 @@ async def test_create_invoice_error_502(client, clock, fake, caplog):
 
 async def test_invoice_rate_limit(client, clock, fake):
     first, _ = await setup(client, clock)
-    orders = [first] + [await new_order() for _ in range(10)]
+    orders = [first] + [await delivery_only_order() for _ in range(10)]
     for o in orders[:10]:
         assert (await pay_mono(client, o)).status_code == 200
     r = await pay_mono(client, orders[10])
@@ -636,10 +636,10 @@ async def test_invoice_rate_limit(client, clock, fake):
     assert (await pay_mono(client, first)).status_code == 200  # the live invoice is still given back
     assert len(fake.created) == 10
     card = (await client.get("/api/cards")).json()[0]["id"]
-    for o in [orders[10]] + [await new_order() for _ in range(9)]:  # the card limit is its own counter
+    for o in [orders[10]] + [await delivery_only_order() for _ in range(9)]:  # the card limit is its own counter
         assert (await pay(client, o, {"cardId": card})).status_code == 200
-    assert (await pay(client, await new_order(), {"cardId": card})).json()["code"] == "demo_card"
-    assert (await pay_mono(client, await new_order())).json()["code"] == "mono_invoice"
+    assert (await pay(client, await delivery_only_order(), {"cardId": card})).json()["code"] == "demo_card"
+    assert (await pay_mono(client, await delivery_only_order())).json()["code"] == "mono_invoice"
 
 
 def test_mono_call_never_leaks(monkeypatch):
@@ -720,7 +720,7 @@ async def test_order_rate_gives_the_invoice_amount(client, clock, fake):
     await setup(client, clock)
     for amount, taxes, promo, percent in [(10, 2.35, None, 0), (22, 2.84, ("-20% on delivery", "American Eagle"), 20),
                                           (11.30, 1.00, ("-5% on delivery", "DXL"), 5)]:
-        order_id = await new_order(amount=amount, taxes=taxes, shop=promo[1] if promo else "DXL")  # the promo's shop
+        order_id = await delivery_only_order(amount=amount, taxes=taxes, shop=promo[1] if promo else "DXL")  # the promo's shop
         o = (await client.get(f"/api/orders/{order_id}")).json()
         assert o["uahPerUsd"] == "41.5"
         ac = round(o["amount"] * 100)

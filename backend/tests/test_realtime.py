@@ -17,7 +17,7 @@ from app.main import HideTicket, app
 from app.models import Order, RealtimeTicket, User
 from app.seed import DEMO_EMAIL, seed
 from app.settings import settings
-from helpers import add_orders
+from helpers import add_orders, new_order
 from test_auth import post
 from test_orders import DEMO_PASS, signed_in
 from test_password_reset import ask, confirm, token_of
@@ -293,11 +293,10 @@ async def test_ticket_racing_logout_is_200_or_401_never_500():
 
 
 async def test_address_change_tells_every_tab_of_the_user_once(client, clock, ws):
-    from test_orders import BATTERY, a_shop, create_with, patch_address
+    from test_orders import BATTERY, patch_address
     clock.set(c.now())
     await signed_in(client)
-    shop = await a_shop()
-    order = (await create_with(client, None, shop)).json()
+    order = (await new_order(client)).json()
     (beat,) = await add_orders(1, start=c.now(), duration_s=1000, tag="H")  # in flight: ticks mark time
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as eve:
         await post(eve, "/api/auth/register", {"name": "Eve", "email": "eve@gmail.com", "password": "password-1"})
@@ -317,14 +316,13 @@ async def test_address_change_tells_every_tab_of_the_user_once(client, clock, ws
 
 
 async def test_order_created_after_connecting_sends_no_order_message(client, clock, ws):
-    from test_orders import a_shop, create_with
     clock.set(c.now())
     await signed_in(client)
     (beat,) = await add_orders(1, start=c.now(), duration_s=1000, tag="H")
     with connect(ws, await ticket(client)) as conn:
         conn.send_json({"type": "subscribe", "orderId": beat})
         until(conn, lambda m: m["type"] == "tick")
-        await create_with(client, None, await a_shop())
+        await new_order(client)
         msgs = [conn.receive_json() for _ in range(40)]
     assert [m for m in msgs if m["type"] == "order"] == []
 

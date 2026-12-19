@@ -11,12 +11,12 @@ from sqlalchemy import func, select
 from app import clock as clock_module, stock
 from app.db import session_factory
 from app.models import Order, OrderItem, Payment
+from helpers import delivery_only_order
 from test_auth import register
 from test_cards import add as add_card
 from test_cart import PARA10, add, rows
 from test_checkout import (IBU10, NOW, RUNS, buyers, checkout, count, never_oversold, refusal, seeded,  # noqa: F401
                            set_stock)
-from test_orders import WORTH
 
 HELD = NOW + stock.HOLD
 
@@ -151,12 +151,11 @@ async def test_cancel_an_unpaid_order(buyers, clock):
 
 
 async def test_an_unpaid_delivery_only_order_cancels_like_any_unpaid_order(client, clock):
-    """Orders without lines (the old {shopId, address} shape, orders from before M6b): cancelled, nothing to release;
+    """Orders without lines (orders from before M6b): cancelled, nothing to release;
     back to the cart is still refused (no lines)."""
     clock.set(NOW)
     await register(client)
-    shop = (await client.get("/api/shops")).json()[0]["id"]
-    order_id = (await client.post("/api/orders", json={"shopId": shop, "address": WORTH})).json()["id"]
+    order_id = await delivery_only_order(email="julia@gmail.com")  # the row: the API cannot make one
     assert (await back_to_cart(client, order_id)).status_code == 409
     r = await cancel(client, order_id)
     assert r.status_code == 200 and r.json()["status"] == "cancelled" and r.json()["lines"] == []

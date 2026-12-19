@@ -16,10 +16,11 @@ from app.models import Drone, Order, Shop, User
 from app.seed import DEMO_EMAIL, seed_catalog
 from app.settings import settings
 from conftest import BACKEND
+from helpers import fill_cart, new_order
 from test_auth import post
 from test_demo import demo, from_ip
 from test_me import CARD, delete_me, leftovers, register, send, user_id
-from test_orders import WORTH, create_with, signed_in
+from test_orders import WORTH, signed_in
 from test_pay import NOW, pay, row
 from test_payments import cancel, mine
 
@@ -105,8 +106,8 @@ async def test_new_demo_account_waits_for_its_third_drone(client, clock):
     orders = (await client.get("/api/orders")).json()
     assert sorted(o["drone"] for o in orders if o["status"] == "in_progress") == ["DX-01", "DX-02"]
     assert {o["drone"] for o in orders if o["status"] != "in_progress"} == {None}
-    shop, card = orders[0]["shopId"], (await client.get("/api/cards")).json()[0]["id"]
-    a, b = [(await create_with(client, None, shop)).json()["id"] for _ in range(2)]
+    shop, card = orders[0]["shop"], (await client.get("/api/cards")).json()[0]["id"]
+    a, b = [(await new_order(client, shop)).json()["id"] for _ in range(2)]
 
     r = await pay(client, a, {"cardId": card})
     assert r.status_code == 200 and r.json()["drone"] == "DX-03"
@@ -172,8 +173,8 @@ async def test_fleets_are_apart(client, clock, monkeypatch):
         async with session_factory() as s, s.begin():
             await s.execute(delete(Drone).where(Drone.user_id == select(User.id).where(User.email == me["email"])
                                                 .scalar_subquery()))
-        shop = (await old.get("/api/orders")).json()[0]["shopId"]
-        o = (await create_with(old, None, shop)).json()["id"]
+        shop = (await old.get("/api/orders")).json()[0]["shop"]
+        o = (await new_order(old, shop)).json()["id"]
         r = await pay(old, o, {"cardId": (await old.get("/api/cards")).json()[0]["id"]})
         assert r.status_code == 200 and r.json()["drone"] is None and (await row(o)).departs_at == NOW + HOLD
 
@@ -187,8 +188,8 @@ async def test_fleets_are_apart(client, clock, monkeypatch):
 
 async def test_quote_says_how_long_until_takeoff(client, clock, monkeypatch):
     card = await julia(client, clock, monkeypatch, 1)
-    shop = str((await row((await new_orders(1))[0])).shop_id)
-    quote = lambda: post(client, "/api/orders/quote", {"shopId": shop, "address": WORTH})  # noqa: E731
+    await fill_cart(client)
+    quote = lambda: post(client, "/api/orders/quote", {"address": WORTH})  # noqa: E731
     assert (await quote()).json()["takeoffInMinutes"] == 0  # a drone is free: the usual 30 s
     [a] = await new_orders(1)
     assert (await pay(client, a, {"cardId": card})).status_code == 200
@@ -254,9 +255,10 @@ async def test_demo_seeded_order_then_a_new_one_waits_minutes(client, clock):
     card = (await client.get("/api/cards")).json()[0]["id"]
     r = await pay(client, fd["id"], {"cardId": card})
     assert r.status_code == 200 and r.json()["drone"] == "DX-03"
-    quote = (await post(client, "/api/orders/quote", {"shopId": fd["shopId"], "address": WORTH})).json()
+    await fill_cart(client, fd["shop"])
+    quote = (await post(client, "/api/orders/quote", {"address": WORTH})).json()
     assert 0 < quote["takeoffInMinutes"] <= 15
-    new = (await create_with(client, None, fd["shopId"])).json()["id"]
+    new = (await new_order(client, fd["shop"])).json()["id"]
     assert (await pay(client, new, {"cardId": card})).json()["drone"] == "DX-03"
     assert (await row(new)).departs_at - NOW <= timedelta(minutes=15)
 
@@ -353,7 +355,7 @@ async def demo_with_waiting_order(client, clock):
     await demo(client)
     orders = (await client.get("/api/orders")).json()
     card = (await client.get("/api/cards")).json()[0]["id"]
-    o = (await create_with(client, None, orders[0]["shopId"])).json()["id"]
+    o = (await new_order(client, orders[0]["shop"])).json()["id"]
     assert (await pay(client, o, {"cardId": card})).json()["drone"] == "DX-03"
     return o, orders
 
@@ -385,7 +387,7 @@ async def test_breakdown_endpoint(client, clock):
         assert r.status_code == 403 and r.json()["code"] == "demo_only"
 
     clock.advance(4 * 3600)  # all three are back: a breakdown moves the order to another drone, same takeoff
-    x = (await create_with(client, None, orders[0]["shopId"])).json()["id"]
+    x = (await new_order(client, orders[0]["shop"])).json()["id"]
     paid = (await pay(client, x, {"cardId": (await client.get("/api/cards")).json()[0]["id"]})).json()
     r = (await breakdown(client, x)).json()
     assert (paid["drone"], r["drone"]) == ("DX-01", "DX-02")
@@ -397,7 +399,7 @@ async def test_breakdown_endpoint_keeps_an_order_that_leaves_after_the_repair(cl
     monkeypatch.setattr(fleet, "REPAIR_S", 60)
     o, orders = await demo_with_waiting_order(client, clock)  # o: DX-03, leaves at NOW + HOLD
     card = (await client.get("/api/cards")).json()[0]["id"]
-    b = (await create_with(client, None, orders[0]["shopId"])).json()["id"]
+    b = (await new_order(client, orders[0]["shop"])).json()["id"]
     paid = (await pay(client, b, {"cardId": card})).json()
     clock.advance(60)  # o is in the air
     before = await row(b)
@@ -424,7 +426,7 @@ async def test_breakdown_racing_cancel(client, clock):
     for run in range(25):
         if run:
             clock.advance(3600)
-            o = (await create_with(client, None, orders[0]["shopId"])).json()["id"]
+            o = (await new_order(client, orders[0]["shop"])).json()["id"]
             assert (await pay(client, o, {"cardId": card})).status_code == 200
         before, out = await row(o), await out_until((await row(o)).drone_id)
         wait = (run % 5 * 0.004, 0) if run % 2 else (0, run % 5 * 0.004)

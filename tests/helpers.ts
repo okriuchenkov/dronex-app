@@ -51,18 +51,45 @@ export async function newCard(page: Page): Promise<{ id: string; last4: string }
   return r.json();
 }
 
-export interface TestOrder { id: string; trackingNumber: string; shop: string; amount: number; taxes: number }
+export interface TestOrder { id: string; trackingNumber: string; shop: string; goods: number; amount: number; taxes: number }
 
-// `shopName`: the order's shop (a promo works only on its own shop's orders); the first shop (American Eagle) otherwise.
+// An order is made only from the cart. If the cart is empty, one pack of the shop's deepest product (the most shelf rows, then the
+// cheapest, then by name: always the same one) goes in, in its cheapest variant that has stock (then the variants' order).
+// A cart that already has lines is checked out as it is: `shopName`, when given, must be its shop.
+const deepest = new Map<string, string>();
+
+async function stockCart(page: Page, shopName: string): Promise<void> {
+  const products: { id: string; name: string; fromPrice: number; shopName: string | null }[] = await (await page.request.get('/api/products')).json();
+  const detail = async (id: string): Promise<(Offer & { available: number })[]> =>
+    ((await (await page.request.get(`/api/products/${id}`)).json()).variants as { offers: (Offer & { available: number })[] }[])
+      .flatMap((v) => v.offers).filter((o) => o.shop.name === shopName);
+  if (!deepest.has(shopName)) {
+    const sold = await Promise.all(products.filter((p) => !p.shopName || p.shopName === shopName).map(async (p) => ({ p, rows: (await detail(p.id)).length })));
+    const [best] = sold.filter((x) => x.rows).sort((x, y) => y.rows - x.rows || x.p.fromPrice - y.p.fromPrice || x.p.name.localeCompare(y.p.name));
+    if (!best) throw new Error(`no product on the shelves of ${shopName}`);
+    deepest.set(shopName, best.p.id);
+  }
+  const offers = (await detail(deepest.get(shopName)!)).filter((o) => o.available > 0);
+  if (!offers.length) throw new Error(`the shelves of ${shopName} are empty`);
+  const best = offers.reduce((a, b) => (b.price < a.price ? b : a)); // the cheapest, then the first in the variants' order: the same row every run while it has stock
+  expect((await page.request.post('/api/cart/items', { data: { stockId: best.stockId, quantity: 1 } })).status()).toBe(200);
+}
+
 export async function newOrder(page: Page, pay?: { cardId: string; promoId?: string }, shopName?: string): Promise<TestOrder> {
-  const shops: { id: string; name: string }[] = await (await page.request.get('/api/shops')).json();
-  const shop = shops.find((s) => s.name === shopName) ?? shops[0];
+  const cart: { shop: { name: string } | null; lines: unknown[] } = await (await page.request.get('/api/cart')).json();
+  if (!cart.lines.length) await stockCart(page, shopName ?? 'American Eagle');
+  else if (shopName) expect(cart.shop?.name, 'newOrder checks out the cart as it is: its shop is not the one asked for').toBe(shopName);
   const [address] = await (await page.request.get('/api/addresses/suggest')).json();
-  const r = await page.request.post('/api/orders', { data: { shopId: shop.id, address } });
+  const r = await page.request.post('/api/orders', { data: { address } });
   expect(r.status()).toBe(201);
   const order = await r.json();
   if (pay) expect((await page.request.post(`/api/orders/${order.id}/pay`, { data: pay })).status()).toBe(200);
   return order;
+}
+
+// An unpaid order without lines, as the orders from before M6b still in the database (the API cannot make one any more): see e2e_db.py.
+export function bareOrder(email: string): { id: string; trackingNumber: string } {
+  return JSON.parse(execFileSync('uv', ['run', '--quiet', '--directory', 'backend', 'python', '../tests/e2e/e2e_db.py', 'bare', email]).toString());
 }
 
 // A paid order waits 30 s before the drone leaves (backend flight.HOLD_S), then flies seconds (FLIGHT_SCALE).
@@ -117,7 +144,7 @@ export function planOrder(orderId: string, departsInS: number, flightS: number):
   execFileSync('uv', ['run', '--quiet', '--directory', 'backend', 'python', '../tests/e2e/e2e_db.py', 'plan', orderId, String(departsInS), String(flightS)]);
 }
 
-interface Offer { stockId: string; shop: { name: string } }
+interface Offer { stockId: string; shop: { name: string }; price: number }
 
 // The cart of the signed-in user gets a product, through the API: the shelf row of (product, variant, shop) as this user sees it (a demo has its own).
 export async function addToCart(page: Page, product: string, variant: string, shop: string, quantity = 1): Promise<void> {
@@ -142,14 +169,6 @@ export async function checkoutTo34Worth(page: Page): Promise<void> {
   await page.getByPlaceholder('Enter delivery address').fill('worth');
   await page.getByRole('button', { name: /34 Worth St/ }).click();
   await expect(page.getByText(/^Step 3 of 3/)).toBeVisible();
-}
-
-// An order of the cart's goods, through the API (the cart screen and checkout are in checkout.spec.ts): the first suggested address.
-export async function cartOrder(page: Page): Promise<TestOrder & { goods: number }> {
-  const [address] = await (await page.request.get('/api/addresses/suggest')).json();
-  const r = await page.request.post('/api/orders', { data: { address } });
-  expect(r.status()).toBe(201);
-  return r.json();
 }
 
 // Sets an unpaid order's hold to end `secondsLeft` from now (negative: it has ended) in the e2e database: the real one lasts 15 minutes.

@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 
-import { addToCart, cartOrder, loginAs, newCard, newOrder, payBodies, setHold, shot, signUp, silentSocket } from '../helpers';
+import { addToCart, loginAs, newCard, newOrder, payBodies, setHold, shot, signUp, silentSocket } from '../helpers';
 
 // The demo account is shared by every test in the run: tests here only read it. Payments go to fresh users
 // (their own card and order through the API); the demo's own payment is in promo.spec.ts (@demo-writes).
@@ -85,7 +85,7 @@ test.describe('fresh user', () => {
     await sheet.getByRole('radio', { name: /Saved card/ }).check();
     await expect(sheet.getByText(`**** ${card.last4}`)).toBeVisible();
     await sheet.getByPlaceholder('Enter CVV').fill('123');
-    await sheet.getByRole('button', { name: `Pay ${usd(Math.round((order.amount + order.taxes) * 100) / 100)}` }).dblclick();
+    await sheet.getByRole('button', { name: `Pay ${usd(Math.round((order.goods + order.amount + order.taxes) * 100) / 100)}` }).dblclick();
     await expect(sheet).toBeHidden();
     await expect(section(page, 'Expecting payment').getByText('All paid')).toBeVisible();
     expect(bodies).toEqual([{ method: 'card', cardId: card.id, version: 1 }]); // one request, no CVV, no empty promoId
@@ -151,7 +151,7 @@ test.describe('fresh user', () => {
 test('the card of an unpaid order shows its hold only in the last 5 minutes, then "Reservation expired"', { tag: '@screens' }, async ({ page }) => {
   await signUp(page);
   await addToCart(page, 'Paracetamol 500 mg', '20 tablets', 'Meds Pharmacy');
-  const order = await cartOrder(page);
+  const order = await newOrder(page);
   const card = section(page, 'Expecting payment').locator('article', { hasText: order.trackingNumber });
   await page.goto('/home');
   await expect(card).toBeVisible();

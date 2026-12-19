@@ -295,7 +295,7 @@ async def test_propose_cancel(client, clock):
         assert await tools.propose_cancel(c, [o]) == {"error": tools.ONE_PROPOSAL}
         assert await tools.propose_address_change(c, o, WALL["label"]) == {"error": tools.ONE_PROPOSAL}
     order = await own_order_row(o)
-    total = float(order.amount - order.discount + order.taxes)
+    total = float(order.goods_total + order.amount - order.discount + order.taxes)
     assert a.payload == {"orders": [o]}
     assert a.card == {"title": "Cancel order", "orders": [{
         "orderId": o, "trackingNumber": order.tracking_number, "shop": a.card["orders"][0]["shop"],

@@ -389,7 +389,7 @@ export interface paths {
         put?: never;
         /**
          * Create
-         * @description {address}: the checkout of the cart (order_actions.checkout). {shopId, address}: a delivery-only order.
+         * @description The checkout of the cart (order_actions.checkout), the one way to make an order.
          *     Idempotency-Key (optional): the same key from the same user gives back the order it made, never a second one.
          */
         post: operations["create_api_orders_post"];
@@ -1259,6 +1259,12 @@ export interface components {
         QuantityIn: {
             /** Quantity */
             quantity: number;
+        };
+        /** QuoteIn */
+        QuoteIn: {
+            /** Shopid */
+            shopId?: string | null;
+            address: components["schemas"]["AddressIn"];
         };
         /** QuoteOut */
         QuoteOut: {
@@ -2237,7 +2243,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["OrderIn"];
+                "application/json": components["schemas"]["QuoteIn"];
             };
         };
         responses: {
