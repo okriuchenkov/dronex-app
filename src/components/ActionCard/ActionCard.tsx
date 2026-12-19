@@ -24,6 +24,9 @@ function outcome(a: ActionOut): { tone: Tone; title: string; text: string } {
   if (a.status === 'declined') return { tone: 'mute', title: 'Kept as is', text: 'Nothing was changed.' };
   if (a.status === 'expired') return { tone: 'mute', title: 'This request has expired', text: 'Nothing was changed. Ask again if you still need it.' };
   if (a.status === 'failed') return { tone: 'bad', title: 'Something went wrong', text: a.message ?? 'Check your orders.' };
+  if (a.kind === 'add_to_cart') { // minimal until the M6b card (#280)
+    return lines[0]?.ok ? { tone: 'ok', title: 'Added to cart', text: lines[0].text } : { tone: 'bad', title: 'Not added', text: lines[0]?.text ?? 'Check your cart.' };
+  }
   if (a.kind === 'change_address') {
     return lines[0]?.ok ? { tone: 'ok', title: 'Address changed', text: lines[0].text } : { tone: 'bad', title: 'Address not changed', text: lines[0]?.text ?? 'Check your orders.' };
   }
@@ -89,11 +92,13 @@ export const ActionCard = ({ action, expiresAt, onChange, onExpire }: Props) => 
   }, [action.status, action.id]);
 
   const isCancel = action.kind === 'cancel';
+  const isCart = action.kind === 'add_to_cart';
   const card = action.card;
   const orders = isCancel ? action.card.orders : [];
   const many = orders.length > 1;
-  const verb = isCancel ? (many ? `Cancel ${orders.length} orders` : 'Cancel order') : 'Change address';
-  const label = isCancel ? (many ? card.title : `${card.title} ${orders[0].trackingNumber}`) : `${card.title}, order ${action.card.trackingNumber}`;
+  const verb = isCancel ? (many ? `Cancel ${orders.length} orders` : 'Cancel order') : isCart ? 'Add to cart' : 'Change address';
+  const label = action.kind === 'cancel' ? (many ? card.title : `${card.title} ${orders[0].trackingNumber}`)
+    : action.kind === 'add_to_cart' ? `${card.title}, ${action.card.product}` : `${card.title}, order ${action.card.trackingNumber}`;
   const out = !waiting && action.status !== 'running' ? outcome(action) : undefined;
   const past = !!out && out.tone !== 'ok' ? s.past : '';
   const lineOf = (id: string) => action.lines.find((l) => l.orderId === id);
@@ -128,6 +133,17 @@ export const ActionCard = ({ action, expiresAt, onChange, onExpire }: Props) => 
           {many && !out && <div className={s.sum}><span>Total refund</span><span>{usd(action.card.totalRefund)}</span></div>}
           {!out && <p className={`${s.hint} ${s.strong}`}>Full refund to the card you paid with.</p>}
         </>
+      ) : action.kind === 'add_to_cart' ? ( // minimal until the M6b card (#280): the server's fields in the existing markup
+        <>
+          <div className={s.ord}><span className={s.om}><small>{action.card.shop}</small><b>{action.card.product}</b></span></div>
+          <dl className={s.adr}>
+            {action.card.variant && <><dt>Variant</dt><dd>{action.card.variant}</dd></>}
+            <dt>Quantity</dt><dd>{action.card.quantity} × {usd(action.card.price)}</dd>
+          </dl>
+          <div className={s.sum}><span>Total</span><span>{usd(action.card.total)}</span></div>
+          {!out && <p className={s.hint}>{action.card.note}.</p>}
+          {!out && action.card.replacesCartFrom && <p className={`${s.hint} ${s.strong}`}>Replaces your cart from {action.card.replacesCartFrom}.</p>}
+        </>
       ) : (
         <>
           {order(action.card)}
@@ -152,7 +168,7 @@ export const ActionCard = ({ action, expiresAt, onChange, onExpire }: Props) => 
           <div className={s.acts}>
             <button type="button" className={`${s.btn} ${s.primary}`} disabled={!!busy || !waiting} onClick={() => press(true)}>
               {busy === 'yes' && <span className={s.spinner} aria-hidden="true" />}
-              {busy === 'yes' ? (isCancel ? 'Cancelling…' : 'Changing…') : verb}
+              {busy === 'yes' ? (isCancel ? 'Cancelling…' : isCart ? 'Adding…' : 'Changing…') : verb}
             </button>
             <button type="button" className={`${s.btn} ${s.ghost}`} disabled={!!busy || !waiting} onClick={() => press(false)}>Keep as is</button>
           </div>

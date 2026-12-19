@@ -1,8 +1,9 @@
 """Actions the assistant proposes and the user confirms with a button: change the address of an unpaid order, cancel
-paid orders before takeoff (M6). Who may run an action is decided by its row in assistant_actions (decide's claim),
-never by LangGraph: a node starts again from its beginning after interrupt(), and parallel resumes of one thread both
-run (seen with 1.3.4). The graph only describes the flow: confirm → execute or decline; its state is the action id
-and the decision, so the checkpoint tables hold nothing personal. The thread id is the action id.
+paid orders before takeoff (M6), add a product to the cart (M6b: cart.add, under the user's lock, no order). Who may
+run an action is decided by its row in assistant_actions (decide's claim), never by LangGraph: a node starts again
+from its beginning after interrupt(), and parallel resumes of one thread both run (seen with 1.3.4). The graph only
+describes the flow: confirm → execute or decline; its state is the action id and the decision, so the checkpoint
+tables hold nothing personal. The thread id is the action id.
 Locks: the claim commits `running` before any order is locked; then one transaction and one order lock at a time
 (order_actions), never two orders and never the fleet, so a breakdown (the fleet, then its orders) cannot deadlock."""
 import logging
@@ -17,10 +18,10 @@ from langgraph.types import Command, interrupt
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app import clock, order_actions, payments
+from app import cart, clock, order_actions, payments
 from app.db import parse_db_url, session_factory
 from app.errors import ApiError
-from app.models import AssistantAction, User
+from app.models import AssistantAction, Stock, User
 from app.settings import settings
 
 log = logging.getLogger(__name__)
@@ -38,6 +39,31 @@ def _confirm(state: State) -> dict:
     return {"confirm": interrupt("confirm")}  # nothing else here: the node runs again from its start on resume
 
 
+async def _add_to_cart(action: AssistantAction) -> dict:
+    """cart.add in one transaction: it checks the shelf row (the user's own), the shop and the quantity again. The
+    card replaces only the cart it named (payload `replace`: that shop's id or None): a cart that moved to another
+    shop since is refused and kept."""
+    p, line = action.payload, {"order_id": None, "ok": False, "text": "Check your cart.", "amount": None}
+    try:
+        async with session_factory() as db:
+            user = await db.get(User, action.user_id)
+            stock_id = uuid.UUID(p["stock"])
+            await cart.lock(db, user)  # cart.add takes it again in this transaction: the cart cannot change between
+            now = (await cart.get(db, user)).shop
+            target = await db.scalar(select(Stock.shop_id).where(Stock.id == stock_id))
+            if now and target and now.id not in (str(target), p["replace"]):
+                raise ApiError(409, f"Your cart changed and now has items from {now.name}", code="cart_other_shop")
+            got = await cart.add(db, user, stock_id, p["quantity"], replace=bool(now) and now.id == p["replace"])
+    except ApiError as e:
+        return line | {"text": e.message}
+    except Exception as e:  # e.g. the account was deleted meanwhile
+        log.warning("assistant action step failed: %s", type(e).__name__)
+        return line
+    items = ", ".join(f"{x.quantity} × {x.product}, {x.variant}" for x in got.lines)
+    return line | {"ok": True, "amount": got.goods_total,
+                   "text": f"Your cart from {got.shop.name}: {items}. Goods ${got.goods_total:,.2f}."}
+
+
 async def _execute(state: State) -> dict:
     """The rules are checked again by order_actions, under each order's lock. One refusal does not stop the others."""
     async with session_factory() as db:
@@ -45,7 +71,10 @@ async def _execute(state: State) -> dict:
     if not action or action.status != "running":  # resumed by something that did not claim the action
         return {}
     p, lines = action.payload, []
-    for order_id in [p["order"]] if action.kind == "change_address" else p["orders"]:
+    if action.kind == "add_to_cart":
+        lines.append(await _add_to_cart(action))
+    for order_id in ([] if action.kind == "add_to_cart" else [p["order"]] if action.kind == "change_address"
+                     else p["orders"]):
         line = {"order_id": order_id, "ok": False, "text": CHECK, "amount": None}
         lines.append(line)
         try:

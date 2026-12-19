@@ -446,3 +446,173 @@ async def test_order_cancel_is_one_function(client, clock, cancels):
     """The button on the live map calls the same order_actions.cancel as the agent."""
     o, _ = await demo_with_waiting_order(client, clock)
     assert (await client.post(f"/api/orders/{o}/cancel")).json()["status"] == "cancelled" and cancels == [o]
+
+
+# M6b: add_to_cart, run by cart.add (the product screen's function) when the button is pressed
+
+async def cart_lines(email) -> list[tuple[str, str, int]]:
+    from app.models import CartItem, Product, Shop, Stock, Variant
+    async with session_factory() as s:
+        return [tuple(r) for r in await s.execute(
+            select(Shop.name, Product.name, CartItem.quantity).join(Stock, Stock.id == CartItem.stock_id)
+            .join(Shop, Shop.id == Stock.shop_id).join(Variant, Variant.id == Stock.variant_id)
+            .join(Product, Product.id == Variant.product_id).join(User, User.id == CartItem.user_id)
+            .where(User.email == email).order_by(Product.name))]
+
+
+async def propose_add(client, email, shop, quantity=1, replace=None):
+    """replace: the name of the shop whose cart the card said it replaces (stored as its id), or None."""
+    from test_assistant_tools import PARA, shelf_row
+    async with session_factory() as s:
+        uid = await s.scalar(select(User.id).where(User.email == email))
+    sid = await shelf_row(email, shop, *PARA)
+    from test_assistant_tools import shop_id
+    replace = replace and await shop_id(replace)
+    return await propose("add_to_cart", {"stock": str(sid), "quantity": quantity, "replace": replace}, uid)
+
+
+@pytest.fixture
+def adds(monkeypatch):
+    """Every call of cart.add, whoever makes it."""
+    from app import cart
+    calls, real = [], cart.add
+
+    async def counted(db, user, stock_id, quantity, replace=False):
+        calls.append((str(stock_id), quantity, replace))
+        return await real(db, user, stock_id, quantity, replace)
+
+    monkeypatch.setattr(cart, "add", counted)
+    return calls
+
+
+async def test_three_parallel_add_to_cart_presses_add_once(client, clock, adds):
+    """As Review Focus 1 of M6: the claim lets one press through, so the product is added once."""
+    clock.set(NOW)
+    me = await demo(client)
+    for run in range(ROUNDS):
+        async with session_factory() as s:
+            from app.models import CartItem
+            await s.execute(delete(CartItem))
+            await s.commit()
+        a = await propose_add(client, me["email"], "Meds Pharmacy", 2)
+        adds.clear()
+        rs = await asyncio.gather(*(later(i * (run % 4) * 0.003, press(client, a)) for i in range(3)))
+        assert [r.status_code for r in rs] == [200] * 3, [r.text for r in rs]
+        assert len(adds) == 1 and await cart_lines(me["email"]) == [("Meds Pharmacy", "Paracetamol 500 mg", 2)]
+        assert (await press(client, a)).json()["status"] == "done" and len(adds) == 1
+        assert await thread_rows(a) == ""
+
+
+async def test_add_to_cart_says_what_is_in_the_cart(client, clock):
+    clock.set(NOW)
+    me = await demo(client)
+    a = await propose_add(client, me["email"], "Meds Pharmacy", 2)
+    r = (await press(client, a)).json()
+    assert r["status"] == "done" and r["kind"] == "add_to_cart"
+    assert r["lines"] == [{"orderId": None, "ok": True, "amount": 6.4,
+                           "text": "Your cart from Meds Pharmacy: 2 × Paracetamol 500 mg, 10 tablets. Goods $6.40."}]
+    listed = (await client.get("/api/assistant/messages")).json()
+    assert listed[-1]["text"] == ("Done. Your cart from Meds Pharmacy: 2 × Paracetamol 500 mg, 10 tablets. "
+                                  "Goods $6.40. Check out and pay on the cart screen.")
+
+
+async def test_add_to_cart_replaces_another_shops_cart(client, clock):
+    from test_assistant_tools import PARA, add_to_cart
+    clock.set(NOW)
+    me = await demo(client)
+    await add_to_cart(me["email"], "Meds Pharmacy", *PARA)
+    await add_to_cart(me["email"], "Meds Pharmacy", "Ibuprofen 200 mg", "10 tablets")
+    a = await propose_add(client, me["email"], "Seaport Drugstore", 1, replace="Meds Pharmacy")
+    assert (await press(client, a)).json()["lines"][0]["ok"]
+    assert await cart_lines(me["email"]) == [("Seaport Drugstore", "Paracetamol 500 mg", 1)]
+
+
+async def empty_cart():
+    from app.models import CartItem
+    async with session_factory() as s:
+        await s.execute(delete(CartItem))
+        await s.commit()
+
+
+@pytest.mark.parametrize("meanwhile, ok, after", [
+    # the cart was emptied after the card: a plain add
+    ([], True, [("Seaport Drugstore", "Paracetamol 500 mg", 1)]),
+    # the cart is already the card's shop: a plain add, nothing dropped
+    ([("Seaport Drugstore", "Ibuprofen 200 mg")], True,
+     [("Seaport Drugstore", "Ibuprofen 200 mg", 1), ("Seaport Drugstore", "Paracetamol 500 mg", 1)]),
+    # review of #305: the cart moved to a third shop the card never named; it stays, nothing is added
+    ([("Tribeca Care Pharmacy", "Paracetamol 500 mg"), ("Tribeca Care Pharmacy", "Ibuprofen 200 mg"),
+      ("Tribeca Care Pharmacy", "Aspirin 325 mg")], False,
+     [("Tribeca Care Pharmacy", "Aspirin 325 mg", 1), ("Tribeca Care Pharmacy", "Ibuprofen 200 mg", 1),
+      ("Tribeca Care Pharmacy", "Paracetamol 500 mg", 1)]),
+])
+async def test_replace_card_rechecks_the_cart_when_pressed(client, clock, meanwhile, ok, after):
+    """The card for Seaport said it replaces the Meds cart; the cart changed before the press."""
+    from test_assistant_tools import PARA, add_to_cart
+    clock.set(NOW)
+    me = await demo(client)
+    await add_to_cart(me["email"], "Meds Pharmacy", *PARA)
+    a = await propose_add(client, me["email"], "Seaport Drugstore", 1, replace="Meds Pharmacy")
+    await empty_cart()
+    for shop, product in meanwhile:
+        await add_to_cart(me["email"], shop, product, "20 tablets" if product == "Aspirin 325 mg" else "10 tablets")
+    line = (await press(client, a)).json()["lines"][0]
+    assert line["ok"] is ok, line
+    if not ok:
+        assert line["text"] == "Your cart changed and now has items from Tribeca Care Pharmacy"
+    assert await cart_lines(me["email"]) == after
+
+
+async def test_add_to_cart_checks_again_when_pressed(client, clock):
+    """The card does not replace, but the cart is now another shop's: cart.add refuses, nothing changes."""
+    from test_assistant_tools import PARA, add_to_cart
+    clock.set(NOW)
+    me = await demo(client)
+    a = await propose_add(client, me["email"], "Seaport Drugstore")
+    await add_to_cart(me["email"], "Meds Pharmacy", *PARA)
+    r = (await press(client, a)).json()
+    assert r["status"] == "done" and r["lines"][0]["ok"] is False
+    assert r["lines"][0]["text"] == "Your cart changed and now has items from Meds Pharmacy"
+    assert await cart_lines(me["email"]) == [("Meds Pharmacy", "Paracetamol 500 mg", 1)]
+    assert (await client.get("/api/assistant/messages")).json()[-1]["text"] == (
+        "Nothing was added to your cart: your cart changed and now has items from Meds Pharmacy.")
+
+
+async def test_another_guests_shelf_row_is_refused(client, clock):
+    """A payload whose shelf row is not on the user's own shelves (cart.add's 404): nothing is added."""
+    clock.set(NOW)
+    me = await demo(client)
+    async with from_ip("10.9.0.7") as other:
+        them = await demo(other)
+    from test_assistant_tools import PARA, shelf_row
+    async with session_factory() as s:
+        uid = await s.scalar(select(User.id).where(User.email == me["email"]))
+    foreign = await shelf_row(them["email"], "Meds Pharmacy", *PARA)
+    a = await propose("add_to_cart", {"stock": str(foreign), "quantity": 1, "replace": False}, uid)
+    r = (await press(client, a)).json()
+    assert r["lines"][0]["ok"] is False and r["lines"][0]["text"] == "Product not found"
+    assert await cart_lines(me["email"]) == [] and await cart_lines(them["email"]) == []
+
+
+async def test_migration_0019_down_and_up(client, clock):
+    """The downgrade drops what the old checks refuse: add_to_cart actions and the cart button."""
+    from app.models import AssistantMessage
+    clock.set(NOW)
+    me = await demo(client)
+    a = await propose_add(client, me["email"], "Meds Pharmacy")
+    async with session_factory() as s:
+        uid = await s.scalar(select(User.id).where(User.email == me["email"]))
+        s.add(AssistantMessage(user_id=uid, role="assistant", text="Open your cart", button="cart",
+                               action_id=uuid.UUID(a)))
+        await s.commit()
+    try:
+        subprocess.run([sys.executable, "-m", "alembic", "downgrade", "0018"], cwd=BACKEND, check=True)
+        async with session_factory() as s:
+            assert await s.scalar(select(func.count()).select_from(AssistantAction)) == 0
+            m = await s.scalar(select(AssistantMessage))
+            assert (m.text, m.button, m.action_id) == ("Open your cart", None, None)
+        subprocess.run([sys.executable, "-m", "alembic", "upgrade", "head"], cwd=BACKEND, check=True)
+        r = subprocess.run([sys.executable, "-m", "alembic", "check"], cwd=BACKEND, capture_output=True, text=True)
+        assert r.returncode == 0, r.stdout + r.stderr
+    finally:
+        subprocess.run([sys.executable, "-m", "alembic", "upgrade", "head"], cwd=BACKEND, check=True)
