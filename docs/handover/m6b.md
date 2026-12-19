@@ -333,10 +333,12 @@ cart", a payment of an order with goods with takeoff and the map, and a cancel b
   the chat; it is a design question for the owner (milestone M6).
 - Flaky e2e: `assistant.spec.ts:263` (the most frequent: a realtime message makes every data hook refetch, so the test's
   request count is 2 instead of 1); seen less often: `assistant.spec.ts:168`, `payments.spec.ts:117`, `promo.spec.ts:157`.
-  Each passed on one rerun.
+  Each passed on one rerun. `checkout.spec.ts:114` [dark] ([#350](https://github.com/okriuchenkov/dronex-app/issues/350),
+  Backlog): it re-adds a line that another buyer emptied and passes only while the cart screen has not refetched; a test
+  bug, not a product bug.
 - [#349](https://github.com/okriuchenkov/dronex-app/issues/349): the demo cleanup can deadlock with a payment in a demo
   account older than a day (section 8; threat model, section 7). Backlog, not fixed.
-- No other issue with the `m6b` label is open.
+- No other issue with the `m6b` label is open besides #349 and #350.
 
 ## 11. What is next
 
