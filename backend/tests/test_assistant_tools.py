@@ -124,7 +124,9 @@ async def test_cancelled_order(client, clock):
     assert (await client.post(f"/api/orders/{o.id}/cancel")).status_code == 200
     async with ctx(me["email"]) as c:
         assert (await tools.cancellation_status(c, o.tracking_number))["reason"] == "cancelled"
-        pays = (await tools.get_order_payments(c, o.tracking_number))["payments"]
+        got = await tools.get_order_payments(c, o.tracking_number)
+        pays = got["payments"]
+    assert (got["id"], got["trackingNumber"]) == (str(o.id), o.tracking_number)  # the reply's button needs the id
     assert [(p["kind"], p["provider"], p["status"]) for p in pays] == [
         ("payment", "demo_card", "reversed"), ("refund", "demo_card", "success")]
     assert pays[0]["amount"] == 24.84 and pays[0]["at"]["time"] == "12:00 PM"

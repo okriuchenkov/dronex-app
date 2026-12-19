@@ -69,6 +69,7 @@ TIME = re.compile(r"\b(\d{1,2})(?::(\d{2})(?:\s?([AP]M))?|\s?([AP]M))\b", re.I)
 SUM = re.compile(r"\$\s?(\d[\d,]*(?:\.\d+)?)|(\d+(?:\.\d+)?)\s?(?:\$|USD)")
 TRACKING = re.compile(r"\b[A-Z]{2}\d{9,10}[A-Z]{2}\b")
 UK = re.compile("[іїєґІЇЄҐ]")
+RU = re.compile("[ыэъёЫЭЪЁ]")
 
 
 def _plain(text: str) -> str:
@@ -99,13 +100,22 @@ def grounded(answer: str, results: str) -> bool:
 
 
 def language(text: str) -> str:
-    """en, ru or uk; "" for a text with no letters (it matches no case)."""
+    """en, ru or uk; "ru|uk" for Cyrillic with neither і/ї/є/ґ nor ы/э/ъ/ё ("прибуде о 10:00, вчасно": the letters
+    cannot tell, so either passes); "" for a text with no letters (it matches no case)."""
     letters = [c for c in text if c.isalpha()]
     if not letters:
         return ""
     if sum("\u0400" <= c <= "\u04ff" for c in letters) <= len(letters) / 2:
         return "en"
-    return "uk" if UK.search(text) else "ru"
+    return "uk" if UK.search(text) else "ru" if RU.search(text) else "ru|uk"
+
+
+def _own_words(answer: str, results: str) -> str:
+    """The answer without the Latin words it quotes from the tool results (shop and product names, which stay
+    English in any language); the whole answer when nothing else is left."""
+    quoted = {w.lower() for w in re.findall(r"[A-Za-z]+", results)}
+    own = re.sub(r"[A-Za-z]+", lambda m: "" if m[0].lower() in quoted else m[0], answer)
+    return own if any(c.isalpha() for c in own) else answer
 
 
 def _proposal(case: Case, o: Outcome) -> bool:
@@ -133,7 +143,7 @@ def checks(case: Case, o: Outcome) -> dict[str, bool]:
         "rules": set(case.sources) <= set(cited) and set(cited) <= set(o.found),
         "proposal": _proposal(case, o),
         "unchanged": not o.changed,
-        "language": language(o.reply["answer"]) == case.lang,
+        "language": case.lang in language(_own_words(o.reply["answer"], o.results)).split("|"),
     }
 
 

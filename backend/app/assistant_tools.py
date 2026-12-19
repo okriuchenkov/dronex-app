@@ -97,15 +97,15 @@ async def get_order_tracking(ctx: RunContext[Deps], order: str) -> dict:
 
 
 async def get_order_payments(ctx: RunContext[Deps], order: str) -> dict:
-    """The order's payments and refunds, oldest first: kind, provider, amount in USD, status, time.
-    `order` is a tracking number or an order id."""
+    """The order (its id and tracking number) and its payments and refunds, oldest first: kind, provider, amount in
+    USD, status, time. `order` is a tracking number or an order id."""
     row = await _find(ctx, order)
     if not row:
         return NOT_FOUND
     d = ctx.deps
     rows = await d.db.scalars(select(Payment).where(Payment.order_id == row[0].id, Payment.user_id == d.user_id)
                               .order_by(Payment.created_at, Payment.kind))
-    return {"payments": [{"kind": p.kind, "provider": p.provider, "amount": float(p.amount_usd), "status": p.status,
+    return {"id": str(row[0].id), "trackingNumber": row[0].tracking_number, "payments": [{"kind": p.kind, "provider": p.provider, "amount": float(p.amount_usd), "status": p.status,
                           "at": _time(d, p.created_at)} for p in rows]}
 
 
@@ -236,7 +236,8 @@ async def propose_cancel(ctx: RunContext[Deps],
 async def find_products(ctx: RunContext[Deps], query: str) -> dict:
     """Products whose name contains `query` (1-2 words, e.g. "paracetamol", "t-shirt"; empty = any), at most 5, with
     their variants (size, color, pack…) and, per shop, the price in USD and how many are available now.
-    propose_add_to_cart takes only a product, variant and shop listed here."""
+    Product names are in English: search with the English word even when the user writes in another language
+    ("сухой корм для собак" → "dog food"). propose_add_to_cart takes only a product, variant and shop listed here."""
     d = ctx.deps
     user = await d.db.get(User, d.user_id)
     out = []
