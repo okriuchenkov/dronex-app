@@ -11,6 +11,7 @@ import httpx
 import pytest
 from dotenv import dotenv_values
 from sqlalchemy.engine import make_url
+from sqlalchemy.pool import NullPool
 
 from app.envfile import env_path
 
@@ -26,6 +27,13 @@ from app import mail  # noqa: E402
 from app.db import Base, engine  # noqa: E402
 from app.main import app  # noqa: E402
 from app.settings import settings  # noqa: E402
+
+
+@pytest.fixture(scope="session", autouse=True)
+def _no_pool():
+    """Tests run on NullPool: a pooled asyncpg connection belongs to one event loop, and every test (and Starlette's
+    TestClient, in test_realtime) has its own. tests/test_db_pool.py checks the pool of app/db.py itself."""
+    engine.sync_engine.pool = NullPool(engine.sync_engine.pool._creator)
 
 
 @pytest.fixture(scope="session", autouse=True)

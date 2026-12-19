@@ -1,8 +1,8 @@
 """Load test of a local API: `cd backend && uv run python -m loadtest.run` (the numbers are in docs/perf/README.md).
 
 It starts its own uvicorn on a free port against the per-copy e2e database (tests/e2e/e2e_db.py: dropped, migrated and
-seeded before each configuration, dropped at the end), once with NullPool as in app/db.py and once with a pool
-(loadtest/pooled.py), and refuses any address that is not this computer. No provider is called: payments are demo-card
+seeded before each configuration, dropped at the end), with NullPool, a strict pool of 5 (loadtest/pooled.py) and
+app/db.py as it is, and refuses any address that is not this computer. No provider is called: payments are demo-card
 payments, mono and the assistant are off.
 
 Scenarios, per configuration:
@@ -223,7 +223,7 @@ def e2e_db(cmd: str, env: dict) -> str:
                           stdout=subprocess.PIPE if cmd == "url" else subprocess.DEVNULL).stdout or ""
 
 
-async def run_config(pool: int, a: argparse.Namespace, env: dict) -> None:
+async def run_config(pool: str, a: argparse.Namespace, env: dict) -> None:
     import asyncpg
     import httpx
 
@@ -237,7 +237,7 @@ async def run_config(pool: int, a: argparse.Namespace, env: dict) -> None:
     dsn = env["DATABASE_URL"].replace("+asyncpg", "", 1)
     name = urlsplit(dsn).path.lstrip("/")
     log = tempfile.NamedTemporaryFile(prefix=f"dronex-loadtest-pool{pool}-", suffix=".log", delete=False)
-    api = subprocess.Popen([sys.executable, "-m", "uvicorn", "loadtest.pooled:app" if pool else "app.main:app", "--host",
+    api = subprocess.Popen([sys.executable, "-m", "uvicorn", "app.main:app" if pool == "app" else "loadtest.pooled:app", "--host",
                             a.host, "--port", str(port), "--no-proxy-headers", "--log-level", "warning"],
                            cwd=BACKEND, env=env, stdout=log, stderr=log)
     current: list[Stats] = []
@@ -256,7 +256,8 @@ async def run_config(pool: int, a: argparse.Namespace, env: dict) -> None:
         limit = await c.fetchval("show max_connections")
         await c.close()
         watcher = asyncio.create_task(watch_db(dsn, name, current))
-        print(f"\n### {f'Pool of {pool}' if pool else 'NullPool'} (PostgreSQL max_connections = {limit}; API log: {log.name})\n")
+        title = {"null": "NullPool", "app": "Pool of 5 with overflow 10 (app/db.py)"}.get(pool, f"Pool of {pool}")
+        print(f"\n### {title} (PostgreSQL max_connections = {limit}; API log: {log.name})\n")
         print(f"Load average at its start, 1 / 5 / 15 min: {load()}\n")
         print("| Scenario | Requests | Requests/s | p50, ms | p95, ms | Errors | DB connections (max) "
               "| Tick lateness p50 / p95 / max, ms | Load average, 1 min |")
@@ -314,7 +315,8 @@ def levels(s: str) -> list[int]:
 def main() -> None:
     p = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     p.add_argument("--host", default="127.0.0.1", help="where the load-test API listens: a local address only")
-    p.add_argument("--pools", type=levels, default=[0, 5], help="connection pool sizes to compare, 0 = NullPool")
+    p.add_argument("--pools", type=lambda s: s.split(","), default=["null", "5", "app"],
+                   help="connections to compare: null = NullPool, N = a pool of N, app = what app/db.py has")
     p.add_argument("--users", type=levels, default=[10, 50, 100], help="concurrent users of the read scenario")
     p.add_argument("--maps", type=levels, default=[50, 200, 500], help="open live maps (WebSockets)")
     p.add_argument("--payments", type=int, default=20, help="payments at once")
