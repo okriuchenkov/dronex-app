@@ -9,9 +9,16 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app import clock, stock
 from app.geo import distance_km, flight_seconds
 from app.models import Order, Product, Shop, Stock, User, Variant
+from app.schemas import Api
 from app.settings import settings
 
 LIMIT = 50
+
+
+class ShopRef(Api):  # the shop of an offer or a cart
+    id: str
+    name: str
+    address: str
 
 
 async def search(db: AsyncSession, user: User, q: str = "", category: str | None = None, limit: int = LIMIT):

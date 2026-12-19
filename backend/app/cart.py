@@ -9,7 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app import clock, stock
 from app.errors import ApiError
 from app.models import CartItem, Product, Shop, Stock, User, Variant
-from app.routers.catalog import ShopRef
+from app.catalog import ShopRef
 from app.schemas import Api
 
 MAX_QUANTITY = 10

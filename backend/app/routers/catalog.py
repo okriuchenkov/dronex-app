@@ -3,6 +3,7 @@ from typing import Annotated
 from fastapi import APIRouter, Query
 
 from app import catalog
+from app.catalog import ShopRef
 from app.auth import CurrentUser
 from app.db import SessionDep
 from app.errors import ApiError
@@ -20,12 +21,6 @@ class ProductOut(Api):
     from_price: float
     shop_count: int
     shop_name: str | None  # the shop's name when only one sells it
-
-
-class ShopRef(Api):
-    id: str
-    name: str
-    address: str
 
 
 class OfferOut(Api):
