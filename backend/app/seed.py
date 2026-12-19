@@ -7,6 +7,7 @@ import string
 import sys
 import uuid
 from datetime import timedelta
+from decimal import Decimal
 
 from sqlalchemy import delete, func, literal_column, select, tuple_
 from sqlalchemy.dialects.postgresql import insert
@@ -17,7 +18,7 @@ from app.auth import hasher
 from app.db import session_factory, engine
 from app.models import Card, Drone, Order, OrderItem, Payment, Product, Promo, Shop, Stock, User, Variant
 from app.geo import build_route, distance_km, flight_seconds
-from app.seed_data import ADDRESS, CARDS, ORDERS, PAST_SHOPS, PROMOS, SHOPS, catalog, image, label, shelves
+from app.seed_data import ADDRESS, CARDS, ORDERS, PAST_SHOPS, PROMOS, SHOPS, SHOWCASE, catalog, image, label, shelves
 from app.settings import settings
 
 DEMO_EMAIL = "julia_mayer@gmail.com"
@@ -112,7 +113,8 @@ async def seed(password: str | None = None) -> None:
 
 
 async def fill_demo(s: AsyncSession, user: User, shops: dict[str, Shop], *, unique_tracking: bool) -> None:
-    """Julia's cards, orders (1 awaiting payment, 2 in flight, the rest delivered) and notice marks for `user`.
+    """Julia's cards, orders (1 awaiting payment, 2 in flight, the rest delivered; each with 1-3 lines of goods) and
+    notice marks for `user`.
     unique_tracking: fresh random digits in each tracking number (same letters and length), for many demo users."""
     now = clock.now()
     # random digits: collisions are retried by app/demo.py
@@ -139,12 +141,26 @@ async def fill_demo(s: AsyncSession, user: User, shops: dict[str, Shop], *, uniq
         paid = now - timedelta(days=7 + i * 4 + (i % 3), hours=2 + i % 8)
         specs.append((f"HS{100200300 + i * 7919}US", PAST_SHOPS[i % len(PAST_SHOPS)], 10 + i, 1.2,
                       paid - timedelta(minutes=5), paid, 3000))
+    # goods from the user's shelves (a guest's own, Julia's the shared ones), as checkout snapshots them. Showcase rows
+    # stay as they are; seed() runs inside seed_catalog's transaction, which locked the shared rows and topped them up
+    # by what Julia's old orders hold, so her new lines always fit.
+    shelf = {}
+    for row, name, variant, shop_name in await s.execute(
+            select(Stock, Product.name, Variant.label, Shop.name).join(Variant, Variant.id == Stock.variant_id)
+            .join(Product, Product.id == Variant.product_id).join(Shop, Shop.id == Stock.shop_id)
+            .where(Stock.user_id.is_not_distinct_from(stock.shelf_owner(user))).order_by(Product.name, Variant.position)):
+        if (shop_name, name, variant) not in SHOWCASE:
+            shelf.setdefault(row.shop_id, []).append((row, name, variant))
     ends = []
     for i, (track, shop, amount, taxes, created, paid, dur) in enumerate(specs):
         sh = shops[shop]
+        rows = shelf[sh.id]
+        items = [OrderItem(stock_id=r.id, quantity=1 + (i + j) % 2, product=name, variant=variant, unit_price=r.price)
+                 for j, (r, name, variant) in enumerate(rows[(i * 3 + j) % len(rows)] for j in range(1 + i % 3))]
         o = Order(id=uuid.uuid4(), user_id=user.id, shop_id=sh.id, tracking_number=track_no(track), address=label,
-                  lng=lng, lat=lat, amount=amount, taxes=taxes, discount=0,
-                  route=build_route((sh.lng, sh.lat), (lng, lat)), duration_s=dur, created_at=created)
+                  lng=lng, lat=lat, amount=Decimal(str(amount)), taxes=Decimal(str(taxes)), discount=0,
+                  route=build_route((sh.lng, sh.lat), (lng, lat)), duration_s=dur, created_at=created, items=items,
+                  goods_total=sum(it.unit_price * it.quantity for it in items), held_until=created + stock.HOLD)
         s.add(o)
         if paid:  # paid back then: the flight plan as a real payment writes it (the id seeds its events)
             if user.is_demo and i < 3:  # in the air; Julia's seeded orders take no drone of the shared fleet

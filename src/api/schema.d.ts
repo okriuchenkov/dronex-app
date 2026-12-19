@@ -335,6 +335,28 @@ export interface paths {
         patch: operations["set_quantity_api_cart_items__line_id__patch"];
         trace?: never;
     };
+    "/api/cart/another-buyer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Another Buyer
+         * @description Demo accounts only ("Simulate: another buyer takes the last ones"): the cart's first line as the cart lists it,
+         *     on the guest's own shelves, becomes short by one. Locks: the user's row, then that one shelf row, then the clock. The
+         *     quantity only goes down and never under what holding orders have, so nothing held changes.
+         */
+        post: operations["another_buyer_api_cart_another_buyer_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/orders/quote": {
         parameters: {
             query?: never;
@@ -2175,6 +2197,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    another_buyer_api_cart_another_buyer_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CartOut"];
                 };
             };
         };

@@ -236,7 +236,8 @@ test('demo pays FD554385773PW with a promo: in flight, after a reload too; only 
   await expect(sheet.getByText('$22', { exact: true })).toBeVisible();
   await expect(sheet.getByText('−$4.40')).toBeVisible();
   await expect(sheet.getByText('$2.84')).toBeVisible();
-  const pay = sheet.getByRole('button', { name: 'Pay $20.44' });
+  await expect(sheet.getByText('$18', { exact: true })).toBeVisible(); // goods; the promo discounts delivery only
+  const pay = sheet.getByRole('button', { name: 'Pay $38.44' }); // 18 + 22 − 4.40 + 2.84
   await shot(page, 'promo-payment');
   await sheet.getByPlaceholder('Enter CVV').fill('123');
   await pay.dblclick();

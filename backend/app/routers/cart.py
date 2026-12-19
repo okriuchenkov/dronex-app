@@ -3,13 +3,14 @@ from typing import Annotated
 
 from fastapi import APIRouter
 from pydantic import Field
-from sqlalchemy import delete
+from sqlalchemy import delete, func, select
 
-from app import cart
+from app import cart, clock, stock
 from app.auth import CurrentUser
 from app.cart import CartOut
 from app.db import SessionDep
-from app.models import CartItem
+from app.errors import ApiError
+from app.models import CartItem, Order, OrderItem, Product, Stock, Variant
 from app.schemas import Api
 
 router = APIRouter(prefix="/api/cart", tags=["cart"])
@@ -56,5 +57,28 @@ async def remove_item(line_id: uuid.UUID, user: CurrentUser, db: SessionDep) -> 
 async def empty(user: CurrentUser, db: SessionDep) -> CartOut:
     await cart.lock(db, user)
     await db.execute(delete(CartItem).where(CartItem.user_id == user.id))
+    await db.commit()
+    return await cart.get(db, user)
+
+
+@router.post("/another-buyer")
+async def another_buyer(user: CurrentUser, db: SessionDep) -> CartOut:
+    """Demo accounts only ("Simulate: another buyer takes the last ones"): the cart's first line as the cart lists it,
+    on the guest's own shelves, becomes short by one. Locks: the user's row, then that one shelf row, then the clock. The
+    quantity only goes down and never under what holding orders have, so nothing held changes."""
+    if not user.is_demo:
+        raise ApiError(403, "Only a demo account can simulate another buyer", code="demo_only")
+    await cart.lock(db, user)
+    line = await db.scalar(select(CartItem).join(Stock, Stock.id == CartItem.stock_id)
+                           .join(Variant, Variant.id == Stock.variant_id).join(Product, Product.id == Variant.product_id)
+                           .where(CartItem.user_id == user.id, Stock.user_id == user.id)
+                           .order_by(Product.name, Variant.position).limit(1))  # as cart.get lists it
+    if not line:
+        await db.rollback()
+        raise ApiError(409, "The cart is empty")
+    [row] = await stock.lock(db, [line.stock_id])
+    held = await db.scalar(select(func.coalesce(func.sum(OrderItem.quantity), 0)).join(Order, Order.id == OrderItem.order_id)
+                           .where(OrderItem.stock_id == row.id, stock.holding(clock.now())))
+    row.quantity = max(held, min(row.quantity, held + line.quantity - 1))
     await db.commit()
     return await cart.get(db, user)

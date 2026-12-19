@@ -167,7 +167,7 @@ async def test_mono_pay_returns_page_and_is_reused(client, clock, fake):
         assert r.status_code == 200 and r.json() == {"pageUrl": f"https://pay.mbnk.biz/{inv}"}
     assert len(fake.created) == 1 and await redemptions() == 1
     [p] = await mine(client, "mono")
-    assert (p["kind"], p["status"], p["amountUsd"], p["amountUah"]) == ("payment", "created", 20.44, 848.26)
+    assert (p["kind"], p["status"], p["amountUsd"], p["amountUah"]) == ("payment", "created", 38.44, 1595.26)  # goods 18 + 22 − 4.40 + 2.84
     # the demo card cannot pay over a live invoice
     card = (await client.get("/api/cards")).json()[0]["id"]
     r = await pay(client, order_id, {"method": "card", "cardId": card})

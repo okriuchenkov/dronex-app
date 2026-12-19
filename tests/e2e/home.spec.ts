@@ -46,7 +46,9 @@ test.describe('demo', () => {
     await expect(sheet.getByText('Amount:')).toBeVisible();
     await expect(sheet.getByText('$22', { exact: true })).toBeVisible();
     await expect(sheet.getByText('$2.84')).toBeVisible();
-    const pay = sheet.getByRole('button', { name: 'Pay $24.84' });
+    await expect(sheet.getByText('Goods:')).toBeVisible(); // the seeded order's goods (M6b): one cap, $18
+    await expect(sheet.getByText('$18', { exact: true })).toBeVisible();
+    const pay = sheet.getByRole('button', { name: 'Pay $42.84' }); // what the server charges: 18 + 22 + 2.84
     await expect(pay).toBeVisible();
     await shot(page, 'payment');
 
