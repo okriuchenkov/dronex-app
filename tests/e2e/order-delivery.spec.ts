@@ -1,18 +1,18 @@
 import { expect, test, type Page, type WebSocketRoute } from '@playwright/test';
 
-import { loginAs, shot, signUp } from '../helpers';
+import { addToCart, loginAs, shot, signUp, tshirtToCart } from '../helpers';
 
 test.beforeEach(async ({ page }) => {
   await loginAs(page);
 });
 
-async function pickStore(page: Page, name: string) {
-  await page.goto('/home');
-  await page.getByRole('link', { name: 'Order delivery' }).click();
-  await expect(page).toHaveURL('/order');
-  await expect(page.getByRole('heading', { name: 'Choose a store' })).toBeVisible();
-  await page.getByRole('button', { name: new RegExp(name) }).click();
-  await expect(page.getByRole('heading', { name: 'Delivery address' })).toBeVisible();
+// A cart with a pack of paracetamol, then the checkout's address step.
+async function toAddress(page: Page) {
+  await addToCart(page, 'Paracetamol 500 mg', '10 tablets', 'Meds Pharmacy');
+  await page.goto('/cart');
+  await page.getByRole('button', { name: 'Checkout' }).click();
+  await expect(page.getByRole('heading', { name: 'Delivery' })).toBeVisible();
+  await expect(page.getByText('Step 2 of 3 · Delivery address')).toBeVisible();
 }
 
 // Tests that create orders use a fresh user: the demo is shared by every test, and the home, promo and payment
@@ -24,9 +24,9 @@ test('a user orders a delivery: price and ETA from the API, the order awaits pay
   await expect(page.getByText('All paid')).toBeVisible(); // orders loaded, not a spinner
   await shot(page, 'order-home-button');
   await page.getByRole('link', { name: 'Order delivery' }).click();
-  await expect(page.getByRole('button', { name: /American Eagle/ })).toBeVisible();
-  await shot(page, 'order-stores');
-  await page.getByRole('button', { name: /American Eagle/ }).click();
+  await expect(page).toHaveURL('/catalog');
+  await tshirtToCart(page);
+  await page.getByRole('button', { name: 'Checkout' }).click();
 
   await expect(page.getByText('Start typing a street and number')).toBeVisible();
   await shot(page, 'order-address-empty');
@@ -36,12 +36,12 @@ test('a user orders a delivery: price and ETA from the API, the order awaits pay
   await shot(page, 'order-address-suggestions');
   await suggestion.click();
 
-  await expect(page.getByRole('heading', { name: 'Order summary' })).toBeVisible();
+  await expect(page.getByText('Step 3 of 3 · Check the price and flight time')).toBeVisible();
   const row = (name: string) => page.locator('dl > div', { hasText: name }).locator('dd');
   await expect(row('Total')).toHaveText(/^\$\d+\.\d\d$/);
   await expect(page.getByText(/^About \d+ min$/)).toBeVisible();
   await expect(page.getByText('34 Worth St, New York')).toBeVisible();
-  const shown = { amount: await row('Delivery').innerText(), taxes: await row('Taxes').innerText(), total: await row('Total').innerText() };
+  const shown = { goods: await row('Goods').innerText(), amount: await row('Delivery').innerText(), taxes: await row('Taxes').innerText(), total: await row('Total').innerText() };
   await shot(page, 'order-summary');
 
   await page.getByRole('button', { name: 'Confirm' }).click();
@@ -51,14 +51,15 @@ test('a user orders a delivery: price and ETA from the API, the order awaits pay
   const orders = await (await page.request.get('/api/orders')).json();
   const created = orders[0];
   expect(created).toMatchObject({ shop: 'American Eagle', address: '34 Worth St, New York', status: 'awaiting_payment' });
+  expect(`$${created.goods.toFixed(2)}`).toBe(shown.goods);
   expect(`$${created.amount.toFixed(2)}`).toBe(shown.amount);
   expect(`$${created.taxes.toFixed(2)}`).toBe(shown.taxes);
-  expect(`$${(created.amount + created.taxes).toFixed(2)}`).toBe(shown.total);
+  expect(`$${(created.goods + created.amount + created.taxes).toFixed(2)}`).toBe(shown.total);
 });
 
 test('the new order waits for payment on the home screen', async ({ page }) => {
   await signUp(page);
-  await pickStore(page, 'American Eagle');
+  await toAddress(page);
   await page.getByPlaceholder('Enter delivery address').fill('worth');
   await page.getByRole('button', { name: /34 Worth St/ }).click();
   await page.getByRole('button', { name: 'Confirm' }).click();
@@ -69,7 +70,7 @@ test('the new order waits for payment on the home screen', async ({ page }) => {
 
 test('a lost answer: Confirm again gives the same order, not a second one', async ({ page }) => {
   await signUp(page);
-  await pickStore(page, 'American Eagle');
+  await toAddress(page);
   await page.getByPlaceholder('Enter delivery address').fill('worth');
   await page.getByRole('button', { name: /34 Worth St/ }).click();
   const keys: (string | undefined)[] = [];
@@ -97,7 +98,7 @@ test('a realtime message does not redo the quote or drop a tap on Confirm', asyn
   await signUp(page);
   let socket: WebSocketRoute | undefined;
   await page.routeWebSocket(/\/ws\?ticket=/, (ws) => { socket = ws; });
-  await pickStore(page, 'American Eagle');
+  await toAddress(page);
   await page.getByPlaceholder('Enter delivery address').fill('worth');
   await page.getByRole('button', { name: /34 Worth St/ }).click();
   await expect(page.getByRole('button', { name: 'Confirm' })).toBeEnabled();
@@ -112,23 +113,26 @@ test('a realtime message does not redo the quote or drop a tap on Confirm', asyn
   await expect(page).toHaveURL('/home');
 });
 
-test('summary: change the address and go back', async ({ page }) => {
-  await pickStore(page, 'DXL');
+test('summary: change the address, edit the cart and go back', async ({ page }) => {
+  await signUp(page); // the cart is the user's: not Julia's
+  await toAddress(page);
   await page.getByPlaceholder('Enter delivery address').fill('broadway');
   await page.getByRole('button', { name: /100 Broadway/ }).click();
-  await expect(page.getByRole('heading', { name: 'Order summary' })).toBeVisible();
+  await expect(page.getByText(/^Step 3 of 3/)).toBeVisible();
   await page.getByRole('button', { name: 'Change address' }).click();
-  await expect(page.getByRole('heading', { name: 'Delivery address' })).toBeVisible();
-  await page.getByRole('button', { name: 'Back' }).click();
-  await expect(page.getByRole('heading', { name: 'Choose a store' })).toBeVisible();
+  await expect(page.getByText(/^Step 2 of 3/)).toBeVisible();
+  await page.getByRole('link', { name: 'Edit cart' }).click();
+  await expect(page).toHaveURL('/cart');
+  await page.getByRole('button', { name: 'Checkout' }).click();
   await page.getByRole('link', { name: 'Back' }).click();
-  await expect(page).toHaveURL('/home');
+  await expect(page).toHaveURL('/cart');
 });
 
 test('Times Square is out of the zone: the error sits under the field', { tag: '@screens' }, async ({ page }) => {
+  await signUp(page); // the cart is the user's: not Julia's
   await page.route('**/api/addresses/suggest*', (r) =>
     r.fulfill({ json: [{ label: '1560 Broadway, Times Square, New York', lng: -73.9855, lat: 40.758 }] }));
-  await pickStore(page, 'American Eagle');
+  await toAddress(page);
   const field = page.getByPlaceholder('Enter delivery address');
   await field.fill('times square');
   await page.getByRole('button', { name: /1560 Broadway/ }).click();
@@ -144,9 +148,10 @@ test('Times Square is out of the zone: the error sits under the field', { tag: '
 });
 
 test('address search error and nothing found', { tag: '@screens' }, async ({ page }) => {
+  await signUp(page); // the cart is the user's: not Julia's
   let fail = true;
   await page.route('**/api/addresses/suggest*', (r) => (fail ? r.fulfill({ status: 500, json: { message: 'boom' } }) : r.continue()));
-  await pickStore(page, 'American Eagle');
+  await toAddress(page);
   await page.getByPlaceholder('Enter delivery address').fill('worth');
   await expect(page.getByText("Couldn't load suggestions")).toBeVisible();
   await shot(page, 'order-search-error');
@@ -161,24 +166,15 @@ test('address search error and nothing found', { tag: '@screens' }, async ({ pag
 
 // A realtime message makes every useApi query refetch (lists change); the address search is not such a query.
 test('a realtime message does not redo the address search', async ({ page }) => {
+  await signUp(page); // the cart is the user's: not Julia's
   await page.routeWebSocket(/\/ws\?ticket=/, (ws) => {
     setTimeout(() => ws.send(JSON.stringify({ type: 'delivered', orderId: 'x', trackingNumber: 'x' })), 1500);
   });
   let suggests = 0;
   await page.route('**/api/addresses/suggest*', (r) => { suggests++; return r.continue(); });
-  await pickStore(page, 'American Eagle');
+  await toAddress(page);
   await page.getByPlaceholder('Enter delivery address').fill('worth');
   await expect(page.getByRole('button', { name: /34 Worth St/ })).toBeVisible();
   await page.waitForTimeout(2500); // the message arrives and the lists refetch (50 ms after it)
   expect(suggests).toBe(1);
-});
-
-test('store list error can be retried', async ({ page }) => {
-  let fail = true;
-  await page.route('**/api/shops', (r) => (fail ? r.fulfill({ status: 500, json: { message: 'boom' } }) : r.continue()));
-  await page.goto('/order');
-  await expect(page.getByText("Couldn't load stores")).toBeVisible();
-  fail = false;
-  await page.getByRole('button', { name: 'Try again' }).click();
-  await expect(page.getByRole('button', { name: /DXL/ })).toBeVisible();
 });

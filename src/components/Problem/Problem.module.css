@@ -1,0 +1,24 @@
+.problem {
+  box-sizing: border-box;
+  padding: 14px 16px;
+  border-left: 3px solid var(--color-link);
+  border-radius: var(--radius-m);
+  background: var(--card, var(--color-surface)); /* --card: the page's card color (CheckoutPage) */
+}
+
+.title { margin: 0 0 4px; font-size: 16px; font-weight: 700; }
+.muted { margin: 0; color: var(--color-text-secondary); font-size: 14px; }
+
+.retry {
+  min-height: 44px;
+  margin-top: 12px;
+  padding: 0 16px;
+  border: 1px solid var(--color-link);
+  border-radius: var(--radius-s);
+  background: transparent;
+  color: var(--color-link);
+  font: 400 16px var(--font-heading), sans-serif;
+  cursor: pointer;
+}
+
+.retry:focus-visible { outline: 2px solid var(--color-link); outline-offset: 2px; }

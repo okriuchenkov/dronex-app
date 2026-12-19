@@ -1,5 +1,6 @@
-import { OrderDeliveryPage } from '@/components/OrderDeliveryPage/OrderDeliveryPage';
+import { redirect } from 'next/navigation';
 
+// The shop step is gone: an order starts in the catalog (old links and bookmarks land there).
 export default function Order() {
-  return <OrderDeliveryPage />;
+  redirect('/catalog');
 }

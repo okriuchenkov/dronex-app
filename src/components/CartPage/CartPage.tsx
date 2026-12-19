@@ -2,11 +2,14 @@
 
 import Image from 'next/image';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 
 import { getCart, removeLine, setLineQuantity, useApi, type Cart, type CartLine } from '@/api';
 
+import { AnotherBuyer } from '../AnotherBuyer/AnotherBuyer';
 import { AppHeader } from '../AppHeader/AppHeader';
+import { Button } from '../Button/Button';
 import { EmptyState } from '../EmptyState/EmptyState';
 import { Icon } from '../Icon/Icon';
 import { LoadError } from '../LoadError/LoadError';
@@ -23,6 +26,7 @@ const items = (n: number) => `${n} item${n === 1 ? '' : 's'}`;
 const problem = (l: CartLine) => (l.available === 0 ? 'Out of stock' : l.quantity > l.available ? `Only ${l.available} left` : undefined);
 
 export const CartPage = () => {
+  const router = useRouter();
   const { data: loaded, error, reload } = useApi(getCart, []);
   // The answer of the last change shows at once, until the refetch it triggers replaces `loaded` (else a quick second tap works on stale numbers).
   const [fresh, setFresh] = useState<{ base?: Cart; cart: Cart }>();
@@ -60,8 +64,8 @@ export const CartPage = () => {
           <>
             {cart.shop && (
               <div className={s.shop}>
-                <span className={s.disc} data-theme="dark"><Icon src={categoryIcon[cart.shop.category as keyof typeof categoryIcon]} size={26} /></span>
-                <span className={s.shopText}><b>{cart.shop.name}</b><small>{categoryName[cart.shop.category as keyof typeof categoryName]} · {cart.shop.address}</small></span>
+                <span className={s.disc} data-theme="dark"><Icon src={categoryIcon[cart.shop.category as keyof typeof categoryIcon] ?? categoryIcon.clothes} size={26} /></span>
+                <span className={s.shopText}><b>{cart.shop.name}</b><small>{categoryName[cart.shop.category as keyof typeof categoryName] ?? cart.shop.category} · {cart.shop.address}</small></span>
               </div>
             )}
             <ul className={s.lines}>
@@ -91,6 +95,11 @@ export const CartPage = () => {
             <div className={s.goods}>
               <b>Goods · {items(cart.lines.reduce((n, l) => n + l.quantity, 0))}</b>
               <b className={s.sum}>{usd(cart.goodsTotal)}</b>
+            </div>
+            <AnotherBuyer line={`${cart.lines[0].product} · ${cart.lines[0].variant}`} refused="checkout" />
+            <div className={s.foot}>
+              {!cart.fits && <p className={s.reason}>Checkout is available when every line is in stock. Change the quantity or remove the line.</p>}
+              <Button onClick={() => router.push('/checkout')} disabled={!cart.fits}>Checkout</Button>
             </div>
           </>
         )}

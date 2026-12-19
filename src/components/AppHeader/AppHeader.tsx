@@ -62,7 +62,7 @@ export const AppHeader = ({ title, back, search, end }: AppHeaderProps) => {
               trailing={<span className={s.go}><Icon src="/search_icon.svg" /></span>}
             />
           </div>
-          <Link href="/order" className={s.order}>
+          <Link href="/catalog" className={s.order}>
             <Icon src="/icons/drone.svg" />
             Order delivery
           </Link>
