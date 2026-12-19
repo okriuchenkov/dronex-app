@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 
 import { DELIVERY_TIMEOUT, loginAs, newCard, newDemo, newOrder, shot, signUp, silentSocket } from '../helpers';
 
-test('bell leads to notifications; opening reads them (Julia: the request is stubbed, her data is only read)', async ({ page }) => {
+test('bell leads to notifications; opening reads them (Julia: the request is stubbed, her data is only read)', { tag: '@screens' }, async ({ page }) => {
   await loginAs(page);
   await silentSocket(page); // the read is stubbed, so the first-tick refetch (#236) would find the notice unread and read it again
   let reads = 0;
@@ -36,7 +36,7 @@ test('the unread dot stays while the screen is open, with an open order too', as
   await expect(dot).toHaveCount(1);
 });
 
-test('a delivered order notifies; opening the screen zeroes the badge; Clear all empties the list', async ({ page }) => {
+test('a delivered order notifies; opening the screen zeroes the badge; Clear all empties the list', { tag: '@screens' }, async ({ page }) => {
   test.slow(); // 30 s before departure
   await signUp(page);
   const order = await newOrder(page, { cardId: (await newCard(page)).id });

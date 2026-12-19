@@ -20,7 +20,7 @@ async function orderSummary(page: Page) {
   await expect(page.getByRole('heading', { name: 'Order summary' })).toBeVisible();
 }
 
-test('the second order waits for the drone: order screen, map, home, then takeoff', async ({ page }) => {
+test('the second order waits for the drone: order screen, map, home, then takeoff', { tag: '@screens' }, async ({ page }) => {
   test.slow();
   const { first, second } = await twoOrders(page);
   // Both real flights are over about 2 s after the hold (FLIGHT_SCALE), which a loaded machine can spend opening the
@@ -61,7 +61,7 @@ test('the second order waits for the drone: order screen, map, home, then takeof
   await expect(page.getByText('Simulate a breakdown')).toBeHidden();
 });
 
-test('the first order has a drone and no waiting line; a registered user sees no breakdown action', async ({ page }) => {
+test('the first order has a drone and no waiting line; a registered user sees no breakdown action', { tag: '@screens' }, async ({ page }) => {
   const { first } = await twoOrders(page);
   await page.goto(`/track/${first.id}`);
   await expect(page.getByText('DX-03')).toBeVisible();
@@ -104,7 +104,7 @@ test('a waiting order can be cancelled: full refund in the transactions', async 
   await expect(refund.first()).toContainText('Refunded');
 });
 
-test('a failed breakdown request shows the error, nothing else changes', async ({ page }) => {
+test('a failed breakdown request shows the error, nothing else changes', { tag: '@screens' }, async ({ page }) => {
   const { first } = await twoOrders(page);
   await page.route('**/api/orders/*/breakdown', (route) => route.fulfill({ status: 500, json: { message: 'Down' } }));
   await page.goto(`/track/${first.id}`);
@@ -131,7 +131,7 @@ async function breakdownSetup(page: Page, secondDroneFreeIn?: number) {
   return second;
 }
 
-test('a breakdown moves the order to another drone: notice on the open map, gone after a reload', async ({ page }) => {
+test('a breakdown moves the order to another drone: notice on the open map, gone after a reload', { tag: '@screens' }, async ({ page }) => {
   const second = await breakdownSetup(page, 150); // over a minute after the old takeoff: the two clock times differ
   await page.getByText('Simulate a breakdown').click();
   const notice = page.getByRole('status').filter({ hasText: 'had a problem' });
@@ -145,7 +145,7 @@ test('a breakdown moves the order to another drone: notice on the open map, gone
   expect(second.id).toBeTruthy();
 });
 
-test('a breakdown moves the order to another drone at the same time: the notice and the drone row say so', async ({ page }) => {
+test('a breakdown moves the order to another drone at the same time: the notice and the drone row say so', { tag: '@screens' }, async ({ page }) => {
   await breakdownSetup(page, 30); // DX-02 is free before the order's old takeoff: it leaves at the same time
   await page.getByText('Simulate a breakdown').click();
   const notice = page.getByRole('status').filter({ hasText: 'had a problem' });
@@ -170,7 +170,7 @@ test('a breakdown from elsewhere right after the map opens: the new drone and ti
   expect(polled.length).toBeLessThanOrEqual(2); // the first-tick `order` and the breakdown's own, or one for both
 });
 
-test('a breakdown with no other free drone: the order waits for the next free one', async ({ page }) => {
+test('a breakdown with no other free drone: the order waits for the next free one', { tag: '@screens' }, async ({ page }) => {
   await breakdownSetup(page);
   await page.getByText('Simulate a breakdown').click();
   const notice = page.getByRole('status').filter({ hasText: 'had a problem' });
@@ -179,7 +179,7 @@ test('a breakdown with no other free drone: the order waits for the next free on
   await shot(page, 'fleet-breakdown-next-free');
 });
 
-test('the address-change preview says when no drone is free', async ({ page }) => {
+test('the address-change preview says when no drone is free', { tag: '@screens' }, async ({ page }) => {
   const { cardId } = await newDemo(page);
   const first = await newOrder(page, { cardId }); // takes DX-03
   // Its real flight here lasts about a second (FLIGHT_SCALE), less than the clicks below take on a loaded machine:
@@ -198,7 +198,7 @@ test('the address-change preview says when no drone is free', async ({ page }) =
   await shot(page, 'fleet-address-waiting');
 });
 
-test('a long wait: hours and minutes, and exact hours', async ({ page }) => {
+test('a long wait: hours and minutes, and exact hours', { tag: '@screens' }, async ({ page }) => {
   const { first } = await twoOrders(page);
   // DX-03 is busy for about 65 min / 60 min from now (the plan is a few seconds old when the quote is asked)
   planOrder(first.id, 30, 3870);
@@ -210,7 +210,7 @@ test('a long wait: hours and minutes, and exact hours', async ({ page }) => {
   await expect(page.getByRole('status').filter({ hasText: 'All drones are busy.' })).toContainText(/Takeoff in about 1 h\./);
 });
 
-test('home: a long shop name wraps and the takeoff chip stays', async ({ page }) => {
+test('home: a long shop name wraps and the takeoff chip stays', { tag: '@screens' }, async ({ page }) => {
   // The first order keeps DX-03 for minutes (the scaled flight is about a second): the second still waits when the list
   // reloads on the socket's first tick, about a second after home opens.
   const { cardId } = await newDemo(page);

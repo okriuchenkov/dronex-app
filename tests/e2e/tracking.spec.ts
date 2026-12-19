@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 
 import { DELIVERY_TIMEOUT, demoOrderId, loginAs, newCard, newOrder, shot, signUp } from '../helpers';
 
-test('live tracking of a demo order in flight: details, steps from the server', async ({ page }) => {
+test('live tracking of a demo order in flight: details, steps from the server', { tag: '@screens' }, async ({ page }) => {
   const mapbox: string[] = []; // without a token mapbox-gl is not even downloaded
   page.on('request', (r) => /mapbox/i.test(r.url()) && mapbox.push(r.url()));
   await loginAs(page);
@@ -22,7 +22,7 @@ test('live tracking of a demo order in flight: details, steps from the server', 
 
 test('a failed first tracking request is retried: the screen comes up instead of an endless spinner', async ({ page }) => {
   await loginAs(page);
-  // the first two tracking requests fail (dev React mounts the page twice: both subscriptions get a 503); counted, not timed:
+  // the first two tracking requests fail (under `next dev` React mounts the page twice and both subscriptions get a 503; the one subscription of the built app gets both); counted, not timed:
   // a slow machine loads the page later than any time window
   const id = await demoOrderId(page, 'FG345633445PN');
   let failed = 0;
@@ -47,7 +47,7 @@ test('a new paid order flies to Delivered (FLIGHT_SCALE) and lands in the home h
   await expect(page.locator('section').filter({ has: page.getByRole('heading', { name: 'Tracking history' }) }).getByText(order.trackingNumber)).toBeVisible();
 });
 
-test("someone else's order by a direct link: Order not found, none of its data", async ({ page }) => {
+test("someone else's order by a direct link: Order not found, none of its data", { tag: '@screens' }, async ({ page }) => {
   await signUp(page);
   const theirs = await newOrder(page, { cardId: (await newCard(page)).id });
   await signUp(page); // the cookie now belongs to another user
@@ -58,7 +58,7 @@ test("someone else's order by a direct link: Order not found, none of its data",
   await shot(page, 'track-not-found');
 });
 
-test('an unpaid order has nothing to track yet', async ({ page }) => {
+test('an unpaid order has nothing to track yet', { tag: '@screens' }, async ({ page }) => {
   await signUp(page);
   const order = await newOrder(page);
   await page.goto(`/track/${order.id}`);

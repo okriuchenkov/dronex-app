@@ -12,7 +12,7 @@ async function openSheet(page: Page, trackingNumber: string) {
 
 const money = (s: string | null) => Number(s!.replace(/[^\d.]/g, ''));
 
-test('change the address: old and new price, saved, and the payment charges the new total', async ({ page }) => {
+test('change the address: old and new price, saved, and the payment charges the new total', { tag: '@screens' }, async ({ page }) => {
   await signUp(page);
   const card = await newCard(page);
   const order = await newOrder(page);
@@ -64,7 +64,7 @@ test('keep the current address: nothing is saved', async ({ page }) => {
   expect((await (await page.request.get(`/api/orders/${order.id}`)).json()).version).toBe(1);
 });
 
-test('out of the area: the server text at the field, Save stays off', async ({ page }) => {
+test('out of the area: the server text at the field, Save stays off', { tag: '@screens' }, async ({ page }) => {
   await signUp(page);
   const order = await newOrder(page);
   await page.route('**/api/addresses/suggest*', (r) =>
@@ -82,7 +82,7 @@ test('out of the area: the server text at the field, Save stays off', async ({ p
   await shot(page, 'address-out-of-area');
 });
 
-test('busy: Saving… with the field and Keep disabled', async ({ page }) => {
+test('busy: Saving… with the field and Keep disabled', { tag: '@screens' }, async ({ page }) => {
   await signUp(page);
   const order = await newOrder(page);
   const sheet = await openSheet(page, order.trackingNumber);
@@ -104,7 +104,7 @@ test('busy: Saving… with the field and Keep disabled', async ({ page }) => {
   await expect(sheet.getByText('26 Wall St, New York')).toBeVisible();
 });
 
-test('a stale tab (no WebSocket): paying shows the banner and the new price, and charges nothing', async ({ page, context }) => {
+test('a stale tab (no WebSocket): paying shows the banner and the new price, and charges nothing', { tag: '@screens' }, async ({ page, context }) => {
   await signUp(page);
   await newCard(page);
   const order = await newOrder(page);
@@ -159,7 +159,7 @@ test('a second tab with the WebSocket sees the new price without a reload', asyn
   await expect(sheet.getByRole('button', { name: /^Pay \$/ })).toHaveText(`Pay $${total.toFixed(2)}`);
 });
 
-test('the price cannot be calculated (500): the reason is shown and Keep current address works', async ({ page }) => {
+test('the price cannot be calculated (500): the reason is shown and Keep current address works', { tag: '@screens' }, async ({ page }) => {
   await signUp(page);
   const order = await newOrder(page);
   await page.route('**/api/orders/quote', (r) => r.fulfill({ status: 500, json: { message: 'The server is down' } }));
@@ -175,7 +175,7 @@ test('the price cannot be calculated (500): the reason is shown and Keep current
   await expect(sheet.getByText('34 Worth St, New York')).toBeVisible();
 });
 
-test('live map before takeoff: the line under Cancel order', async ({ page }) => {
+test('live map before takeoff: the line under Cancel order', { tag: '@screens' }, async ({ page }) => {
   await signUp(page);
   const card = await newCard(page);
   const order = await newOrder(page, { cardId: card.id });
@@ -212,7 +212,7 @@ test('a selected promo stays selected after the address changes; its discount is
 
 // After "The order has changed" the banner and the Pay button with the new total are on screen together (375x812), for every layout of the sheet.
 for (const [name, card, promo] of [['card', true, false], ['card + promo', true, true], ['mono + promo', false, true]] as const) {
-  test(`order changed: banner and Pay are in view (${name})`, async ({ page, context }) => {
+  test(`order changed: banner and Pay are in view (${name})`, { tag: '@screens' }, async ({ page, context }) => {
     await signUp(page);
     await newCard(page);
     const order = await newOrder(page, undefined, 'DXL');
@@ -245,7 +245,7 @@ for (const [name, card, promo] of [['card', true, false], ['card + promo', true,
 
 // On a short screen the sticky banner must not cover the field that keyboard focus scrolls into view.
 {
-  test('order changed: focus is not hidden under the banner (375x667)', async ({ page, context }, info) => {
+  test('order changed: focus is not hidden under the banner (375x667)', { tag: '@screens' }, async ({ page, context }, info) => {
     await page.setViewportSize({ width: 375, height: 667 });
     await signUp(page);
     await newCard(page);

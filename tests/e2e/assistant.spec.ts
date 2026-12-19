@@ -10,7 +10,7 @@ async function tryDemo(page: Page) {
 
 const send = (page: Page, text: string) => page.getByLabel('Message').fill(text).then(() => page.getByRole('button', { name: 'Send' }).click());
 
-test('demo user asks the main question', async ({ page }) => {
+test('demo user asks the main question', { tag: '@screens' }, async ({ page }) => {
   await tryDemo(page);
   await shot(page, 'assistant-entry-home');
   await page.getByRole('link', { name: /Ask the assistant/ }).click();
@@ -34,7 +34,7 @@ test('demo user asks the main question', async ({ page }) => {
   await expect(page).toHaveURL(/\/track\/[0-9a-f-]+$/);
 });
 
-test('conversation survives reload and clears', async ({ page }) => {
+test('conversation survives reload and clears', { tag: '@screens' }, async ({ page }) => {
   await tryDemo(page);
   await page.goto('/assistant');
   await send(page, 'Where is my parcel?');
@@ -52,7 +52,7 @@ test('conversation survives reload and clears', async ({ page }) => {
   await expect(page.getByRole('heading', { name: 'How can I help?' })).toBeVisible();
 });
 
-test('non-demo user sees demo-only screen', async ({ page }) => {
+test('non-demo user sees demo-only screen', { tag: '@screens' }, async ({ page }) => {
   await signUp(page);
   await page.goto('/assistant');
   await expect(page.getByRole('heading', { name: 'The assistant is available in the demo' })).toBeVisible();
@@ -62,7 +62,7 @@ test('non-demo user sees demo-only screen', async ({ page }) => {
   await expect(page).toHaveURL('/home');
 });
 
-test('limit disables input', async ({ page }) => {
+test('limit disables input', { tag: '@screens' }, async ({ page }) => {
   await tryDemo(page);
   await page.route('**/api/assistant/chat', (r) =>
     r.fulfill({ status: 429, json: { message: "You've used today's messages", code: 'assistant_user_limit' } }));
@@ -74,7 +74,7 @@ test('limit disables input', async ({ page }) => {
   await shot(page, 'assistant-limit');
 });
 
-test('a failed answer offers Try again', async ({ page }) => {
+test('a failed answer offers Try again', { tag: '@screens' }, async ({ page }) => {
   await tryDemo(page);
   await page.route('**/api/assistant/chat', (r) =>
     r.fulfill({ status: 200, contentType: 'text/event-stream', body: 'event: error\ndata: {"code":"assistant_failed","message":"Something went wrong, try again"}\n\n' }), { times: 1 });
@@ -88,7 +88,7 @@ test('a failed answer offers Try again', async ({ page }) => {
   await expect(page.getByText('Where is my parcel?')).toHaveCount(1);
 });
 
-test('ask about this order from tracking', async ({ page }) => {
+test('ask about this order from tracking', { tag: '@screens' }, async ({ page }) => {
   await tryDemo(page);
   const [order] = (await (await page.request.get('/api/orders')).json()).filter((o: { status: string }) => o.status === 'in_progress');
   await page.goto(`/track/${order.id}`);
@@ -100,7 +100,7 @@ test('ask about this order from tracking', async ({ page }) => {
   await expect(page.getByRole('heading', { name: 'How can I help?' })).toBeVisible(); // prefilled, not sent
 });
 
-test('an answer cut off mid-stream keeps the partial text and Try again leaves one question', async ({ page }) => {
+test('an answer cut off mid-stream keeps the partial text and Try again leaves one question', { tag: '@screens' }, async ({ page }) => {
   await tryDemo(page);
   await page.route('**/api/assistant/chat', (r) => r.fulfill({
     status: 200,
@@ -132,7 +132,7 @@ test('a busy or rate-limited error after text still says the answer was cut off'
   await expect(page.getByText('The assistant is busy right now')).toHaveCount(0);
 });
 
-test('a per-minute model limit shows a notice and keeps the input', async ({ page }) => {
+test('a per-minute model limit shows a notice and keeps the input', { tag: '@screens' }, async ({ page }) => {
   await tryDemo(page);
   await page.route('**/api/assistant/chat', (r) =>
     r.fulfill({ status: 200, contentType: 'text/event-stream', body: 'event: error\ndata: {"code":"assistant_rate_limited","message":"Too many questions right now — try again in a minute"}\n\n' }), { times: 1 });
@@ -146,7 +146,7 @@ test('a per-minute model limit shows a notice and keeps the input', async ({ pag
   await expect(page.getByRole('link', { name: 'Open live map' })).toBeVisible({ timeout: 30_000 });
 });
 
-test('a busy model shows a notice and keeps the input', async ({ page }) => {
+test('a busy model shows a notice and keeps the input', { tag: '@screens' }, async ({ page }) => {
   await tryDemo(page);
   await page.route('**/api/assistant/chat', (r) =>
     r.fulfill({ status: 200, contentType: 'text/event-stream', body: 'event: error\ndata: {"code":"assistant_overloaded","message":"The assistant is busy right now — try again in a minute"}\n\n' }), { times: 1 });

@@ -13,7 +13,7 @@ test.describe('demo', () => {
     await page.goto('/home');
   });
 
-  test('three sections, search trims and ignores case, empty result, clear', async ({ page }) => {
+  test('three sections, search trims and ignores case, empty result, clear', { tag: '@screens' }, async ({ page }) => {
     for (const name of ['Expecting payment', 'Current activity', 'Tracking history']) await expect(section(page, name)).toBeVisible();
     await expect(page.getByText('American Eagle')).toBeVisible();
     await shot(page, 'home');
@@ -37,7 +37,7 @@ test.describe('demo', () => {
     await expect(page).toHaveURL(/\/track\/[0-9a-f-]{36}$/);
   });
 
-  test('payment sheet: totals from the server, a bad CVV is stopped in the browser', async ({ page }) => {
+  test('payment sheet: totals from the server, a bad CVV is stopped in the browser', { tag: '@screens' }, async ({ page }) => {
     const bodies = payBodies(page);
     await page.getByRole('button', { name: 'Pay FD554385773PW' }).click();
     const sheet = page.getByRole('dialog', { name: 'Payment' });
@@ -144,7 +144,7 @@ test.describe('fresh user', () => {
   });
 });
 
-test('a failed orders load says so, "Try again" loads the data', async ({ page }) => {
+test('a failed orders load says so, "Try again" loads the data', { tag: '@screens' }, async ({ page }) => {
   await loginAs(page);
   await silentSocket(page); // else the first-tick refetch (#236) can load the list before the click on "Try again"
   await page.route('**/api/orders*', (r) => r.fulfill({ status: 500, json: { message: 'Unavailable', field: null } }));

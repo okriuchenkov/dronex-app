@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 
 import { loginAs, shot } from '../helpers';
 
-test('settings: language search, select, persist; theme syncs with the menu', async ({ page }) => {
+test('settings: language search, select, persist; theme syncs with the menu', { tag: '@screens' }, async ({ page }) => {
   await loginAs(page);
   await page.goto('/home');
   await page.getByRole('button', { name: 'Menu' }).click();

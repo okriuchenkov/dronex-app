@@ -49,7 +49,10 @@ if the coordinator gave you a task number, work with it.
 - A task that returned to Ready continues in the same branch and the same PR. First read all
   the comments in the issue and the PR.
 - TDD is mandatory. Checks before a PR: `npm run lint`, `npm run build`, and e2e for the spec files that cover the
-  change (Playwright, 375 px; screen screenshots — in `test-results/screens/`). The full e2e runs in CI; locally only
+  change (Playwright, 375 px; screen screenshots — in `test-results/screens/`). e2e runs against the built app
+  (`PW_DEV=1` — against `next dev`, for debugging). Every test runs in the dark theme; a test that calls `shot(...)`
+  carries `{ tag: '@screens' }` and also runs in the light one (`shot` fails without the tag); one theme —
+  `--project=dark` or `--project=light`. The full e2e runs in CI; locally only
   when a change touches something every spec uses (`tests/helpers.ts`, `playwright.config.ts`, `src/api/`,
   `src/app/layout.tsx`, global CSS, backend auth/session). Review and QA rely on CI for the full suite and run only
   the specs they need.
