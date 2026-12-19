@@ -52,10 +52,10 @@ if the coordinator gave you a task number, work with it.
   change (Playwright, 375 px; screen screenshots — in `test-results/screens/`). e2e runs against the built app
   (`PW_DEV=1` — against `next dev`, for debugging). Every test runs in the dark theme; a test that calls `shot(...)`
   carries `{ tag: '@screens' }` and also runs in the light one (`shot` fails without the tag); one theme —
-  `--project=dark` or `--project=light`. The full e2e runs in CI; locally only
-  when a change touches something every spec uses (`tests/helpers.ts`, `playwright.config.ts`, `src/api/`,
-  `src/app/layout.tsx`, global CSS, backend auth/session). Review and QA rely on CI for the full suite and run only
-  the specs they need.
+  `--project=dark` or `--project=light`. The full e2e and the full pytest run only in CI
+  on GitHub, never locally, whatever the change touches (owner's decision 2026-12-19): locally run only the e2e specs
+  and the pytest files that cover the change. Review and QA rely on CI for the full suites and run only the tests
+  they need.
   Before changing a status — `verification-before-completion`: the commands were run, their output is attached as a comment.
 - Each agent writes a comment in the issue when taking a task and when handing it on.
   Role prefix: `🎨 design-agent`, `🛠 dev-agent`, `🔍 review-agent`, `🧪 qa-agent`.
@@ -86,4 +86,4 @@ task-planner sets the `needs-design` label; while it is present, dev-agent does 
    in `.claude/worktrees/` and does not touch other branches. `review-agent` also works in its own copy: `uv sync`, its own databases `dronex_test_<h>` and `dronex_e2e_<h>`, as in its instructions.
    Then, as tasks appear in the queues, `review-agent` and `qa-agent` are launched.
 4. Tasks in Ready to Merge are merged by the coordinator itself (without asking the owner), who then reports. After the merge the coordinator removes the worktrees of that task's agents (`git worktree remove .claude/worktrees/<agent-…>`, each about 1 GB with `node_modules`, `.venv` and `.next`); the owner deletes the local branches. Ask the owner only about new packages, data deletion, secrets and changes outside the task.
-5. Checks before a PR are local: `docker compose up -d db && cd backend && uv run pytest`, then `npm run lint && npm run build` and the affected e2e specs (`npm run test:e2e -- tests/e2e/<spec>.ts`). CI (GitHub Actions, `.github/workflows/ci.yml`, checks `backend` and `web`) is the merge gate. Local checks before the PR stay; after the push dev-agent waits for green `backend` and `web` (`gh pr checks <PR> --watch`) before moving to In Review; review and QA look at the checks; the coordinator merges only with both checks green.
+5. Checks before a PR are local: `docker compose up -d db && cd backend && uv run pytest tests/<file>.py` for the affected files, then `npm run lint && npm run build` and the affected e2e specs (`npm run test:e2e -- tests/e2e/<spec>.ts`). CI (GitHub Actions, `.github/workflows/ci.yml`, checks `backend` and `web`) is the merge gate. Local checks before the PR stay; after the push dev-agent waits for green `backend` and `web` (`gh pr checks <PR> --watch`) before moving to In Review; review and QA look at the checks; the coordinator merges only with both checks green.
