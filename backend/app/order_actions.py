@@ -1,17 +1,20 @@
 """What can be done to an order, outside any router: the order routes and the M6 agent call the same code."""
 import asyncio
 import logging
+import random
+import string
 import uuid
 from typing import Annotated
 
 from pydantic import AfterValidator, Field
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app import clock, mono
+from app import cart, clock, mono, stock
+from app.cart import CartOut
 from app.errors import ApiError
 from app.geo import build_route, distance_km, flight_seconds, in_service_area, price
-from app.models import Order, Payment, Shop
+from app.models import CartItem, Order, OrderItem, Payment, Shop
 from app.schemas import Api, Text
 from app.settings import settings
 
@@ -50,6 +53,64 @@ async def plan(db: AsyncSession, shop_id: str, a: AddressIn):
     km = distance_km((shop.lng, shop.lat), dest)
     amount, taxes = price(km)
     return shop, amount, taxes, flight_seconds(km, settings.flight_scale), build_route((shop.lng, shop.lat), dest)
+
+
+async def tracking_number(db: AsyncSession) -> str:
+    for _ in range(5):  # ~6e11 numbers: a collision is practically impossible, the unique index is the backstop
+        track = "DX" + "".join(random.choices(string.digits, k=9)) + "".join(random.choices(string.ascii_uppercase, k=2))
+        if not await db.scalar(select(Order.id).where(Order.tracking_number == track)):
+            return track
+    raise ApiError(503, "Try again")
+
+
+async def replay(db: AsyncSession, user, key: uuid.UUID | None, a: AddressIn, shop_id: str | None = None) -> Order | None:
+    """The order this user already made with this Idempotency-Key, None if there is none; other details: 409.
+    A checkout ({address}) has no shop to compare: its cart may already be empty."""
+    o = key and await db.scalar(select(Order).where(Order.user_id == user.id, Order.idempotency_key == key))
+    if not o:
+        return None
+    if (shop_id is not None and str(o.shop_id) != shop_id.lower()) or (o.lng, o.lat) != (a.lng, a.lat):
+        raise ApiError(409, "This order was already created with other details")
+    return o
+
+
+async def cart_to_buy(db: AsyncSession, user) -> CartOut:
+    """The user's cart for a quote or a checkout; an empty one is 422 cart_empty."""
+    c = await cart.get(db, user)
+    if not c.lines:
+        raise ApiError(422, "Your cart is empty", code="cart_empty")
+    return c
+
+
+async def checkout(db: AsyncSession, user, a: AddressIn, key: uuid.UUID | None) -> Order:
+    """Take every line of the cart or nothing (M6b). Locks: the user's row (cart.lock), then the cart's shelf rows in
+    id order; the clock is read and the stock counted only after them, so the last pack goes to one buyer. A refusal
+    is 409 out_of_stock with the lines that do not fit and writes nothing; the cart stays. Commits."""
+    await cart.lock(db, user)
+    if again := await replay(db, user, key, a):
+        return again
+    c = await cart_to_buy(db, user)
+    shop, amount, taxes, duration, route = await plan(db, c.shop.id, a)
+    track = await tracking_number(db)
+    ids = [uuid.UUID(ln.stock_id) for ln in c.lines]
+    shelves = {r.id: r for r in await stock.lock(db, ids)}  # fresh prices too
+    now = clock.now()
+    left = await stock.available(db, ids, now)
+    short = [{"stockId": ln.stock_id, "product": ln.product, "variant": ln.variant, "requested": ln.quantity,
+              "available": left[i]} for i, ln in zip(ids, c.lines) if ln.quantity > left[i]]
+    if short:
+        await db.rollback()  # the locks go now, not when the session closes
+        raise ApiError(409, "Some items are no longer available", code="out_of_stock", extra={"lines": short})
+    items = [OrderItem(stock_id=i, quantity=ln.quantity, product=ln.product, variant=ln.variant,
+                       unit_price=shelves[i].price) for i, ln in zip(ids, c.lines)]
+    order = Order(user_id=user.id, shop_id=shop.id, tracking_number=track, address=a.label, lng=a.lng, lat=a.lat,
+                  amount=amount, taxes=taxes, discount=0, route=route, duration_s=duration, idempotency_key=key,
+                  goods_total=sum(it.unit_price * it.quantity for it in items), held_until=now + stock.HOLD,
+                  created_at=now, items=items)
+    db.add(order)
+    await db.execute(delete(CartItem).where(CartItem.user_id == user.id))
+    await db.commit()
+    return order
 
 
 async def own(db: AsyncSession, order_id: str, user, lock: bool = False) -> Order:

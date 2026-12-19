@@ -344,7 +344,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Quote */
+        /**
+         * Quote
+         * @description {address}: the cart's goods and its shop's delivery; takes nothing. {shopId, address}: delivery only.
+         */
         post: operations["quote_api_orders_quote_post"];
         delete?: never;
         options?: never;
@@ -364,7 +367,8 @@ export interface paths {
         put?: never;
         /**
          * Create
-         * @description Idempotency-Key (optional): the same key from the same user gives back the order it made, never a second one.
+         * @description {address}: the checkout of the cart (order_actions.checkout). {shopId, address}: a delivery-only order.
+         *     Idempotency-Key (optional): the same key from the same user gives back the order it made, never a second one.
          */
         post: operations["create_api_orders_post"];
         delete?: never;
@@ -1024,8 +1028,21 @@ export interface components {
         /** OrderIn */
         OrderIn: {
             /** Shopid */
-            shopId: string;
+            shopId?: string | null;
             address: components["schemas"]["AddressIn"];
+        };
+        /** OrderLineOut */
+        OrderLineOut: {
+            /** Stockid */
+            stockId: string;
+            /** Product */
+            product: string;
+            /** Variant */
+            variant: string;
+            /** Unitprice */
+            unitPrice: number;
+            /** Quantity */
+            quantity: number;
         };
         /** OrderOut */
         OrderOut: {
@@ -1071,6 +1088,18 @@ export interface components {
             etaMinutes: number;
             /** Uahperusd */
             uahPerUsd: string;
+            /**
+             * Goods
+             * @default 0
+             */
+            goods: number;
+            /** Helduntil */
+            heldUntil?: string | null;
+            /**
+             * Lines
+             * @default []
+             */
+            lines: components["schemas"]["OrderLineOut"][];
         };
         /** PageOut */
         PageOut: {
@@ -1184,6 +1213,11 @@ export interface components {
         };
         /** QuoteOut */
         QuoteOut: {
+            /**
+             * Goods
+             * @default 0
+             */
+            goods: number;
             /** Amount */
             amount: number;
             /** Taxes */
