@@ -19,13 +19,18 @@ class ShopRef(Api):  # the shop of an offer or a cart
     id: str
     name: str
     address: str
+    category: str
+
+    @classmethod
+    def of(cls, shop: Shop) -> "ShopRef":
+        return cls(id=str(shop.id), name=shop.name, address=shop.address, category=shop.category)
 
 
 async def search(db: AsyncSession, user: User, q: str = "", category: str | None = None, limit: int = LIMIT):
-    """Products whose name contains `q` that have shelf rows for the user, by name: (product, from price, number of
+    """Products whose name contains `q` that have shelf rows for the user, by name: (product, from price, to price, number of
     shops, the shop's name when one). A product that is out of stock everywhere is listed."""
     like = "%" + q.strip().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
-    query = (select(Product, func.min(Stock.price), func.count(func.distinct(Stock.shop_id)), func.min(Shop.name))
+    query = (select(Product, func.min(Stock.price), func.max(Stock.price), func.count(func.distinct(Stock.shop_id)), func.min(Shop.name))
              .join(Variant, Variant.product_id == Product.id).join(Stock, Stock.variant_id == Variant.id)
              .join(Shop, Shop.id == Stock.shop_id)
              .where(Stock.user_id.is_not_distinct_from(stock.shelf_owner(user)), Product.name.ilike(like, escape="\\"))

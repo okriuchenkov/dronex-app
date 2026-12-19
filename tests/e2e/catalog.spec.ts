@@ -34,6 +34,9 @@ test('search, product with three pharmacies, add to cart, the count on the entry
   await expect(page.getByRole('heading', { name: 'Catalog' })).toBeVisible();
   await expect(page.getByRole('link', { name: /Paracetamol/ })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Cart' })).toBeVisible(); // empty cart: no count
+  await expect(page.getByRole('link', { name: /Paracetamol/ })).toContainText('from $2.98'); // several prices
+  await expect(page.getByRole('link', { name: /Slim fit jeans/ })).toContainText('$49'); // one price: no "from"
+  await expect(page.getByRole('link', { name: /Slim fit jeans/ })).not.toContainText('from');
   await shot(page, 'catalog');
 
   await page.getByRole('button', { name: 'Pharmacy' }).click();
@@ -94,6 +97,7 @@ test('search, product with three pharmacies, add to cart, the count on the entry
   await expect(page).toHaveURL('/cart');
   await expect(page.getByRole('heading', { name: 'Cart' })).toBeVisible();
   await expect(page.getByText('Tribeca Care Pharmacy', { exact: true })).toBeVisible();
+  await expect(page.getByText(/^Pharmacy · .+/)).toBeVisible(); // the shop's category before its address
   const line = page.getByRole('listitem').filter({ hasText: 'Paracetamol 500 mg' });
   await expect(line).toContainText('10 tablets');
   await expect(line).toContainText(/\$3\.4[56] each/);

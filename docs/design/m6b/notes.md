@@ -84,7 +84,7 @@ Order and payment
 Chat
 - Card title "Add to cart"; hint "Not reserved until checkout."; buttons "Add to cart", "Don’t add"; busy "Adding…".
 - Replace notice: "Replaces your cart from American Eagle" / "3 items will be removed."
-- Done: "Added to the cart" / "Your cart has 2 items from Meds Pharmacy and Wellness Center. Nothing is reserved until checkout." + "Open cart".
+- Done: "Added to the cart" / "Your cart has 2 items from Meds Pharmacy. Nothing is reserved until checkout." + "Open cart".
 - Declined: "Not added" / "You chose not to add it. Your cart is unchanged."
 - Expired: "This card expired" / "Ask again and I will make a new one."
 - Refused: "Couldn’t add it" / "Only 1 pack is left at this shop now. Ask me to search again."

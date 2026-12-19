@@ -11,6 +11,8 @@ export const categoryIcon = {
   electronics: '/electronic_icon.svg',
 };
 
+export const categoryName = { clothes: 'Clothes', food: 'Bakery', animals: 'Pet store', medicine: 'Pharmacy', electronics: 'Electronics' };
+
 const actionIcon = {
   pay: { src: '/dollar_icon.svg', label: 'Pay' },
   track: { src: '/arrow_icon.svg', label: 'Track' },
