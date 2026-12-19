@@ -335,10 +335,12 @@ cart", a payment of an order with goods with takeoff and the map, and a cancel b
   request count is 2 instead of 1); seen less often: `assistant.spec.ts:168`, `payments.spec.ts:117`, `promo.spec.ts:157`.
   Each passed on one rerun. `checkout.spec.ts:114` [dark] ([#350](https://github.com/okriuchenkov/dronex-app/issues/350),
   Backlog): it re-adds a line that another buyer emptied and passes only while the cart screen has not refetched; a test
-  bug, not a product bug.
+  bug, not a product bug. `payments.spec.ts:223` [dark] ([#351](https://github.com/okriuchenkov/dronex-app/issues/351),
+  Backlog): `newOrder` races other workers for the last units of the shared American Eagle shelf; likely
+  `409 out_of_stock`, not confirmed.
 - [#349](https://github.com/okriuchenkov/dronex-app/issues/349): the demo cleanup can deadlock with a payment in a demo
   account older than a day (section 8; threat model, section 7). Backlog, not fixed.
-- No other issue with the `m6b` label is open besides #349 and #350.
+- No other issue with the `m6b` label is open besides #349, #350 and #351.
 
 ## 11. What is next
 
