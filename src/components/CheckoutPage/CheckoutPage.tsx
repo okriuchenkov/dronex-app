@@ -168,7 +168,7 @@ export const CheckoutPage = () => {
                   </section>
                 )}
 
-                {quote.error ? <Problem title="Couldn’t calculate the price" onRetry={quote.reload} /> : (
+                {quote.error ? <Problem title="Couldn’t calculate the price." onRetry={quote.reload} /> : (
                   <dl className={s.prices} aria-busy={!quote.data}>
                     <div><dt>Goods · {items(cart.lines.reduce((n, l) => n + l.quantity, 0))}</dt><dd>{quote.data ? money(quote.data.goods) : <i className={s.bar} />}</dd></div>
                     <div><dt>Delivery</dt><dd>{quote.data ? money(quote.data.amount) : <i className={s.bar} />}</dd></div>
@@ -184,8 +184,10 @@ export const CheckoutPage = () => {
                 )}
                 <AnotherBuyer refused="Confirm" />
                 {createError && <Problem title={createError.message} onRetry={confirm} />}
-                <Button onClick={confirm} loading={creating} busyLabel="Confirming…" disabled={!quote.data || quote.loading || refused.length > 0}>Confirm</Button>
-                <p className={s.note}>{refused.length ? 'Fix the lines above to continue.' : quote.error ? '' : !quote.data ? 'Calculating price…' : ''}</p>
+                <div className={s.foot}>
+                  <Button onClick={confirm} loading={creating} busyLabel="Confirming…" disabled={!quote.data || quote.loading || refused.length > 0}>Confirm</Button>
+                  <p className={s.note}>{refused.length ? 'Fix the lines above to continue.' : quote.error ? '' : !quote.data ? 'Calculating price…' : ''}</p>
+                </div>
               </>
             )}
           </>

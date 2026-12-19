@@ -1,17 +1,15 @@
-/* Light: white page, grey cards. Dark: grey page (surface), lighter cards — as on the home screen. */
+/* The page is --color-bg, cards are --color-surface, in both themes (mockup, as the cart). */
 .page {
+  display: flex;
+  flex-direction: column;
   --card: var(--color-surface);
   min-height: 100dvh;
   background: var(--color-bg);
   color: var(--color-text);
 }
 
-:global(:root[data-theme='dark']) .page {
-  --card: var(--color-surface-2);
-  background: var(--color-surface);
-}
-
 .main {
+  flex: 1;
   display: flex;
   flex-direction: column;
   gap: 12px;
@@ -111,30 +109,29 @@
 .eta {
   display: flex;
   justify-content: space-between;
+  align-items: center;
   margin: 0;
   padding: 0 4px;
 }
 
 .eta span { color: var(--color-text-secondary); }
+.eta b { font: 700 18px var(--font-heading), sans-serif; }
 
-/* the refusal of Confirm */
+/* the refusal of Confirm: a red bar on the left, as in the mockup */
 .refuse {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  padding: 12px;
-  border: 1px solid var(--color-link);
-  border-radius: var(--radius-l);
+  padding: 14px;
+  border-left: 4px solid var(--color-link);
+  border-radius: var(--radius-m);
   background: var(--card);
 }
 
-.refuseHead { display: flex; gap: 10px; color: var(--color-link); }
-.refuseHead > :first-child { flex: none; margin-top: 1px; }
-.refuseHead div { display: flex; flex-direction: column; gap: 2px; }
-.refuseHead b { font-size: 16px; }
-.refuseHead span { color: var(--color-text-secondary); font-size: 14px; }
+.refuseHead { display: flex; gap: 10px; margin-bottom: 12px; }
+.refuseHead > :first-child { flex: none; margin-top: 1px; color: var(--color-link); }
+.refuseHead div { display: block; }
+.refuseHead b { display: block; margin-bottom: 2px; font-size: 16px; }
+.refuseHead span { display: block; color: var(--color-text-secondary); font-size: 14px; line-height: 1.4; }
 
-.failed { display: flex; flex-direction: column; gap: 8px; padding-top: 12px; border-top: 1px solid var(--color-border); }
+.failed { padding: 12px 0; border-top: 1px solid var(--color-border); }
 .failedHead { display: flex; align-items: center; gap: 12px; }
 .failedHead b { font-size: 16px; }
 .failedHead small { color: var(--color-text-secondary); font-size: 14px; }
@@ -151,7 +148,7 @@
 
 .photo img { object-fit: cover; }
 
-.asked { margin: 0; font-size: 14px; }
+.asked { margin: 8px 0; color: var(--color-text-secondary); font-size: 14px; }
 .asked b { color: var(--color-link); }
 
 .fixes { display: flex; gap: 8px; }
@@ -160,17 +157,21 @@
   flex: 1;
   min-height: 44px;
   padding: 0 12px;
-  border: 1px solid var(--color-border);
+  border: 1px solid var(--color-text-secondary);
   border-radius: var(--radius-s);
   background: transparent;
   color: var(--color-text);
-  font: 400 16px var(--font-heading), sans-serif;
+  font: 600 15px var(--font-body), sans-serif;
   cursor: pointer;
 }
 
-.fix.primary { border-color: transparent; background: var(--color-accent); color: var(--color-on-accent); }
+.fix.primary { border-color: var(--color-accent); background: var(--color-accent); color: var(--color-on-accent); }
 .fix:focus-visible { outline: 2px solid var(--color-link); outline-offset: 2px; }
-.fix:disabled { opacity: 0.6; cursor: default; }
+.fix:disabled { border-color: var(--color-border); color: var(--color-text-secondary); cursor: default; }
+.fix.primary:disabled { border-color: var(--color-accent); color: var(--color-on-accent); }
 
 .fixError { margin: 0; color: var(--color-link); font-size: 14px; }
-.fine { margin: 0; color: var(--color-text-secondary); font-size: 14px; }
+.fine { margin: 4px 0 0; color: var(--color-text-secondary); font-size: 13px; }
+
+/* Confirm sits at the bottom of a short screen */
+.foot { display: flex; flex-direction: column; gap: 8px; margin-top: auto; }

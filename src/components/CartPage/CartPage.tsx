@@ -98,8 +98,8 @@ export const CartPage = () => {
             </div>
             <AnotherBuyer line={`${cart.lines[0].product} · ${cart.lines[0].variant}`} refused="checkout" />
             <div className={s.foot}>
-              <Button onClick={() => router.push('/checkout')} disabled={!cart.fits}>Checkout</Button>
               {!cart.fits && <p className={s.reason}>Checkout is available when every line is in stock. Change the quantity or remove the line.</p>}
+              <Button onClick={() => router.push('/checkout')} disabled={!cart.fits}>Checkout</Button>
             </div>
           </>
         )}
