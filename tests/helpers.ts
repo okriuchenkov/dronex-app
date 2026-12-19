@@ -143,3 +143,16 @@ export async function checkoutTo34Worth(page: Page): Promise<void> {
   await page.getByRole('button', { name: /34 Worth St/ }).click();
   await expect(page.getByText(/^Step 3 of 3/)).toBeVisible();
 }
+
+// An order of the cart's goods, through the API (the cart screen and checkout are in checkout.spec.ts): the first suggested address.
+export async function cartOrder(page: Page): Promise<TestOrder & { goods: number }> {
+  const [address] = await (await page.request.get('/api/addresses/suggest')).json();
+  const r = await page.request.post('/api/orders', { data: { address } });
+  expect(r.status()).toBe(201);
+  return r.json();
+}
+
+// Sets an unpaid order's hold to end `secondsLeft` from now (negative: it has ended) in the e2e database: the real one lasts 15 minutes.
+export function setHold(orderId: string, secondsLeft: number): void {
+  execFileSync('uv', ['run', '--quiet', '--directory', 'backend', 'python', '../tests/e2e/e2e_db.py', 'hold', orderId, String(secondsLeft)]);
+}

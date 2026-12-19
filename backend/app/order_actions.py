@@ -20,6 +20,7 @@ from app.settings import settings
 
 log = logging.getLogger(__name__)
 ORDER_CHANGED = "The order has changed. Check the new price."
+LAPSED = "The payment page expired. Check the order and press Pay again."  # same code, no price changed
 
 
 def _label(v: str) -> str:
@@ -110,6 +111,7 @@ async def checkout(db: AsyncSession, user, a: AddressIn, key: uuid.UUID | None) 
     db.add(order)
     await db.execute(delete(CartItem).where(CartItem.user_id == user.id))
     await db.commit()
+    await db.refresh(order, ["items"])  # the lines' photos are read from the database, not set
     return order
 
 
@@ -147,7 +149,7 @@ def not_rearmed(order: Order, rearmed: bool) -> None:
     (failed or expired invoice) after the re-arm looked, and its goods may be someone else's now. Pressing Pay again
     re-arms it."""
     if order.payment_status == "unpaid" and order.items and not rearmed:
-        raise ApiError(409, ORDER_CHANGED, code="order_changed")
+        raise ApiError(409, LAPSED, code="order_changed")
 
 
 async def own(db: AsyncSession, order_id: str, user, lock: bool = False) -> Order:

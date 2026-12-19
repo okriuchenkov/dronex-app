@@ -4,9 +4,9 @@ from decimal import Decimal
 
 from pgvector.sqlalchemy import Vector
 from sqlalchemy import (BigInteger, CheckConstraint, Computed, Date, DateTime, ForeignKey, Index, Integer, Numeric,
-                        String, UniqueConstraint, false, text)
+                        String, UniqueConstraint, false, select, text)
 from sqlalchemy.dialects.postgresql import JSONB, TSVECTOR, UUID
-from sqlalchemy.orm import Mapped, mapped_column, relationship
+from sqlalchemy.orm import Mapped, column_property, mapped_column, relationship
 
 from app import clock
 from app.db import Base
@@ -283,3 +283,7 @@ class OrderItem(Base):  # a line of an order; product, variant and unit_price ar
     product: Mapped[str] = mapped_column(String)
     variant: Mapped[str] = mapped_column(String)
     unit_price: Mapped[Decimal] = mapped_column(Numeric(10, 2))
+    # the product's photo (not a snapshot: it is not money), read with the row
+    image: Mapped[str] = column_property(
+        select(Product.image).join(Variant, Variant.product_id == Product.id).join(Stock, Stock.variant_id == Variant.id)
+        .where(Stock.id == stock_id).scalar_subquery())

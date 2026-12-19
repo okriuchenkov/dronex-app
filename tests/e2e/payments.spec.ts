@@ -1,6 +1,6 @@
 import { expect, test, type Page, type WebSocketRoute } from '@playwright/test';
 
-import { newCard, newOrder, shot, signUp, silentSocket } from '../helpers';
+import { addToCart, cartOrder, newCard, newDemo, newOrder, setHold, shot, signUp, silentSocket } from '../helpers';
 
 // Payment screens on the real API; plata by mono is the stand-in (tests/e2e/mono_stub.py).
 
@@ -232,4 +232,169 @@ test('a tap on Pay during a refetch opens no sheet when the fresh list shows the
   release();
   await expect(page.getByRole('button', { name: `Pay ${order.trackingNumber}` })).toHaveCount(0);
   await expect(page.getByRole('dialog')).toHaveCount(0);
+});
+
+// M6b.10: the order's goods on the sheet, the hold, cancel, back to the cart. Fresh users: the demo is shared.
+const MEDS = 'Meds Pharmacy';
+const section = (page: Page, name: string) => page.locator('section', { has: page.getByRole('heading', { name }) });
+
+async function goodsOrder(page: Page) {
+  await addToCart(page, 'Paracetamol 500 mg', '20 tablets', MEDS, 2);
+  await addToCart(page, 'Vitamin D3 1000 IU', '60 softgels', MEDS, 1);
+  return cartOrder(page);
+}
+
+test('the sheet shows the order lines and the goods row; Cancel order drops it, nothing is charged', { tag: '@screens' }, async ({ page }) => {
+  await signUp(page);
+  const order = await goodsOrder(page);
+  const sheet = await openSheet(page, order.trackingNumber);
+
+  const lines = sheet.getByRole('list', { name: 'Order lines' }).getByRole('listitem');
+  await expect(lines).toHaveCount(2);
+  await expect(lines.first()).toContainText('Paracetamol 500 mg');
+  await expect(lines.first()).toContainText('20 tablets · 2 ×');
+  await expect(lines.nth(1)).toContainText('Vitamin D3 1000 IU');
+  await expect(sheet.getByText('Goods:')).toBeVisible();
+  await expect(sheet.getByText('Delivery:')).toBeVisible();
+  await expect(sheet.getByText('Taxes:')).toBeVisible();
+  await expect(sheet.getByText(/Reserved for|Reservation expired/)).toHaveCount(0); // a fresh hold: 15 minutes
+  await shot(page, 'payment-lines');
+
+  await sheet.getByRole('button', { name: 'Cancel order' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Cancel this order?' });
+  await expect(dialog).toContainText('You were not charged. Your goods are released at once and the order disappears from your list.');
+  await shot(page, 'cancel-dialog');
+  await dialog.getByRole('button', { name: 'Keep the order' }).click();
+  await expect(dialog).toBeHidden();
+  await expect(sheet).toBeVisible();
+
+  await sheet.getByRole('button', { name: 'Cancel order' }).click();
+  await dialog.getByRole('button', { name: 'Cancel order' }).click();
+  await expect(sheet).toBeHidden();
+  await expect(page.getByRole('status').filter({ hasText: 'Order cancelled. You were not charged' })).toBeVisible();
+  await shot(page, 'cancelled');
+  await expect(section(page, 'Expecting payment').getByText('All paid')).toBeVisible();
+  expect(await (await page.request.get('/api/payments')).json()).toEqual([]);
+  expect((await (await page.request.get(`/api/orders/${order.id}`)).json()).status).toBe('cancelled');
+});
+
+test('an order without lines (from before M6b) is cancelled the same way', async ({ page }) => {
+  await signUp(page);
+  const order = await newOrder(page);
+  const sheet = await openSheet(page, order.trackingNumber);
+  await expect(sheet.getByRole('list', { name: 'Order lines' })).toHaveCount(0);
+  await sheet.getByRole('button', { name: 'Cancel order' }).click();
+  await page.getByRole('dialog', { name: 'Cancel this order?' }).getByRole('button', { name: 'Cancel order' }).click();
+  await expect(sheet).toBeHidden();
+  await expect(section(page, 'Expecting payment').getByText('All paid')).toBeVisible();
+});
+
+test('cancel while the order is being paid: the dialog says so; a failed cancel and a vanished order show their messages', { tag: '@screens' }, async ({ page }) => {
+  await signUp(page);
+  const order = await goodsOrder(page);
+  expect((await page.request.post(`/api/orders/${order.id}/pay`, { data: { method: 'mono' } })).status()).toBe(200); // an open invoice: pending
+  const sheet = await openSheet(page, order.trackingNumber);
+  const dialog = page.getByRole('dialog', { name: 'Cancel this order?' });
+  await sheet.getByRole('button', { name: 'Cancel order' }).click();
+  await dialog.getByRole('button', { name: 'Cancel order' }).click();
+  await expect(dialog.getByRole('alert')).toHaveText('This order is being paid. Try again in a minute.');
+  await shot(page, 'cancel-error');
+  await dialog.getByRole('button', { name: 'Keep the order' }).click();
+
+  await page.route(`**/api/orders/${order.id}/cancel`, (r) => r.fulfill({ status: 404, json: { message: 'Order not found', field: null, code: null } }));
+  await sheet.getByRole('button', { name: 'Cancel order' }).click();
+  await expect(dialog.getByRole('alert')).toBeHidden(); // the old message is gone when it opens again
+  await dialog.getByRole('button', { name: 'Cancel order' }).click();
+  await expect(dialog.getByRole('alert')).toHaveText('Order not found');
+  await page.unroute(`**/api/orders/${order.id}/cancel`);
+  await page.route(`**/api/orders/${order.id}/cancel`, (r) => r.abort());
+  await dialog.getByRole('button', { name: 'Cancel order' }).click();
+  await expect(dialog.getByRole('alert')).toHaveText(/./);
+  await expect(dialog.getByRole('button', { name: 'Cancel order' })).toBeEnabled(); // retry is possible
+});
+
+test('the hold: nothing at first, the time left in its last 5 minutes, "Reservation expired" after it, and Pay still works', { tag: '@screens' }, async ({ page }) => {
+  await signUp(page);
+  const card = await newCard(page);
+  const order = await goodsOrder(page);
+
+  setHold(order.id, 272);
+  const sheet = await openSheet(page, order.trackingNumber);
+  await expect(sheet.getByText(/^Reserved for [0-4]:\d\d more$/)).toBeVisible();
+  await expect(sheet.getByText('After that your goods may go to another buyer. Paying adds 15 minutes.')).toBeVisible();
+  const first = await sheet.getByText(/^Reserved for [0-4]:\d\d more$/).textContent();
+  await expect(sheet.getByText(/^Reserved for [0-4]:\d\d more$/)).not.toHaveText(first!, { timeout: 3000 }); // it counts down
+  await shot(page, 'payment-hold-soon');
+  await sheet.press('Escape');
+  await expect(page.getByText(/^Reserved for [0-4]:\d\d more$/)).toBeVisible(); // the card on the home screen
+  await shot(page, 'home-hold-soon');
+
+  setHold(order.id, -5);
+  await openSheet(page, order.trackingNumber);
+  await expect(sheet.getByText('Reservation expired')).toBeVisible();
+  await expect(sheet.getByText('Your goods were released. We check them again when you pay.')).toBeVisible();
+  await shot(page, 'payment-hold-expired');
+  await sheet.getByRole('radio', { name: /Saved card/ }).check();
+  await expect(sheet.getByText(`**** ${card.last4}`)).toBeVisible();
+  await sheet.getByPlaceholder('Enter CVV').fill('123');
+  await sheet.getByRole('button', { name: /^Pay \$/ }).click(); // the server counts the goods again and holds them
+  await expect(sheet).toBeHidden();
+  await expect(section(page, 'Expecting payment').getByText('All paid')).toBeVisible();
+});
+
+test('goods taken meanwhile: Pay is refused naming the line → Back to the cart → the cart has the lines still available, the order is cancelled', { tag: '@screens' }, async ({ page }) => {
+  test.slow();
+  await newDemo(page);
+  const order = await goodsOrder(page);
+  setHold(order.id, -1); // the hold ended: its goods count for others again
+  await addToCart(page, 'Paracetamol 500 mg', '20 tablets', MEDS, 2);
+  expect((await page.request.post('/api/cart/another-buyer')).status()).toBe(200); // another buyer takes the last ones: 2 are left
+
+  const sheet = await openSheet(page, order.trackingNumber);
+  await sheet.getByRole('radio', { name: /Saved card/ }).check();
+  await expect(sheet.getByText('****')).toBeVisible();
+  await sheet.getByPlaceholder('Enter CVV').fill('123');
+  await sheet.getByRole('button', { name: /^Pay \$/ }).click();
+
+  const refusal = sheet.getByRole('region', { name: 'Some products are no longer available' });
+  await expect(refusal).toContainText('You were not charged. Back to the cart cancels this order and puts the products that are still in stock back into your cart.');
+  await expect(refusal).toContainText('Paracetamol 500 mg');
+  await expect(refusal).toContainText('You asked for 2. Only 1 left.');
+  await expect(sheet.getByRole('button', { name: /^Pay \$/ })).toHaveCount(0);
+  await shot(page, 'payment-refusal');
+  expect((await (await page.request.get(`/api/orders/${order.id}`)).json()).status).toBe('awaiting_payment'); // nothing was taken
+  expect((await (await page.request.get('/api/payments')).json()).filter((p: { orderId: string }) => p.orderId === order.id)).toEqual([]);
+
+  // a failed Back to the cart shows its error and can be tried again
+  await page.route(`**/api/orders/${order.id}/back-to-cart`, (r) => r.fulfill({ status: 500, json: { message: 'Something went wrong' } }));
+  await sheet.getByRole('button', { name: 'Back to the cart' }).click();
+  await expect(sheet.getByRole('alert')).toHaveText('Something went wrong');
+  await page.unroute(`**/api/orders/${order.id}/back-to-cart`);
+  await sheet.getByRole('button', { name: 'Back to the cart' }).click();
+  await expect(page).toHaveURL('/cart');
+  await expect(page.getByText('Paracetamol 500 mg', { exact: true })).toBeVisible();
+  await expect(page.getByText('Vitamin D3 1000 IU', { exact: true })).toBeVisible();
+  const cart = await (await page.request.get('/api/cart')).json();
+  expect(cart.lines.map((l: { product: string; quantity: number }) => l.product)).toEqual(['Paracetamol 500 mg', 'Vitamin D3 1000 IU']);
+  expect(cart.lines.map((l: { quantity: number }) => l.quantity)).toEqual([1, 1]); // paracetamol cut down to the one that is left
+  expect((await (await page.request.get(`/api/orders/${order.id}`)).json()).status).toBe('cancelled');
+});
+
+test('375×812: with many lines the sheet scrolls and Pay and Cancel order stay reachable', async ({ page }) => {
+  await signUp(page);
+  await newCard(page);
+  for (const [product, variant] of [['Paracetamol 500 mg', '20 tablets'], ['Vitamin D3 1000 IU', '60 softgels'], ['Ibuprofen 200 mg', '10 tablets'], ['Oral rehydration salts', ''], ['Antacid chewables', '']]) {
+    await addToCart(page, product, variant, MEDS);
+  }
+  const order = await cartOrder(page);
+  const sheet = await openSheet(page, order.trackingNumber);
+  const pay = sheet.getByRole('button', { name: /^Pay \$/ });
+  const cancel = sheet.getByRole('button', { name: 'Cancel order' });
+  await cancel.scrollIntoViewIfNeeded();
+  const box = (await cancel.boundingBox())!;
+  expect(box.y + box.height).toBeLessThanOrEqual(812);
+  await pay.scrollIntoViewIfNeeded();
+  await expect(pay).toBeInViewport();
+  await sheet.getByRole('list', { name: 'Order lines' }).scrollIntoViewIfNeeded();
+  await expect(sheet.getByRole('listitem').first()).toBeInViewport();
 });
