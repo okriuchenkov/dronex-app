@@ -20,6 +20,9 @@ BACKEND = Path(__file__).resolve().parent.parent
 TEST_DB = f"dronex_test_{hashlib.md5(str(BACKEND.parent).encode()).hexdigest()[:8]}"
 # Read .env directly: importing app.* before the override would bind settings/engine to the working DB.
 _url = make_url(os.environ.get("DATABASE_URL") or dotenv_values(env_path(BACKEND))["DATABASE_URL"])
+# NullPool in tests: a pooled asyncpg connection belongs to one event loop, and every test (and Starlette's TestClient
+# in test_realtime) has its own. tests/test_db_pool.py checks the pool of app/db.py itself.
+os.environ.setdefault("DB_NULLPOOL", "1")
 os.environ["DATABASE_URL"] = _url.set(database=TEST_DB).render_as_string(hide_password=False)
 
 from app import assistant_actions  # noqa: E402
