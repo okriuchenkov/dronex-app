@@ -50,13 +50,6 @@ centre crop (or a tighter crop, to keep a readable brand out of frame) of the or
 | USB-C fast charger | `usb-c-fast-charger.jpg` | `CLMmcaiyeeY` | Arturo Anez | https://unsplash.com/photos/CLMmcaiyeeY | Unsplash License |
 | USB-C cable | `usb-c-cable.jpg` | `4xMAiJZPQXI` | Marcus Urbenz | https://unsplash.com/photos/4xMAiJZPQXI | Unsplash License |
 | Wireless earbuds | `wireless-earbuds.jpg` | `6V5vTuoeCZg` | Daniel Romero | https://unsplash.com/photos/6V5vTuoeCZg | Unsplash License |
+| Power bank | `power-bank.jpg` | `VC3thtpgDxo` | Cyberbackpack Com | https://unsplash.com/photos/VC3thtpgDxo | Unsplash License |
 | Wireless charging pad | `wireless-charging-pad.jpg` | `iE-MsY-8vEw` | Matteo Grobberio | https://unsplash.com/photos/iE-MsY-8vEw | Unsplash License |
 | USB flash drive | `usb-flash-drive.jpg` | `SWq62rC4E2o` | Mrs Chimpanzeee | https://unsplash.com/photos/SWq62rC4E2o | Unsplash License |
-
-## No file yet
-
-The photo shows a readable brand that no reasonable crop removes; the owner supplies another photo.
-
-| Product | Slug | Unsplash id | What is readable |
-|---|---|---|---|
-| Power bank | `power-bank` | `svsKYetYPUI` | "AUKEY" printed on the power bank (and phone app icons) |

@@ -361,6 +361,6 @@ Picked on 2026-12-19 from Unsplash's free photos; the owner saw them as one shee
 | USB-C fast charger | `CLMmcaiyeeY` |
 | USB-C cable | `4xMAiJZPQXI` |
 | Wireless earbuds | `6V5vTuoeCZg` |
-| Power bank | `svsKYetYPUI` |
+| Power bank | `VC3thtpgDxo` |
 | Wireless charging pad | `iE-MsY-8vEw` |
 | USB flash drive | `SWq62rC4E2o` |
