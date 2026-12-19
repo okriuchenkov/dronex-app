@@ -6,7 +6,23 @@ Dronex delivers by drone in Lower Manhattan, New York: the part of the island so
 
 ## Price and taxes
 
-A Dronex delivery costs $5 plus $2 for each kilometre between the shop and your address, measured in a straight line. Sales tax of 8.875% is added on top. The tax is counted on the delivery price before any promo discount, so a promo lowers the delivery price but not the tax. What you pay is the delivery price, minus the promo discount, plus the tax. The app shows the price, the tax and the total before you create the order, and prices are in US dollars. The price depends only on the distance: if you change the address of an unpaid order, the price is counted again for the new address.
+A Dronex delivery costs $5 plus $2 for each kilometre between the shop and your address, measured in a straight line. Sales tax of 8.875% is added on top. The tax is counted on the delivery price before any promo discount, so a promo lowers the delivery price but not the tax. Prices of goods already include tax: the tax above is on the delivery only. What you pay is the goods, plus the delivery price, minus the promo discount, plus the tax. The app shows the price, the tax and the total before you create the order, and prices are in US dollars. The price depends only on the distance: if you change the address of an unpaid order, the price is counted again for the new address.
+
+## Goods and the cart
+
+Dronex delivers goods from a shop as well as parcels. A cart holds goods of one shop only: goods of another shop are refused unless you replace the cart. A line holds 1 to 10 items, and a cart holds at most 20 lines. The cart reserves nothing: it shows how much of each item is left, and the goods are taken only when you check out. Prices of goods already include tax. At checkout Dronex adds the delivery price and the tax on the delivery, and a promo lowers the delivery price only, never the goods. The order total is the goods, plus the delivery, minus the promo discount, plus the tax on the delivery.
+
+## The hold on goods
+
+When you check out, Dronex holds the goods of your order for 15 minutes, so nobody else buys them while you pay. Pressing Pay starts the hold again. If the hold is over and the goods are still on the shelf, the payment goes on; if someone else took them, the payment is refused as out of stock. While a plata by mono payment is open, the goods stay held. A paid order keeps its goods. A cancelled order gives them back at once, and an unpaid order whose hold is over no longer keeps them.
+
+## Out of stock
+
+When goods run out, Dronex refuses with "Some items are no longer available" and lists the lines that do not fit. At checkout nothing is taken and the cart stays as it was. At payment the order stays unpaid and nothing is charged. The "Back to the cart" button cancels that unpaid order and puts its lines that are still available back into the cart, each at most what is left. Lines with nothing left are dropped.
+
+## Cancelling an unpaid order
+
+A Dronex order that is not paid yet can be cancelled. Nothing is charged, so there is no refund, and the goods of the order are free for other buyers at once. While a plata by mono payment of the order is in progress it cannot be cancelled; wait until that payment ends. A paid order is cancelled as described in "Cancelling and refunds".
 
 ## Payment methods
 
@@ -30,7 +46,7 @@ In Dronex you can change the delivery address only while the order is unpaid. Th
 
 ## Cancelling and refunds
 
-A paid Dronex order can be cancelled until its drone takes off. That is 30 seconds after the payment when a drone is free, and later when the order waits for one. The refund for a cancelled order is the full amount you paid. Once the drone has left, the order cannot be cancelled. If you paid with a saved card, the refund is instant. If you paid with plata by mono, Dronex asks mono to return the money, and the order shows as being cancelled until mono answers. If mono cannot return the money, the order stays cancelled and its refund shows "Refund failed". A promo used for a cancelled order is not given back. An order that is not paid cannot be cancelled: nothing was charged for it.
+A paid Dronex order can be cancelled until its drone takes off. That is 30 seconds after the payment when a drone is free, and later when the order waits for one. The refund for a cancelled order is the full amount you paid, goods included, and the goods go back on sale. Once the drone has left, the order cannot be cancelled. If you paid with a saved card, the refund is instant. If you paid with plata by mono, Dronex asks mono to return the money, and the order shows as being cancelled until mono answers. If mono cannot return the money, the order stays cancelled and its refund shows "Refund failed". A promo used for a cancelled order is not given back. An order that is not paid yet is cancelled without a refund: nothing was charged for it.
 
 ## When a drone breaks down
 
@@ -46,4 +62,4 @@ You can delete your Dronex account in the profile after entering your current pa
 
 ## What the assistant can and cannot do
 
-The Dronex assistant answers questions about your own orders, their flights, payments, refunds and promos, and about these delivery rules. It can prepare two actions for you: changing the address of an unpaid order, and cancelling paid orders before takeoff, several at once if you ask. Nothing happens until you press the Confirm button on the card it shows. Writing "yes" in the chat confirms nothing. The rules are checked again at that moment, so an order whose drone has already left is not cancelled. The assistant cannot pay for an order, create a new order, change the address of a paid order or control a drone's flight. It never sees other people's orders.
+The Dronex assistant answers questions about your own orders, their flights, payments, refunds and promos, these delivery rules, and the products you can buy. It can prepare three actions for you: changing the address of an unpaid order, cancelling paid orders before takeoff, and adding a product to your cart. Nothing happens until you press the Confirm button on the card it shows. Writing "yes" in the chat confirms nothing. The rules are checked again at that moment. The assistant never checks out and never pays: it cannot pay for an order, create a new order, change the address of a paid order or control a drone's flight. It never sees other people's orders.
