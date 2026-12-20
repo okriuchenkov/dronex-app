@@ -158,3 +158,18 @@ async def test_unchanged_index_never_imports_pydantic_ai(db, model):
     env = {**os.environ, "ASSISTANT_MODEL": "google:gemini-test", "GEMINI_API_KEY": "not-a-key"}
     done = subprocess.run([sys.executable, "-c", code], cwd=BACKEND, env=env, capture_output=True, text=True)
     assert done.returncode == 0, done.stderr[-500:]
+
+
+@pytest.mark.parametrize("question, heading", [
+    ("damaged", "Damaged, missing or wrong goods"),
+    ("leaking", "Damaged, missing or wrong goods"),
+    ("missing items", "Damaged, missing or wrong goods"),
+    ("delivered nothing", "A parcel that did not arrive"),
+    ("changed mind", "Returns and late deliveries"),
+    ("claim", "Reporting a claim and wrong charges"),
+    ("signs", "Handing over a parcel"),
+    ("911", "Incidents with a drone"),
+])
+async def test_after_delivery_questions(db, question, heading):
+    await rules.index(db)  # text only: conftest has no embedder
+    assert heading in (await headings(db, question))[:2], question

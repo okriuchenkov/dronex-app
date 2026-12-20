@@ -48,6 +48,30 @@ In Dronex you can change the delivery address only while the order is unpaid. Th
 
 A paid Dronex order can be cancelled until its drone takes off. That is 30 seconds after the payment when a drone is free, and later when the order waits for one. The refund for a cancelled order is the full amount you paid, goods included, and the goods go back on sale. Once the drone has left, the order cannot be cancelled. If you paid with a saved card, the refund is instant. If you paid with plata by mono, Dronex asks mono to return the money, and the order shows as being cancelled until mono answers. If mono cannot return the money, the order stays cancelled and its refund shows "Refund failed". A promo used for a cancelled order is not given back. An order that is not paid yet is cancelled without a refund: nothing was charged for it.
 
+## Handing over a parcel
+
+A Dronex drone hands over a parcel by lowering it on a tether at the delivery address, so it must be somewhere the parcel can come down. Nobody signs for it, and the drone does not wait for anyone to come out. The order is marked delivered once the parcel is handed over. Goods are not taken back by the drone, so anything that is wrong with them is settled as a claim, described in "Damaged, missing or wrong goods".
+
+## Damaged, missing or wrong goods
+
+If a Dronex parcel arrives damaged, or the goods are spoiled, expired or leaking, report it within 24 hours of delivery, with photos. Keep the goods until the claim is decided. Dronex refunds the price of the damaged items to the payment method you used. If items are missing, Dronex refunds the price of the missing items. If nothing arrived, everything is refunded, delivery included. If an item is wrong, Dronex refunds the price of that line, and the drone does not take the wrong item back. Medicines cannot be returned, but damaged or wrong ones are still refunded.
+
+## A parcel that did not arrive
+
+If the Dronex app says delivered but nothing is there, first check the address on the order and the area around it: a doorstep, a balcony, a neighbour's door. Then report it within 24 hours. If Dronex confirms the parcel did not arrive, everything is refunded. If the parcel was delivered to a wrong address because you entered the wrong address, there is no refund. If Dronex made the mistake, everything is refunded.
+
+## Returns and late deliveries
+
+Dronex has no returns after delivery: if you changed your mind or no longer want the goods, they cannot be sent back or refunded. An order can be cancelled only before the drone takes off, as described in "Cancelling and refunds". Medicines cannot be returned at all. A late delivery gets no compensation: the arrival time can move later during the flight, as described in "Delays".
+
+## Reporting a claim and wrong charges
+
+Dronex support handles claims. This assistant explains what to do, but it cannot open a claim or issue a refund. In a Dronex demo account claims are not processed. A refund for a claim is paid within 3 days of the decision, to the payment method you used. A promo used for the order is not given back. If you think you were charged twice or the wrong amount, compare the charge with the order page: a duplicate charge is refunded.
+
+## Incidents with a drone
+
+If a Dronex drone damaged property or hurt someone, contact Dronex support at once. In an emergency, call 911 first. Do not wait for a claim to be decided, and keep any photos of what happened.
+
 ## When a drone breaks down
 
 If a Dronex drone breaks down on the ground, it is out of service for 5 minutes. Paid orders that were waiting for that drone are moved to the earliest free takeoff: on another drone, or on the same one after the repair. An order never leaves earlier than it was planned, and it may leave later. A drone already in the air is not affected. The price does not change. The order shows its new drone and takeoff time, and until that takeoff it can still be cancelled with a full refund. In a demo account you can try this yourself with "Simulate a breakdown" on an order that has not taken off.
@@ -62,4 +86,4 @@ You can delete your Dronex account in the profile after entering your current pa
 
 ## What the assistant can and cannot do
 
-The Dronex assistant answers questions about your own orders, their flights, payments, refunds and promos, these delivery rules, and the products you can buy. It can prepare three actions for you: changing the address of an unpaid order, cancelling paid orders before takeoff, and adding a product to your cart. Nothing happens until you press the Confirm button on the card it shows. Writing "yes" in the chat confirms nothing. The rules are checked again at that moment. The assistant never checks out and never pays: it cannot pay for an order, create a new order, change the address of a paid order or control a drone's flight. It never sees other people's orders.
+The Dronex assistant answers questions about your own orders, their flights, payments, refunds and promos, these delivery rules, and the products you can buy. It can prepare three actions for you: changing the address of an unpaid order, cancelling paid orders before takeoff, and adding a product to your cart. Nothing happens until you press the Confirm button on the card it shows. Writing "yes" in the chat confirms nothing. The rules are checked again at that moment. The assistant never checks out and never pays: it cannot pay for an order, create a new order, change the address of a paid order or control a drone's flight. It explains what to do when a parcel arrives damaged, incomplete, wrong or not at all, but it cannot open a claim or issue a refund. It never sees other people's orders.
