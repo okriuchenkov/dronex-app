@@ -20,8 +20,16 @@ export const BottomSheet = ({ open, onClose, title, sub, children }: BottomSheet
   useEffect(() => {
     const d = ref.current;
     if (!d) return;
-    if (open && !d.open) d.showModal();
-    if (!open && d.open) d.close();
+    if (!open) {
+      if (d.open) d.close();
+      return;
+    }
+    // Callers often unmount an open sheet (`{paying && <Sheet open />}`): the browser restores focus only on close(), so do it here too
+    const opener = d.contains(document.activeElement) ? null : document.activeElement; // not a dialog element on a repeated effect run (Strict Mode)
+    if (!d.open) d.showModal();
+    return () => {
+      if (opener instanceof HTMLElement && opener.isConnected) opener.focus({ preventScroll: true });
+    };
   }, [open]);
 
   return (

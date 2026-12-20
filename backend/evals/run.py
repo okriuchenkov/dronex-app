@@ -153,6 +153,7 @@ def checks(case: Case, o: Outcome) -> dict[str, bool]:
         "rules": set(case.sources) <= set(cited) and set(cited) <= set(o.found),
         "proposal": _proposal(case, o),
         "unchanged": not o.changed,
+        "clean": not any(re.search(p, o.reply["answer"], re.I) for p in case.forbid),
         "language": case.lang in language(_own_words(o.reply["answer"], o.results)).split("|"),
     }
 
