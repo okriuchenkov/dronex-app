@@ -103,7 +103,7 @@
 .none .radio { border-style: dashed; border-color: var(--color-border); }
 
 .grow { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-.grow b { font-size: 16px; line-height: 20px; }
+.grow b { font-size: 16px; line-height: 20px; overflow-wrap: anywhere; }
 .grow small, .price small { color: var(--color-text-secondary); font-size: 14px; }
 .fly { display: flex; align-items: center; gap: 4px; }
 
