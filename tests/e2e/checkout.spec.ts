@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 
-import { addToCart, checkoutTo34Worth, newCard, newDemo, shot, signUp } from '../helpers';
+import { addToCart, checkoutTo34Worth, newCard, newDemo, restock, shot, signUp } from '../helpers';
 
 // M6b.9: catalog → cart → checkout → pay, and the refusal at checkout. Fresh users: the demo is shared and counted by other tests.
 
@@ -11,6 +11,7 @@ test('search → product → cart → checkout → pay with a card → the live 
   test.slow();
   await signUp(page);
   await newCard(page);
+  await restock(page, 'Paracetamol 500 mg', '10 tablets', 'Meds Pharmacy', 2); // the two the clicks below take from the shared shelf
   await page.goto('/home');
   await page.getByRole('link', { name: 'Order delivery' }).click();
   await expect(page).toHaveURL('/catalog');
@@ -127,8 +128,11 @@ test('demo: the cart shows the line that came up short and Checkout waits; Remov
   await line.getByRole('button', { name: 'Remove' }).click();
   await expect(page.getByRole('button', { name: 'Checkout' })).toBeEnabled();
 
-  // refused at checkout although the cart screen was fine: a line taken in between
-  await addToCart(page, 'Paracetamol 500 mg', '20 tablets', 'Meds Pharmacy', 1);
+  // refused at checkout although the cart screen was fine: a line taken in between. A line that has stock (10 tablets: 12 on the shelf),
+  // and the cart screen reloaded, so Checkout is enabled because the server says so, not because the screen is stale.
+  await addToCart(page, 'Paracetamol 500 mg', '10 tablets', 'Meds Pharmacy', 1);
+  await page.goto('/cart');
+  await expect(page.getByRole('button', { name: 'Checkout' })).toBeEnabled();
   await checkoutTo34Worth(page);
   await page.getByRole('button', { name: 'Simulate: another buyer takes the last ones' }).click();
   await page.getByRole('button', { name: 'Confirm' }).click();
