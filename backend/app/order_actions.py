@@ -194,6 +194,8 @@ async def cancel(db: AsyncSession, user, order_id: str) -> Order:
     No version check: a breakdown moves a waiting order and raises its version, and the refund is the same. Locks the
     order and never the fleet (fleet.break_down). Commits."""
     order = await own(db, order_id, user, lock=True)
+    if order.payment_status in ("cancelled", "cancelling"):  # a second press: refunded, or being refunded
+        raise ApiError(409, "This order was already cancelled")
     if order.payment_status != "paid":
         raise ApiError(409, "This order is not paid")
     now = clock.now()  # read after the row lock: the edge is decided at the moment the cancel actually happens
@@ -224,7 +226,7 @@ async def cancel(db: AsyncSession, user, order_id: str) -> Order:
 
 async def cancel_unpaid(db: AsyncSession, user, order_id: str) -> Order:
     """Drop an order that was never paid (M6b): no payment row, no refund, and its goods are free at once; giving
-    back takes no shelf lock. A second press gives the order as it is. Not the M6 agent's `cancel`. Commits."""
+    back takes no shelf lock. A second press gives the order as it is. The agent's card calls it too (#337). Commits."""
     order = await own(db, order_id, user, lock=True)
     if order.payment_status == "pending":
         raise ApiError(409, "This order is being paid")

@@ -251,6 +251,24 @@ test('cancel two waiting orders with one button: two refunds in the transactions
   }
 });
 
+test('cancel an unpaid order in the chat: nothing charged, no refund', { tag: '@screens' }, async ({ page }) => {
+  await tryDemo(page);
+  await page.goto('/assistant');
+  await send(page, 'Cancel my unpaid order');
+  const c = card(page, /^Cancel order /);
+  await expect(c).toBeVisible(wait);
+  await expect(c.getByText('Not paid')).toBeVisible();
+  await expect(c.getByText('No refund')).toBeVisible();
+  await expect(c.getByText('Refund', { exact: true })).toHaveCount(0);
+  await expect(c.getByText('Full refund to the card you paid with.')).toHaveCount(0);
+  await shot(page, 'assistant-card-cancel-unpaid');
+
+  await c.getByRole('button', { name: 'Cancel order' }).click();
+  await expect(c.getByRole('status')).toContainText('Order cancelled', wait);
+  await expect(c.getByRole('status')).toContainText('Nothing was charged.');
+  await expect(page.getByText(/^Done\. \w+ is cancelled\.$/).first()).toBeAttached(); // no refund in the result message
+});
+
 const stored = (id: string, minutesAgo: number, status: string, expiresInSeconds = 0) => ({
   id: `m-${id}`, role: 'assistant', text: 'Press the button on the card to confirm.', button: null, sources: [],
   createdAt: new Date(Date.now() - minutesAgo * 60_000).toISOString(),

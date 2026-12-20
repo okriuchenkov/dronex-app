@@ -24,8 +24,8 @@ async def catalog(db: AsyncSession) -> dict[str, Shop]:
 
 
 async def purge_old(db: AsyncSession) -> int:
-    """Delete demo users older than a day. Does not commit."""
-    return (await db.execute(old_demo_users(clock.now()))).rowcount
+    """Delete demo users older than a day, skipping any in use (cleanup.old_demo_users). Does not commit."""
+    return await old_demo_users(db, clock.now())
 
 
 async def create(db: AsyncSession, shops: dict[str, Shop]) -> User:

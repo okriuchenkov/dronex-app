@@ -38,7 +38,7 @@ function outcome(a: ActionOut): { tone: Tone; title: string; text: string } {
   }
   const refunded = ok.reduce((n, l) => n + (l.amount ?? 0), 0);
   const only = lines.length === 1;
-  const money = refunded > 0 ? `${usd(refunded)} refunded.` : 'Your refund is being processed.';
+  const money = refunded > 0 ? `${usd(refunded)} refunded.` : ok.some((l) => l.amount === null) ? 'Your refund is being processed.' : 'Nothing was charged.'; // amount 0: never paid (#337)
   if (!ok.length) return { tone: 'bad', title: only ? 'Order not cancelled' : 'No orders cancelled', text: 'Nothing was refunded.' };
   if (ok.length < lines.length) {
     const left = a.card.orders.filter((o) => lines.some((l) => l.orderId === o.orderId && !l.ok)).map((o) => o.trackingNumber).join(', ');
@@ -131,19 +131,20 @@ export const ActionCard = ({ action, expiresAt, onChange, onExpire }: Props) => 
             {action.card.orders.map((o) => {
               const l = lineOf(o.orderId);
               const row = l && many ? (
-                l.ok ? <span className={s.rs}>Cancelled · {l.amount ? `${usd(l.amount)} refunded` : 'refund is being processed'}</span>
+                l.ok ? <span className={s.rs}>Cancelled · {l.amount === 0 ? 'nothing charged' : l.amount ? `${usd(l.amount)} refunded` : 'refund is being processed'}</span>
                   : <span className={`${s.rs} ${s.no}`}><Icon src="/icons/alert.svg" size={16} /><span>Not cancelled: {l.text}</span></span>
               ) : undefined;
               return (
                 <li className={s.ordli} key={o.orderId}>
                   {order(o, row)}
-                  {!out && <span className={s.amt}><small>Refund</small><b>{usd(o.refund)}</b></span>}
+                  {!out && (o.paid === false ? <span className={s.amt}><small>Not paid</small><b>No refund</b></span>
+                    : <span className={s.amt}><small>Refund</small><b>{usd(o.refund)}</b></span>)}
                 </li>
               );
             })}
           </ul>
-          {many && !out && <div className={s.sum}><span>Total refund</span><span>{usd(action.card.totalRefund)}</span></div>}
-          {!out && <p className={`${s.hint} ${s.strong}`}>Full refund to the card you paid with.</p>}
+          {many && !out && action.card.totalRefund > 0 && <div className={s.sum}><span>Total refund</span><span>{usd(action.card.totalRefund)}</span></div>}
+          {!out && action.card.totalRefund > 0 && <p className={`${s.hint} ${s.strong}`}>Full refund to the card you paid with.</p>}
         </>
       ) : action.kind === 'add_to_cart' ? (
         <>
