@@ -300,8 +300,10 @@ cancel, `apply_mono` or `commit_promo` holds the order and then needs `FOR KEY S
 (one side got `500`, or `cleanup failed; continuing startup`). Now `cleanup.old_demo_users` takes the candidate user
 rows and then every row of theirs that the cascade will delete `FOR UPDATE SKIP LOCKED`, and deletes only the accounts
 that had nothing locked elsewhere. The `DELETE` then touches only rows the cleanup already holds, plus the order lines,
-which no other path locks (they are inserted under the user row and never updated); so the order in which PostgreSQL
-fires the foreign-key triggers (by trigger name) no longer matters. A busy account is deleted at a later start or
+which no other path locks (they are inserted under the user row and never updated); so for locks the order in which
+PostgreSQL fires the foreign-key triggers (by trigger name) no longer matters. It still matters for
+`order_items.stock_id` (`NO ACTION`): if the `stock.user_id` cascade ran before the `orders.user_id` one, deleting a
+demo account with order lines would fail on that key ([#360](https://github.com/okriuchenkov/dronex-app/issues/360)). A busy account is deleted at a later start or
 "Try demo". What is left: the cleanup keeps the rows it locked of a skipped account until its own commit, so that
 account's payment waits for it (milliseconds at API start; inside "Try demo", the rest of that request) and then goes on.
 A new table of a user's rows is covered when it has a `user_id` foreign key to `users`; one that reaches a user only

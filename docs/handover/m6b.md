@@ -339,6 +339,10 @@ cart", a payment of an order with goods with takeoff and the map, and a cancel b
   `409 out_of_stock`, not confirmed.
 - [#349](https://github.com/okriuchenkov/dronex-app/issues/349): the demo cleanup can deadlock with a payment in a demo
   account older than a day (section 8; threat model, section 7). Fixed after M6b by its PR.
+- [#360](https://github.com/okriuchenkov/dronex-app/issues/360): the order in which the database fires the foreign-key
+  triggers of `orders.user_id` and `stock.user_id` when a demo account is deleted. If `stock.user_id`'s cascade trigger
+  sorts before `orders.user_id`'s, deleting a demo account with order lines fails with a foreign-key violation
+  (`order_items.stock_id` is `NO ACTION`). Not checked on the production database.
 - No other issue with the `m6b` label is open besides #349, #350 and #351.
 
 ## 11. What is next
