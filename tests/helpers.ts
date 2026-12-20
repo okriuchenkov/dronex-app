@@ -193,6 +193,7 @@ export async function tshirtToCart(page: Page): Promise<void> {
   await page.getByRole('button', { name: 'Add to cart' }).click();
   await page.getByRole('link', { name: 'Open cart' }).click();
   await expect(page.getByRole('heading', { name: 'Cart' })).toBeVisible();
+  await restockCart(page); // the checkout that follows takes it from the shared shelf
 }
 
 // The cart screen → Checkout → the address "34 Worth St" → step 3.
