@@ -11,4 +11,4 @@ python -m app.seed --catalog
 step rules
 python -m app.rules || echo "rules index failed, starting without it"  # the rules search must never block the API
 step serve
-exec uvicorn app.main:app --host 0.0.0.0 --port "${PORT:-8000}" --no-proxy-headers --ws-max-size 4096  # /ws takes only short subscribe messages
+exec uvicorn app.main:app --host 0.0.0.0 --port "${PORT:-8000}" --no-proxy-headers --ws-max-size 4096 --timeout-keep-alive 65  # /ws takes only short subscribe messages; 65 s > the proxy's 5 s idle socket, so it never reuses a socket uvicorn is closing (#352)
