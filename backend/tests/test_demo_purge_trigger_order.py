@@ -14,22 +14,28 @@ from test_demo import catalog, demo, from_ip  # noqa: F401 (catalog: the autouse
 
 RECREATE = ("ALTER TABLE {t} DROP CONSTRAINT {t}_user_id_fkey, ADD CONSTRAINT {t}_user_id_fkey"
             " FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE")
-FIRING = ("SELECT c.conname FROM pg_trigger t JOIN pg_constraint c ON c.oid = t.tgconstraint"
+FIRING = ("SELECT c.conname, t.tgname FROM pg_trigger t JOIN pg_constraint c ON c.oid = t.tgconstraint"
           " WHERE c.conname IN ('orders_user_id_fkey', 'stock_user_id_fkey')"
-          " AND t.tgname LIKE 'RI_ConstraintTrigger_a_%' AND t.tgtype & 8 = 8 ORDER BY t.tgname")  # 8: ON DELETE
+          " AND t.tgname LIKE 'RI_ConstraintTrigger_a_%' AND t.tgtype & 8 = 8 ORDER BY t.tgname COLLATE \"C\"")  # 8: ON DELETE
 
 
-async def recreate(table):
+async def recreate(*tables):
+    """Re-create the users FKs in this order (one transaction), so the last one's trigger is the newest; returns the
+    FKs in the order PostgreSQL fires them (trigger name as text). Re-created together, their oids are a few apart."""
     async with engine.begin() as c:
-        await c.exec_driver_sql(RECREATE.format(t=table))
-        return list((await c.exec_driver_sql(FIRING)).scalars())
+        for t in tables:
+            await c.exec_driver_sql(RECREATE.format(t=t))
+        rows = (await c.exec_driver_sql(FIRING)).all()
+    # across a power of ten text order is not oid order: the test would then check another order than it claims
+    assert len({len(name) for _, name in rows}) == 1, f"trigger oids differ in digit count, rerun the test: {rows}"
+    return [con for con, _ in rows]
 
 
 @pytest.fixture
 async def stock_cascade_first():
-    assert await recreate("orders") == ["stock_user_id_fkey", "orders_user_id_fkey"]
+    assert await recreate("stock", "orders") == ["stock_user_id_fkey", "orders_user_id_fkey"]
     yield
-    assert await recreate("stock") == ["orders_user_id_fkey", "stock_user_id_fkey"]  # as a fresh database has it
+    assert await recreate("orders", "stock") == ["orders_user_id_fkey", "stock_user_id_fkey"]  # as a fresh database
 
 
 async def old_demo_with_lines(client, clock):

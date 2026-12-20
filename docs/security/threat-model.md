@@ -299,9 +299,9 @@ The cleanup used to delete the `users` row first and reach the account's orders 
 cancel, `apply_mono` or `commit_promo` holds the order and then needs `FOR KEY SHARE` on that `users` row: a deadlock
 (one side got `500`, or `cleanup failed; continuing startup`). Now `cleanup.old_demo_users` takes the candidate user
 rows and then every row of theirs that the cascade will delete `FOR UPDATE SKIP LOCKED`, and deletes only the accounts
-that had nothing locked elsewhere. The `DELETE` then touches only rows the cleanup already holds, plus the order lines,
-which no other path locks (they are inserted under the user row and never updated); so for locks the order in which
-PostgreSQL fires the foreign-key triggers (by trigger name) no longer matters. Nor does it for
+that had nothing locked elsewhere; a busy account is deleted at a later start or "Try demo". The `DELETE` then touches
+only rows the cleanup already holds, plus the order lines, which no other path locks (they are inserted under the user
+row and never updated); so for locks the order in which PostgreSQL fires the foreign-key triggers (by trigger name) no longer matters. Nor does it for
 `order_items.stock_id` (`NO ACTION`) since [#360](https://github.com/okriuchenkov/dronex-app/issues/360): the cleanup
 deletes the accounts' orders, and with them the order lines, in a statement of its own before the `users` rows. Before
 that, one `DELETE` of the users fired both cascades, and if the `stock.user_id` one ran first, the `NO ACTION` check on
@@ -309,9 +309,8 @@ the deleted shelf rows found the lines still there and the whole cleanup failed 
 every "Try demo"). The trigger names are `RI_ConstraintTrigger_a_<oid>` compared as text, so the order could flip when
 the OID counter crossed a power of ten between migrations, or when a migration re-created either foreign key.
 Account deletion and the dev seed delete only registered users (a demo account gets `403 demo_account`), and a
-registered user owns no shelf rows, so their single `DELETE` never reaches `stock`. A busy account is deleted at a later start or
-"Try demo". What is left: the cleanup keeps the rows it locked of a skipped account until its own commit, so that
-account's payment waits for it (milliseconds at API start; inside "Try demo", the rest of that request) and then goes on.
+registered user owns no shelf rows, so their single `DELETE` never reaches `stock`. What is left: the cleanup keeps
+the rows it locked of a skipped account until its own commit, so that account's payment waits for it (milliseconds at API start; inside "Try demo", the rest of that request) and then goes on.
 A new table of a user's rows is covered when it has a `user_id` foreign key to `users`; one that reaches a user only
 through another table (like `order_items`) is not locked and must not be locked by any other path.
 
