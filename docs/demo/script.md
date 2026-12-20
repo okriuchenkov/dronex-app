@@ -8,13 +8,15 @@ uploads it as a GitHub attachment and the README links to it.
 ## Take
 
 ```
-npm run demo:record                 # real model (GEMINI_API_KEY from the backend env file) and the Mapbox map
+PW_DEMO_PORT=3000 npm run demo:record # real model (GEMINI_API_KEY from the backend env file) and the Mapbox map
 DEMO_MODEL=test npm run demo:record # dry run: the scripted model, no Gemini call
 ```
 
 - Output: `test-results/demo/dronex-demo.mp4` (plus `demo.webm`, `captions.json`; the folder is gitignored).
 - Own database `dronex_demo_<h>` (dropped after the run), own ports 3050 (web) and 4050 (API); `PW_DEMO_PORT` moves them.
 - `NEXT_PUBLIC_MAPBOX_TOKEN` is read by Next from `.env.local` of the checkout that runs it (a fresh worktree has none).
+- The local Mapbox token allows only `http://localhost:3000`: on any other port every tile gets 403 and the map shows "Map is unavailable" (the run log prints `[http] 403 https://api.mapbox.com/...`). So a real take runs on 3000 (API on 4000), with nothing else listening there.
+- `ffmpeg` is `/opt/homebrew/bin/ffmpeg` unless `FFMPEG` names another.
 - Mono, Langfuse and real mail are off. Payment is by the demo account's saved card.
 - A take uses about 12 to 20 Gemini requests.
 - `FLIGHT_SCALE=1`: the demo account's parcel in the air has already met a headwind, and the second order waits for a drone for minutes.
