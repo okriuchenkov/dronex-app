@@ -480,7 +480,7 @@ async def test_unpaid_and_paid_cancelled_in_one_card(client, clock, cancels):
     """#337: a never-paid order is dropped by cancel_unpaid, as on the order screen: no refund row."""
     o, orders = await demo_with_waiting_order(client, clock)
     unpaid = next(x["id"] for x in orders if x["status"] == "awaiting_payment")
-    r = (await press(client, await propose_cancel(unpaid, o))).json()
+    r = (await press(client, await propose("cancel", {"orders": [unpaid, o], "unpaid": [unpaid]}))).json()
     total = owed(await row(o))
     assert r["status"] == "done" and r["lines"] == [
         {"orderId": unpaid, "ok": True, "text": "Nothing was charged.", "amount": 0.0, "items": None},
@@ -489,6 +489,19 @@ async def test_unpaid_and_paid_cancelled_in_one_card(client, clock, cancels):
     assert [(await row(i)).payment_status for i in (unpaid, o)] == ["cancelled", "cancelled"]
     history = (await client.get("/api/assistant/messages")).json()
     assert history[-1]["text"].endswith(f"are cancelled. ${total:,.2f} is refunded.")
+
+
+async def test_unpaid_on_the_card_but_paid_since_is_not_cancelled(client, clock):
+    """#337: the user agreed to drop an unpaid order, not to cancel a paid one with a refund and lose its slot."""
+    o, orders = await demo_with_waiting_order(client, clock)
+    unpaid = next(x["id"] for x in orders if x["status"] == "awaiting_payment")
+    a = await propose("cancel", {"orders": [unpaid, o], "unpaid": [unpaid]})
+    card = (await client.get("/api/cards")).json()[0]["id"]
+    assert (await pay(client, unpaid, {"cardId": card})).status_code == 200
+    r = (await press(client, a)).json()
+    assert [(x["orderId"], x["ok"], x["text"]) for x in r["lines"]] == [
+        (unpaid, False, actions.PAID_SINCE), (o, True, r["lines"][1]["text"])]
+    assert (await row(unpaid)).payment_status == "paid" and not await refunds(unpaid)
 
 
 # M6b: add_to_cart, run by cart.add (the product screen's function) when the button is pressed

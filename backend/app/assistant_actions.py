@@ -28,6 +28,7 @@ log = logging.getLogger(__name__)
 TTL = timedelta(minutes=5)  # the button works this long
 RUN_S = 120  # a claimed action still `running` after this: the API died in the middle
 CHECK = "Check your orders."
+PAID_SINCE = "This order has been paid since the card was shown. Ask again to cancel it."
 
 
 class State(TypedDict):
@@ -87,6 +88,8 @@ async def _execute(state: State) -> dict:
                 if action.kind == "cancel":  # as the order screen's router: never paid → dropped, no refund (#337)
                     o = await order_actions.own(db, order_id, user)
                     unpaid = o.paid_at is None
+                    if not unpaid and order_id in p.get("unpaid", ()):  # the user agreed to drop it, not to a refund
+                        raise ApiError(409, PAID_SINCE)
                     order = await (order_actions.cancel_unpaid if unpaid else order_actions.cancel)(db, user, order_id)
                 else:
                     if type(p.get("version")) is not int:  # same_version() skips None: never change unchecked

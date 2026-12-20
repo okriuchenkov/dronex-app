@@ -305,7 +305,7 @@ async def test_propose_cancel(client, clock):
         assert await tools.propose_address_change(c, o, WALL["label"]) == {"error": tools.ONE_PROPOSAL}
     order = await own_order_row(o)
     total = float(order.goods_total + order.amount - order.discount + order.taxes)
-    assert a.payload == {"orders": [o]}
+    assert a.payload == {"orders": [o], "unpaid": []}
     assert a.card == {"title": "Cancel order", "orders": [{
         "orderId": o, "trackingNumber": order.tracking_number, "shop": a.card["orders"][0]["shop"],
         "category": a.card["orders"][0]["category"], "refund": total, "paid": True}], "totalRefund": total}
@@ -332,7 +332,7 @@ async def test_propose_cancel_unpaid_and_mixed(client, clock):
     assert r == {"result": tools.SHOWN, "notIncluded": [{"trackingNumber": paying_tn, "reason": "being_paid"}]}
     p = await own_order_row(o)
     total = float(p.goods_total + p.amount - p.discount + p.taxes)
-    assert a.payload == {"orders": [o, str(unpaid.id)]}
+    assert a.payload == {"orders": [o, str(unpaid.id)], "unpaid": [str(unpaid.id)]}
     assert [(x["orderId"], x["refund"], x["paid"]) for x in a.card["orders"]] == [(o, total, True),
                                                                                    (str(unpaid.id), 0.0, False)]
     assert a.card["title"] == "Cancel 2 orders" and a.card["totalRefund"] == total

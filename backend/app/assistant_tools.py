@@ -236,7 +236,8 @@ async def propose_cancel(ctx: RunContext[Deps],
               "paid": o.payment_status == "paid"} for o, s in take]
     card = {"title": "Cancel order" if len(take) == 1 else f"Cancel {len(take)} orders", "orders": lines,
             "totalRefund": sum(x["refund"] for x in lines)}
-    d.proposal = ("cancel", {"orders": [x["orderId"] for x in lines]}, card)
+    d.proposal = ("cancel", {"orders": [x["orderId"] for x in lines],  # unpaid: Confirm never refunds these (#337)
+                             "unpaid": [x["orderId"] for x in lines if not x["paid"]]}, card)
     return {"result": SHOWN} | out
 
 
