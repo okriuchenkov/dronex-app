@@ -294,7 +294,8 @@ Written down, not fixed:
   ([#349](https://github.com/okriuchenkov/dronex-app/issues/349)): the payment holds its order and then takes the
   `users` row (`FOR KEY SHARE`) for its `payments` insert, while the cleanup deletes the `users` row and reaches the
   orders by cascade. Production paths (API start, and every "Try demo"); seen as a `500` at Pay, a `cleanup failed`
-  line at start, or a `500` for another visitor's "Try demo". Older than M6b; written down in the threat model.
+  line at start, or a `500` for another visitor's "Try demo". Older than M6b. Fixed after M6b in #349: the cleanup
+  locks with `SKIP LOCKED` and skips an account in use (threat model).
 - A second cancel of a paid order that was already cancelled answers `409` "This order is not paid" (misleading; older
   than M6b).
 - The per-IP checkout limit (`CHECKOUT_IP`) has no test of its own; the per-user one does.
@@ -316,8 +317,6 @@ Written down, not fixed:
 - "Changing `HOLD` without the text makes the test fail" by an actual mutation: the permission check refused the
   temporary edit; review and QA confirmed it by reading `test_rules_text.py`.
 - The per-IP checkout limit (`CHECKOUT_IP`): no test.
-- The order in which the production database fires the foreign-key triggers of `orders.user_id` and `stock.user_id`
-  when a demo account is deleted (#349): the re-arm is safe from the cleanup only if orders come first.
 
 Verified in production on 2026-12-19 (section 6) and no longer open: the assistant with the real model (product search,
 the `add_to_cart` card with no early "Open cart", the replace card, both rules questions found by the real embedder, the
@@ -339,12 +338,12 @@ cart", a payment of an order with goods with takeoff and the map, and a cancel b
   Backlog): `newOrder` races other workers for the last units of the shared American Eagle shelf; likely
   `409 out_of_stock`, not confirmed.
 - [#349](https://github.com/okriuchenkov/dronex-app/issues/349): the demo cleanup can deadlock with a payment in a demo
-  account older than a day (section 8; threat model, section 7). Backlog, not fixed.
+  account older than a day (section 8; threat model, section 7). Fixed after M6b by its PR.
 - No other issue with the `m6b` label is open besides #349, #350 and #351.
 
 ## 11. What is next
 
-- The owner's two production checks (section 6, "Not done") whenever they are made; #349 (Backlog).
+- The owner's two production checks (section 6, "Not done") whenever they are made.
 - M7: evals over the new tools (the M7.2 cases for products and the cart are in `main`), the load test re-run with
   goods, the demo video and the final README.
 - If the shelves are ever filled by something other than the seed, or a shared row grows to tens of thousands of lines:
