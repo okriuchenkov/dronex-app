@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 
 import { addToCart, newCard, newOrder, signUp, silentSocket } from '../helpers';
 
@@ -56,6 +56,9 @@ test('a 60-letter one-word shop name wraps in the promo card, the status line an
   await page.unrouteAll({ behavior: 'ignoreErrors' }); // a poll still in flight at the end is not an error
 });
 
+// a clipped overflow does not scroll the page: the text itself must end inside the screen
+const insideScreen = (text: Locator) => text.evaluate((el) => el.getBoundingClientRect().right <= document.documentElement.clientWidth);
+
 test('a 60-letter one-word shop name wraps in the cart, the product shop rows and the replace dialog', { tag: '@screens' }, async ({ page }) => {
   await signUp(page);
   await addToCart(page, 'Paracetamol 500 mg', '10 tablets', 'Meds Pharmacy', 3);
@@ -65,17 +68,21 @@ test('a 60-letter one-word shop name wraps in the cart, the product shop rows an
   await page.goto('/cart');
   await expect(page.getByText(LONG).first()).toBeVisible();
   expect(await noSideScroll(page)).toBe(true);
+  expect(await insideScreen(page.getByText(LONG).first())).toBe(true);
 
   await page.goto('/catalog');
   await page.getByRole('searchbox', { name: 'Search products' }).fill('t-shirt');
   await page.getByRole('link', { name: /Classic crew T-shirt/ }).click();
   await expect(page.getByRole('radio', { name: new RegExp(LONG) })).toBeChecked(); // the shop row
   expect(await noSideScroll(page)).toBe(true);
+  expect(await insideScreen(page.getByText(LONG).first())).toBe(true);
 
   await page.getByRole('button', { name: 'Add to cart' }).click();
   const dialog = page.getByRole('dialog', { name: `Replace the cart from ${LONG}?` });
   await expect(dialog).toContainText(`removes the 3 items from ${LONG}`);
   expect(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  expect(await insideScreen(dialog.getByText(LONG).first())).toBe(true);
+  expect(await insideScreen(dialog.getByText(`removes the 3 items from ${LONG}`))).toBe(true);
   expect(await noSideScroll(page)).toBe(true);
   await page.unrouteAll({ behavior: 'ignoreErrors' });
 });
