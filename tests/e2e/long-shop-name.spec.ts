@@ -8,7 +8,7 @@ const LONG = 'Supercalifragilisticexpialidociousnonstopdronedeliveryshopxy'; // 
 const noSideScroll = (page: Page) =>
   page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth);
 
-test('a 60-letter one-word shop name wraps in the promo card, the status line and the sheet\'s promo row', async ({ page }) => {
+test('a 60-letter one-word shop name wraps in the promo card, the status line and the sheet\'s promo row', { tag: '@screens' }, async ({ page }) => {
   expect(LONG).toHaveLength(60);
   await signUp(page);
   await newCard(page);
@@ -39,8 +39,9 @@ test('a 60-letter one-word shop name wraps in the promo card, the status line an
   expect(await cards.nth(0).evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
 
   // another shop's promo: the reason in the status line names the long shop
-  await cards.nth(1).click();
-  await expect(page.getByRole('status')).toContainText(LONG);
+  await cards.nth(1).focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByText('This promo is for DXL orders')).toContainText(LONG);
   expect(await noSideScroll(page)).toBe(true);
 
   // the chosen promo shows in the sheet's promo row
@@ -48,4 +49,5 @@ test('a 60-letter one-word shop name wraps in the promo card, the status line an
   await expect(sheet.getByText(`${LONG} -20% on delivery`)).toBeVisible();
   expect(await sheetFits()).toBe(true);
   expect(await noSideScroll(page)).toBe(true);
+  await page.unrouteAll({ behavior: 'ignoreErrors' }); // a poll still in flight at the end is not an error
 });
