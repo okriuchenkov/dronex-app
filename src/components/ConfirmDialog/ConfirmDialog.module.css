@@ -31,7 +31,7 @@
   border: 1px solid var(--color-border);
 }
 
-.title { margin: 0; font: 700 22px/1.2 var(--font-heading), sans-serif; }
-.text { margin: 0; color: var(--color-text-secondary); font-size: 16px; line-height: 1.4; }
+.title { margin: 0; font: 700 22px/1.2 var(--font-heading), sans-serif; overflow-wrap: anywhere; }
+.text { margin: 0; color: var(--color-text-secondary); font-size: 16px; line-height: 1.4; overflow-wrap: anywhere; }
 .error { margin: 0; color: var(--color-link); font-size: 14px; }
 .buttons { display: flex; flex-direction: column; gap: 10px; width: 100%; margin-top: 6px; }
