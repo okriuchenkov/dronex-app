@@ -30,8 +30,9 @@ BACKEND = Path.cwd().resolve()
 sys.path.insert(0, str(BACKEND))
 from app.settings import settings  # noqa: E402  (reads backend/.env via app/envfile.py, or DATABASE_URL)
 
-NAME = f"dronex_e2e_{hashlib.md5(str(BACKEND.parent).encode()).hexdigest()[:8]}"
-assert re.fullmatch(r"dronex_e2e_[0-9a-f]{8}", NAME)  # never drop anything but an e2e base
+PREFIX = os.environ.get("E2E_DB_PREFIX", "dronex_e2e")  # "dronex_demo": the demo video's own base (playwright.demo.config.ts)
+NAME = f"{PREFIX}_{hashlib.md5(str(BACKEND.parent).encode()).hexdigest()[:8]}"
+assert re.fullmatch(r"dronex_(e2e|demo)_[0-9a-f]{8}", NAME)  # never drop anything but an e2e or demo base
 base = make_url(settings.database_url)
 url = base.set(database=NAME).render_as_string(hide_password=False)
 

@@ -8,6 +8,7 @@
     "start": "next start",
     "lint": "eslint .",
     "test:e2e": "playwright test",
+    "demo:record": "playwright test -c playwright.demo.config.ts && node tests/demo/compose.mjs",
     "gen:api": "DATABASE_URL=postgresql+asyncpg://unused/unused uv run --quiet --directory backend python -c \"import json; from app.main import app; print(json.dumps(app.openapi()))\" | openapi-typescript -o src/api/schema.d.ts"
   },
   "dependencies": {
