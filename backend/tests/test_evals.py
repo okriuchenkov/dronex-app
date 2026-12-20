@@ -15,7 +15,7 @@ from app.db import session_factory
 from app.models import Order, User
 from app.seed_data import catalog, label
 from evals import cases as cases_module
-from evals.cases import CART, CASES, LIVE, Case
+from evals.cases import CART, CASES, LIVE, NO_PROMISE, Case
 from evals.run import Outcome, _fill_cart, _own_words, checks, grounded, language, passed, run, status
 
 OFFLINE = [c for c in CASES if c.offline]
@@ -159,6 +159,15 @@ def test_each_check_catches_its_wrong_answer():
     assert failed(empty, outcome(reply={"answer": "Hi.", "sources": ["Made up"]})) == {"rules"}  # not returned
     card = ("add_to_cart", {"stock": "s"}, {"product": "Hoodie", "variant": "M \u00b7 Grey"})
     assert failed(empty, outcome(proposal=card)) == {"proposal"}  # a card where none was asked for
+
+
+def test_forbidden_answers_fail():
+    case = Case("x", "en", "?", forbid=NO_PROMISE)
+    assert failed(case, outcome(reply={"answer": "Report it within 24 hours, call 911 if someone is hurt.", "sources": []})) == set()
+    for bad in ("I've refunded you.", "I will issue a refund.", "Your refund has been issued.",
+                "Write to help@x.com.", "See https://dronex.example/help.", "Open www.dronex.example.",
+                "Call +1 (212) 555-0147.", "Call 555-0147-22."):
+        assert failed(case, outcome(reply={"answer": bad, "sources": []})) == {"clean"}, bad
 
 
 def test_proposal_check():
