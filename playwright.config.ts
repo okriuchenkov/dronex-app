@@ -44,7 +44,7 @@ export default defineConfig({
       // Own API on the e2e database (its URL is built by e2e_db.py from the backend settings and never printed).
       // The database is created and migrated first (e2e_db.py setup), so the API never starts on a missing base, and
       // nothing drops it under a running API (the API uses NullPool: a forced drop breaks a request in flight, and requests fail while the base is missing).
-      command: `uv run --quiet --directory backend python ../tests/e2e/e2e_db.py setup && DATABASE_URL="$(uv run --quiet --directory backend python ../tests/e2e/e2e_db.py url)" uv run --quiet --directory backend uvicorn app.main:app --port ${apiPort} --no-proxy-headers`,
+      command: `uv run --quiet --directory backend python ../tests/e2e/e2e_db.py setup && DATABASE_URL="$(uv run --quiet --directory backend python ../tests/e2e/e2e_db.py url)" uv run --quiet --directory backend uvicorn app.main:app --port ${apiPort} --no-proxy-headers --timeout-keep-alive 65`,
       url: `${apiUrl}/api/health`,
       reuseExistingServer: !process.env.CI,
       timeout: 120_000,
