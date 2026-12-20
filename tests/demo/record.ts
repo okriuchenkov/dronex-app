@@ -67,7 +67,7 @@ test('demo video', async ({ page }) => {
     await page.goto('/sign');
     await hold(page, 1.5);
     await page.getByRole('button', { name: 'Try demo' }).click();
-    await expect(page).toHaveURL('/home');
+    await expect(page).toHaveURL('/home', { timeout: 30_000 }); // a cold first demo account takes a few seconds
     await expect(page.getByRole('article').first()).toBeVisible();
     await hold(page, 3);
   });
