@@ -6,7 +6,9 @@ A mobile web app that tracks parcels delivered by drones: a catalog with live st
 The assistant can also change an address or cancel orders, but it only proposes: the server checks the rules and only a button on a card makes the change.
 
 **Live demo:** https://dronex-app.vercel.app. Press "Try demo" (the first visit after idle can take up to a minute while the free-tier API wakes up).
-**Video:** coming soon, see [the scenario](docs/demo/script.md).
+**Video (91 s, no sound needed):** what to look at in each scene is in [the scenario](docs/demo/script.md).
+
+https://github.com/user-attachments/assets/fc0b59bf-a474-4f71-bcc3-bbcd009b2ce1
 
 ## What to try in 2 minutes
 
