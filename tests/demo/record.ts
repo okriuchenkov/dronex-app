@@ -54,6 +54,9 @@ function plan(id: string, departsInS: number) {
 
 test('demo video', async ({ page }) => {
   mkdirSync(OUT, { recursive: true });
+  // Page errors in the run log: a take that looks wrong (e.g. no map) says why.
+  page.on('console', (m) => { if (m.type() === 'error') console.log('[page]', m.text()); });
+  page.on('response', (r) => { if (r.status() >= 400) console.log('[http]', r.status(), r.url().replace(/access_token=[^&]+/, 'access_token=…')); });
   // The Dynamic Island of the frame covers the top of the screen: an empty inset like a phone's safe area (this recording only, not the app).
   await page.addInitScript(() => document.addEventListener('DOMContentLoaded', () => {
     document.head.append(Object.assign(document.createElement('style'), { textContent: 'body{padding-top:47px;box-sizing:border-box}' }));
@@ -141,12 +144,14 @@ test('demo video', async ({ page }) => {
     await expect(page.getByText(/All drones are busy\. Yours leaves at/)).toBeVisible();
     await expect(page.getByText('DX-03')).toBeVisible();
     await hold(page, 5);
+    // Before the next caption, so its screen change and caption change come together.
+    for (const [i, o] of paid.entries()) plan(o.id, 600 * (i + 1)); // neither has taken off
   });
 
   await scene(page, 'Several orders, one confirmation, run once', async () => {
-    for (const [i, o] of paid.entries()) plan(o.id, 600 * (i + 1)); // neither has taken off
     await openAssistant(page);
-    await ask(page, "Cancel my orders that haven't taken off");
+    // Named orders: "my orders that haven't taken off" makes the model check each one and run out of steps (MAX_REQUESTS).
+    await ask(page, `Cancel orders ${paid[0].trackingNumber} and ${paid[1].trackingNumber}`);
     const card = page.getByRole('region', { name: /^Cancel \d+ orders?$/ });
     await expect(card).toBeVisible(wait);
     await hold(page, 3.5);

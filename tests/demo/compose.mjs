@@ -46,7 +46,7 @@ const captionHtml = (c) => page(`<div style="position:absolute;left:70px;right:7
   ${text(c.replace(/&/g, '&amp;').replace(/</g, '&lt;'), 52, 'font-weight:700;line-height:1.2')}</div>`);
 const card = (title, line1, line2) => page(`<div style="position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:34px;padding:0 90px">
   <img src="${logo}" style="width:150px;height:150px;object-fit:contain">
-  ${text(title, 96, 'font-weight:800')}${text(line1, 48, 'font-weight:600;line-height:1.25')}${text(line2, 38, 'opacity:.85')}</div>`, BG);
+  ${text(title, title.length > 12 ? 72 : 96, 'font-weight:800;white-space:nowrap')}${text(line1, 48, 'font-weight:600;line-height:1.25')}${text(line2, 38, 'opacity:.85')}</div>`, BG);
 await shoot(card('Dronex', 'Drone parcel delivery with an AI agent that a human confirms', 'Live demo, no sign-up'), `${dir}/title.png`, { w: W, h: H, transparent: false });
 await shoot(card('dronex-app.vercel.app', 'Try demo: one tap, no sign-up', 'github.com/okriuchenkov/dronex-app<br>Next.js · FastAPI · PostgreSQL · Gemini'), `${dir}/end.png`, { w: W, h: H, transparent: false });
 for (const [i, s] of scenes.entries()) await shoot(captionHtml(s.caption), `${dir}/caption-${i}.png`, { w: W, h: H });

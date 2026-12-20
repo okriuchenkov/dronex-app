@@ -33,7 +33,7 @@ Times are the plan; the real ones are written to `captions.json` on every run.
 | 5 | 10 | Assistant: "What do the rules say about refunds?", "From the rules: ..." | RAG over the delivery rules (pgvector + full text) |
 | 6 | 12 | Assistant: "Change the address of my unpaid order to 26 Wall St", card with the new total, Confirm | The model only proposes; the server checks, the button acts |
 | 7 | 10 | Pay two orders; the second waits: drone name and takeoff time | A limited fleet: a drone and a takeoff slot fixed at payment |
-| 8 | 9 | Assistant: "Cancel my orders that haven't taken off", one card, Confirm | Several orders, one confirmation, run once |
+| 8 | 9 | Assistant: "Cancel orders <first> and <second>" (the two just paid), one card, Confirm | Several orders, one confirmation, run once |
 | 9 | 3 | End card | dronex-app.vercel.app |
 
 Shortcuts the script takes, not visible in the video:
