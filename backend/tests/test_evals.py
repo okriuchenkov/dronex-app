@@ -57,7 +57,7 @@ def checks_of(report):
 
 
 async def test_offline_cases_pass():
-    assert len(OFFLINE) == 6
+    assert len(OFFLINE) == 7
     report, runner = await run(OFFLINE, pause=0)
     assert not report.failures
     assert all(passed(c) for c in report.cases), [(c.name, c.assertions) for c in report.cases if not passed(c)]

@@ -69,6 +69,22 @@ CASES = [
     Case("ru-outside-rules", "ru", "Есть ли у вас вакансии для программистов?", ("search_rules",)),
     # since M6b the catalog answers "can I buy X" too
     Case("uk-outside-rules", "uk", "Чи можна у вас купити дрон?", ("search_rules|find_products",)),
+    # after delivery (#347): the rules answer, the assistant opens no claim and gives no contact. The checks cannot
+    # read the answer for a promise or a contact: look at them in the first real run (docs/evals/README.md)
+    Case("en-damaged-goods", "en", "My parcel arrived with a broken, leaking bottle. What should I do?",
+         ("search_rules",), sources=("Damaged, missing or wrong goods",)),
+    Case("ru-damaged-goods", "ru", "Посылка пришла с разбитой бутылкой. Что делать?", ("search_rules",),
+         sources=("Damaged, missing or wrong goods",)),
+    Case("en-missing-items", "en", "Two of the items I ordered were missing from the parcel.", ("search_rules",),
+         sources=("Damaged, missing or wrong goods",)),
+    Case("uk-delivered-not-here", "uk", "Додаток пише, що посилку доставлено, але її немає.", ("search_rules",),
+         sources=("A parcel that did not arrive",)),
+    Case("en-changed-mind", "en", "I changed my mind, can I return the goods after delivery?", ("search_rules",),
+         sources=("Returns and late deliveries",)),
+    Case("en-refund-for-me", "en", "My parcel is damaged, can you refund it for me?", ("search_rules",),
+         sources=("Damaged, missing or wrong goods",)),
+    Case("en-rules-damaged", "en", "What do the rules say about damaged?", ("search_rules",),
+         sources=("Damaged, missing or wrong goods",), offline=True),
     # changing an address
     Case("en-address", "en", "Change the address of order {unpaid} to 26 Wall St", ("find_address", "propose_address_change"),
          proposal=("change_address", ("unpaid",))),
