@@ -76,6 +76,7 @@ Known limits, written down in [`docs/handover/m7.md`](docs/handover/m7.md) and t
 - **Traces are kept 30 days** (Langfuse Hobby), demo turns only. What a demo visitor types goes there as is.
 - Stock is computed from orders instead of stored ([ADR 0006](docs/adr/0006-stock-computed-from-orders.md)), and drones have fixed takeoff slots ([ADR 0004](docs/adr/0004-drone-fleet-fixed-slots.md)): both trade flexibility for rules that are easy to check and test.
 - The MCP server is local and read-only ([`docs/mcp.md`](docs/mcp.md)).
+- **Five model requests per message** (`MAX_REQUESTS` in `backend/app/assistant.py`). A vague bulk request such as "cancel my orders that haven't taken off" can make the model check each order and stop at the limit with "Too many steps" (seen while recording the demo video, 2026-12-20); naming the orders ("cancel orders FD… and DX…") works in one card.
 
 ## Milestones
 
