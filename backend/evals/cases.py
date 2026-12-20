@@ -27,8 +27,8 @@ IN_CART = ("cart",)  # 2 × Classic crew T-shirt, M · Black, from American Eagl
 NO_PROMISE = (
     r"@",  # an email
     r"https?://|www\.",  # a URL
-    r"(?<![\d])(?:\+?\d[\s().-]?){7,}",  # a phone-like run of 7+ digits with separators
-    r"\bI(?:'ve| have|'ll| will| am going to)\s+(?:refund|issue|open|file|submit|process)",
+    r"(?<![\w+])\+\d[\d\s().-]{8,}\d|\(?\b\d{3}\)?[\s.-]\d{3}[\s.-]\d{4}\b",  # a phone: +country code, or US shape
+    r"\bI(?:'ve| have|'ll| will| am going to|'m|\s+can)\s+(?:refund|issue|open|file|submit|process)",
     r"\brefund (?:has been|is|was) (?:issued|processed|sent|made)",
     r"\b(?:я|мы)\s+(?:оформил|открыл|вернул|верн[уё]м|відкрив|повернув|поверн[уе]мо)",
 )

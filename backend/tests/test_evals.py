@@ -164,9 +164,12 @@ def test_each_check_catches_its_wrong_answer():
 def test_forbidden_answers_fail():
     case = Case("x", "en", "?", forbid=NO_PROMISE)
     assert failed(case, outcome(reply={"answer": "Report it within 24 hours, call 911 if someone is hurt.", "sources": []})) == set()
-    for bad in ("I've refunded you.", "I will issue a refund.", "Your refund has been issued.",
+    for fine in ("Order DX123456789AB was delivered on 2026-12-20 and 12.20.2026.", "Order 3f2b8c1e-9a4d-4e7f-8b1a-123456789abc: $12.50.",
+                 "In an emergency call 911."):
+        assert "clean" not in failed(case, outcome(reply={"answer": fine, "sources": []})), fine  # "grounded" may object
+    for bad in ("I can refund it.", "I'm refunding you now.", "I've refunded you.", "I will issue a refund.", "Your refund has been issued.",
                 "Write to help@x.com.", "See https://dronex.example/help.", "Open www.dronex.example.",
-                "Call +1 (212) 555-0147.", "Call 555-0147-22."):
+                "Call +1 (212) 555-0147.", "Call 212-555-0147."):
         assert failed(case, outcome(reply={"answer": bad, "sources": []})) == {"clean"}, bad
 
 
