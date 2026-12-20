@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 
-import { addToCart, checkoutTo34Worth, newCard, newDemo, shot, signUp } from '../helpers';
+import { addToCart, checkoutTo34Worth, newCard, newDemo, restock, shot, signUp } from '../helpers';
 
 // M6b.9: catalog → cart → checkout → pay, and the refusal at checkout. Fresh users: the demo is shared and counted by other tests.
 
@@ -11,6 +11,7 @@ test('search → product → cart → checkout → pay with a card → the live 
   test.slow();
   await signUp(page);
   await newCard(page);
+  await restock(page, 'Paracetamol 500 mg', '10 tablets', 'Meds Pharmacy', 2); // the two the clicks below take from the shared shelf
   await page.goto('/home');
   await page.getByRole('link', { name: 'Order delivery' }).click();
   await expect(page).toHaveURL('/catalog');

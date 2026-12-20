@@ -60,8 +60,8 @@ async function expectStatus(r: APIResponse, status: number, what: string): Promi
 
 // An order is made only from the cart. If the cart is empty, one pack of the shop's deepest product (the most shelf rows, then the
 // cheapest, then by name: always the same one) goes in, in its cheapest variant (then the variants' order): the same row every run.
-// Parallel tests take from the same shared shelves, so the test first puts back on the row what it is about to take (e2e_db.py restock):
-// every taker adds its own unit and none can starve another (a demo's own row is left alone).
+// Parallel tests take from the same shared shelves (and repeated runs keep taking), so a test first puts on the row what it is about to
+// take (restockCart, e2e_db.py restock): every taker adds its own units and none can starve another. A demo's own row is left alone.
 // A cart that already has lines is checked out as it is: `shopName`, when given, must be its shop.
 const deepest = new Map<string, string>();
 
@@ -79,14 +79,29 @@ async function stockCart(page: Page, shopName: string): Promise<void> {
   const offers = await detail(deepest.get(shopName)!);
   if (!offers.length) throw new Error(`no offers of ${shopName}`);
   const best = offers.reduce((a, b) => (b.price < a.price ? b : a)); // the cheapest, then the first in the variants' order
-  execFileSync('uv', ['run', '--quiet', '--directory', 'backend', 'python', '../tests/e2e/e2e_db.py', 'restock', best.stockId, '1']);
   await expectStatus(await page.request.post('/api/cart/items', { data: { stockId: best.stockId, quantity: 1 } }), 200, `add to cart (${shopName})`);
+}
+
+// Puts on the shared shelf rows what the cart holds, just before the cart is checked out (e2e_db.py restock).
+export async function restockCart(page: Page): Promise<void> {
+  const cart: { lines: { stockId: string; quantity: number }[] } = await (await page.request.get('/api/cart')).json();
+  restockRows(cart.lines.map((l) => [l.stockId, l.quantity]));
+}
+
+function restockRows(rows: (string | number)[][]): void {
+  if (rows.length) execFileSync('uv', ['run', '--quiet', '--directory', 'backend', 'python', '../tests/e2e/e2e_db.py', 'restock', ...rows.flat().map(String)]);
+}
+
+// For a test that adds a product by clicks: puts `quantity` more of that shelf row on first (a no-op on a demo's own row).
+export async function restock(page: Page, product: string, variant: string, shop: string, quantity: number): Promise<void> {
+  restockRows([[await stockIdOf(page, product, variant, shop), quantity]]);
 }
 
 export async function newOrder(page: Page, pay?: { cardId: string; promoId?: string }, shopName?: string): Promise<TestOrder> {
   const cart: { shop: { name: string } | null; lines: unknown[] } = await (await page.request.get('/api/cart')).json();
   if (!cart.lines.length) await stockCart(page, shopName ?? 'American Eagle');
   else if (shopName) expect(cart.shop?.name, 'newOrder checks out the cart as it is: its shop is not the one asked for').toBe(shopName);
+  await restockCart(page);
   const [address] = await (await page.request.get('/api/addresses/suggest')).json();
   const r = await page.request.post('/api/orders', { data: { address } });
   await expectStatus(r, 201, 'newOrder: POST /api/orders');
@@ -155,10 +170,14 @@ export function planOrder(orderId: string, departsInS: number, flightS: number):
 interface Offer { stockId: string; shop: { name: string }; price: number }
 
 // The cart of the signed-in user gets a product, through the API: the shelf row of (product, variant, shop) as this user sees it (a demo has its own).
-export async function addToCart(page: Page, product: string, variant: string, shop: string, quantity = 1): Promise<void> {
+async function stockIdOf(page: Page, product: string, variant: string, shop: string): Promise<string> {
   const [{ id }] = await (await page.request.get(`/api/products?q=${encodeURIComponent(product)}`)).json();
   const detail: { variants: { label: string; offers: Offer[] }[] } = await (await page.request.get(`/api/products/${id}`)).json();
-  const stockId = detail.variants.find((v) => v.label === variant)!.offers.find((o) => o.shop.name === shop)!.stockId;
+  return detail.variants.find((v) => v.label === variant)!.offers.find((o) => o.shop.name === shop)!.stockId;
+}
+
+export async function addToCart(page: Page, product: string, variant: string, shop: string, quantity = 1): Promise<void> {
+  const stockId = await stockIdOf(page, product, variant, shop);
   await expectStatus(await page.request.post('/api/cart/items', { data: { stockId, quantity } }), 200, `addToCart ${product}`);
 }
 
@@ -173,6 +192,7 @@ export async function tshirtToCart(page: Page): Promise<void> {
 
 // The cart screen → Checkout → the address "34 Worth St" → step 3.
 export async function checkoutTo34Worth(page: Page): Promise<void> {
+  await restockCart(page);
   await page.getByRole('button', { name: 'Checkout' }).click();
   await page.getByPlaceholder('Enter delivery address').fill('worth');
   await page.getByRole('button', { name: /34 Worth St/ }).click();
