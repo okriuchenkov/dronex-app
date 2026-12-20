@@ -25,10 +25,10 @@ export const BottomSheet = ({ open, onClose, title, sub, children }: BottomSheet
       return;
     }
     // Callers often unmount an open sheet (`{paying && <Sheet open />}`): the browser restores focus only on close(), so do it here too
-    const opener = document.activeElement;
+    const opener = d.contains(document.activeElement) ? null : document.activeElement; // not a dialog element on a repeated effect run (Strict Mode)
     if (!d.open) d.showModal();
     return () => {
-      if (opener instanceof HTMLElement && opener.isConnected) opener.focus();
+      if (opener instanceof HTMLElement && opener.isConnected) opener.focus({ preventScroll: true });
     };
   }, [open]);
 
