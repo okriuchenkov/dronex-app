@@ -16,6 +16,78 @@ concurrent payments (passed in all three runs). `uv run pytest tests/test_loadte
 overlap check. NullPool and the strict pool of 5 are built by `backend/loadtest/pooled.py` over the same app; the third
 run is `app/db.py` as it is (pool of 5, overflow 10).
 
+## Run of 2026-12-20, commit ee32f4d
+
+Computer: macOS 26.6.2 arm64, 10 CPUs, Python 3.13. Settings as in the run of 2026-12-19: `FLIGHT_SCALE=1`,
+`FLEET_SIZE=5`, 10 s per step, PostgreSQL `max_connections = 100`, 5 sockets per user from its own address. This is the
+final `main` of M7 (M6b included). The 1-minute load average was 3.6 when the run began (the rule was to start below 4).
+
+**Not comparable with the 2026-12-19 run for "pay".** Since #277 (M6b) every payment re-arms the hold on the order's
+goods and locks the shelf rows, and the setup of each user adds a cart item before it checks out. The "pay, 20 at once"
+rows therefore measure more work than before; do not read them as a regression or a gain of the pool. The read and map
+rows run the same requests as before.
+
+**The machine was not quiet again.** Other work ran on the computer: the load average climbed to 6.6 to 6.8 during the
+third configuration (pool 5 + overflow 10, the one `app/db.py` uses), the table's last column shows it row by row. That
+configuration's requests/s and p95 are understated and worse than the pool of 5 before it, which ran at 3.0 to 3.5; the
+difference between the two pools is the noise of the load, not a finding. What does not depend on the load: NullPool
+fails at 100 users and 200 / 500 sockets (connection limit), the pools do not, and the 20 concurrent payments gave no
+overlapping flights on any configuration (the run fails otherwise).
+
+### NullPool (PostgreSQL max_connections = 100)
+
+Load average at its start, 1 / 5 / 15 min: 3.7 / 3.6 / 3.7
+
+| Scenario | Requests | Requests/s | p50, ms | p95, ms | Errors | DB connections (max) | Tick lateness p50 / p95 / max, ms | Load average, 1 min |
+|---|---|---|---|---|---|---|---|---|
+| pay, 20 at once | 20 | 33 | 564 | 600 | 0 | 20 | — | 4.1 |
+| read, 10 users | 3906 | 391 | 24 | 31 | 0 | 10 | — | 3.8 |
+| read, 50 users | 2680 | 268 | 149 | 474 | 0 | 49 | — | 3.6 |
+| read, 100 users | 3254 | 325 | 306 | 452 | 39 | 99 | — | 5.2 |
+| maps, 50 sockets | 50 of 50 sockets ticking | — | 130 | 135 | 0 | 50 | 30 / 47 / 47 | 4.8 |
+| maps, 200 sockets | 99 of 200 sockets ticking | — | 599 | 727 | 202 | 99 | 43 / 64 / 64 | 4.2 |
+| maps, 500 sockets | 99 of 500 sockets ticking | — | 1438 | 2006 | 802 | 99 | 36 / 177 / 178 | 3.7 |
+
+Load average at its end, 1 / 5 / 15 min: 3.7 / 3.7 / 3.7
+
+### Pool of 5 (PostgreSQL max_connections = 100)
+
+Load average at its start, 1 / 5 / 15 min: 3.4 / 3.6 / 3.7
+
+| Scenario | Requests | Requests/s | p50, ms | p95, ms | Errors | DB connections (max) | Tick lateness p50 / p95 / max, ms | Load average, 1 min |
+|---|---|---|---|---|---|---|---|---|
+| pay, 20 at once | 20 | 213 | 60 | 92 | 0 | 5 | — | 3.4 |
+| read, 10 users | 9210 | 921 | 10 | 21 | 0 | 5 | — | 3.4 |
+| read, 50 users | 8392 | 839 | 55 | 160 | 0 | 5 | — | 3.4 |
+| read, 100 users | 7518 | 752 | 119 | 389 | 0 | 5 | — | 3.5 |
+| maps, 50 sockets | 50 of 50 sockets ticking | — | 62 | 97 | 0 | 5 | 18 / 30 / 30 | 3.2 |
+| maps, 200 sockets | 200 of 200 sockets ticking | — | 204 | 360 | 0 | 5 | 30 / 45 / 46 | 3.4 |
+| maps, 500 sockets | 500 of 500 sockets ticking | — | 584 | 906 | 0 | 5 | 47 / 213 / 215 | 3.0 |
+
+Load average at its end, 1 / 5 / 15 min: 3.2 / 3.5 / 3.7
+
+### Pool of 5 with overflow 10 (app/db.py) (PostgreSQL max_connections = 100)
+
+Load average at its start, 1 / 5 / 15 min: 3.2 / 3.5 / 3.7
+
+| Scenario | Requests | Requests/s | p50, ms | p95, ms | Errors | DB connections (max) | Tick lateness p50 / p95 / max, ms | Load average, 1 min |
+|---|---|---|---|---|---|---|---|---|
+| pay, 20 at once | 20 | 71 | 230 | 269 | 0 | 15 | — | 3.8 |
+| read, 10 users | 4396 | 440 | 19 | 44 | 0 | 13 | — | 4.8 |
+| read, 50 users | 3196 | 320 | 92 | 539 | 0 | 15 | — | 6.6 |
+| read, 100 users | 4190 | 419 | 161 | 800 | 0 | 15 | — | 6.8 |
+| maps, 50 sockets | 50 of 50 sockets ticking | — | 95 | 138 | 0 | 15 | 19 / 32 / 33 | 6.2 |
+| maps, 200 sockets | 200 of 200 sockets ticking | — | 238 | 401 | 0 | 15 | 20 / 122 / 122 | 5.6 |
+| maps, 500 sockets | 500 of 500 sockets ticking | — | 718 | 1126 | 0 | 15 | 40 / 139 / 141 | 4.8 |
+
+Load average at its end, 1 / 5 / 15 min: 4.8 / 4.1 / 3.9
+
+First error: read, 100 users: GET /api/orders → 500 {"message":"Internal server error","field":null,"code":null}
+
+Compared with the run of 2026-12-19, NullPool still fails in the same places (errors at 100 users: 39 against 26; only 99
+sockets of 200 and 500 tick). Both pools have zero errors at every level and tick every socket. The decision in this
+document (pool 5 + overflow 10) stands.
+
 ## Run of 2026-12-19, commit 203d756
 
 Computer: macOS 26.6 arm64, 10 CPUs, Python 3.13. Settings: `FLIGHT_SCALE=1`, `FLEET_SIZE=5`, 10 s per step,
@@ -83,7 +155,7 @@ First error: read, 100 users: GET /api/orders → 500 {"message":"Internal serve
 Tick lateness is the gap between two ticks of one socket minus the 1 s period. On the map rows, "Requests" counts the
 sockets that got ticks, and p50 / p95 are the times of the sockets' `POST /api/realtime/ticket` requests sent at once.
 
-## Before and after
+## Before and after (run of 2026-12-19)
 
 | | NullPool | Pool of 5 | Pool 5 + overflow 10 |
 |---|---|---|---|

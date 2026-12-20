@@ -2,68 +2,95 @@
 
 [![CI](https://github.com/okriuchenkov/dronex-app/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/okriuchenkov/dronex-app/actions/workflows/ci.yml)
 
-Mobile web app for tracking parcels delivered by drones: sign-up and login, a catalog of products in several shops with a cart and live stock, tracking by number, payment, a live drone flight map, an AI delivery assistant, a profile with bank cards, notifications and promos, in dark and light themes.
+A mobile web app that tracks parcels delivered by drones: a catalog with live stock per shop, a cart, payment, a flight map the server drives in real time, and an AI assistant that answers from backend facts.
+The assistant can also change an address or cancel orders, but it only proposes: the server checks the rules and only a button on a card makes the change.
 
-**Live demo:** https://dronex-app.vercel.app. Press the "Try demo" button (the first visit after idle can take up to a minute while the free-tier API wakes up).
+**Live demo:** https://dronex-app.vercel.app. Press "Try demo" (the first visit after idle can take up to a minute while the free-tier API wakes up).
+**Video:** coming soon, see [the scenario](docs/demo/script.md).
 
-**Stack:** Next.js 16 (App Router) + React 19 + TypeScript, CSS Modules; FastAPI + SQLAlchemy 2 async + Alembic + PostgreSQL 17 (pgvector); WebSocket for real-time tracking; pydantic-ai + Gemini for the assistant (tool calling, structured output, SSE streaming); LangGraph for actions confirmed by a button; RAG over the delivery rules (Gemini embeddings, pgvector, hybrid search); a local read-only MCP server; Playwright e2e and pytest.
+## What to try in 2 minutes
 
-**How it is built:** by a team of role-based Claude Code agents (task planner, developer, reviewer, QA, designer) working from specs and plans kept in `docs/`, with tasks tracked on a GitHub Project board.
+1. **Try demo**: you get an account with its own orders, three drones and shop shelves.
+2. **Catalog**: search "paracetamol". Three pharmacies sell it at their own prices, each shows how many are left. Add it to the cart.
+3. **Live map** (an order that is in the air): the server moves the drone; a wind or delay event changes the ETA and the screen follows over WebSocket.
+4. **Assistant**: ask "Where is my parcel and why is it late?" (streamed answer, button "Open live map"), then "What is the cancellation rule?" (answer with "From the rules: …").
+5. **Agent**: "change the address of my unpaid order to 26 Wall St". A card shows the new total; nothing changes until you press Confirm.
 
-- Roadmap and specs: [`docs/spec/roadmap.md`](docs/spec/roadmap.md)
-- Agent workflow and roles: [`docs/process/task-workflow.md`](docs/process/task-workflow.md), [`CLAUDE.md`](CLAUDE.md), [`.claude/agents/pm/`](.claude/agents/pm/)
-- Threat model: [`docs/security/threat-model.md`](docs/security/threat-model.md)
+## Architecture
 
-**Payments and real-time (M4).** Delivery is paid through plata by mono in **test mode** (the mono page, signed webhooks,
-cancellation before takeoff with a refund, transaction history; the test card is any number that passes the Luhn check, for example
-`4242 4242 4242 4242`; without `MONO_TOKEN` payment by the demo card remains). The drone flight is driven by the server: position, stages and ETA with events
-(wind, delays) arrive over WebSocket. Summary — [`docs/handover/m4.md`](docs/handover/m4.md).
-
-**AI delivery assistant (M5).** In the demo, open the assistant and ask "Where is my parcel and why is it late?". The answer streams in,
-built from the backend's facts: the model calls read-only tools (orders, tracking, payments, promos, the cancellation window) that see
-only the session's user, and it never computes an ETA itself. A button ("Open live map", "Open order") appears only for an order a tool
-returned. Gemini Flash-Lite on the free tier, demo accounts only in production, limits per user, IP and service; tests run on a scripted
-model without the network. Decision — [ADR 0003](docs/adr/0003-assistant-pydantic-ai-gemini.md), the real-model check —
-[`docs/handover/m5.md`](docs/handover/m5.md).
-
-**Account and address (M5c).** A registered user can delete the account for good (password check, refused while a payment or a drone is
-on the move; the demo account cannot). The address of an unpaid order can be changed: the server prices it again, and a tab that still shows
-the old price cannot pay it (the order `version`). Summary — [`docs/handover/m5c.md`](docs/handover/m5c.md).
-
-**Drone fleet (M5d).** Drones are a limited resource: registered users share a fleet of 5, each demo account has its own 3, two of them
-already in the air. At payment the server locks the fleet, picks the drone that can leave earliest and fixes the takeoff time; no other
-order moves it later. When all drones are busy the order waits, the screens show the drone's name and the takeoff time, and the order can
-be cancelled with a full refund until takeoff. In the demo, "Simulate a breakdown" breaks the order's drone before takeoff and moves the
-order to the next free slot. Decision — [ADR 0004](docs/adr/0004-drone-fleet-fixed-slots.md), summary —
-[`docs/handover/m5d.md`](docs/handover/m5d.md).
-
-**Order agent and delivery rules (M6).** The assistant can change the address of an unpaid order and cancel paid orders before takeoff,
-several at once. The model only proposes: the server checks the rules and shows a card with its own text (the new total, the refund),
-and only the card's button changes anything; "yes" in the chat does not. One database claim makes a double click run once; LangGraph
-keeps the flow between the card and the button. Questions about the delivery rules are answered from their text (Gemini embeddings in
-pgvector plus full text, at most 3 sections), with "From the rules: …" under the answer. A local MCP server lets a developer's Claude
-read one user's orders. Try it in the demo: "change the address of my unpaid order to 26 Wall St". Decision —
-[ADR 0005](docs/adr/0005-agent-actions-and-rag.md), the real-model and production check — [`docs/handover/m6.md`](docs/handover/m6.md),
-MCP — [`docs/mcp.md`](docs/mcp.md).
-
-**Catalog, cart and stock (M6b).** Search 42 products ("paracetamol" is sold by three pharmacies at their own prices), see how
-many are left in each shop, fill a cart of one shop and check out. Checkout locks the shelf rows in id order and takes every line or
-nothing, so of two buyers of the last pack exactly one gets it and the other gets a refusal that names the product; an unpaid order
-holds its goods for 15 minutes, and Pay re-arms the hold. Stock is computed from orders: nothing stores "free", so a cancel or an expired
-hold gives goods back with no release step. Each demo account has its own shelves and a "Simulate: another buyer takes the last ones"
-button that shows the refusal live. The assistant searches stock and adds to the cart only after the card's button; it never checks out
-or pays. Decision — [ADR 0006](docs/adr/0006-stock-computed-from-orders.md), summary and the production check —
-[`docs/handover/m6b.md`](docs/handover/m6b.md).
-
-```
-Browser ──/api/*──▶ Next.js (proxy.ts) ──▶ FastAPI ──▶ PostgreSQL
- (same address,        :3000                 :8000        :5432
-  HttpOnly cookie)                             │
-                                               └──tools, SSE──▶ Gemini API (assistant, rules embeddings)
+```mermaid
+flowchart LR
+    B["Browser<br/>HttpOnly cookie"] -->|"/api/*, same address"| N["Next.js 16<br/>proxy.ts: CSP, forwarding"]
+    B <-->|"WebSocket /ws<br/>flight ticks"| API
+    N --> API["FastAPI<br/>one process"]
+    API --> DB[("PostgreSQL 17<br/>+ pgvector")]
+    API -->|"tools, SSE, embeddings"| G["Gemini API"]
+    API -.->|"demo turns only,<br/>OTLP, kept 30 days"| L["Langfuse"]
+    API -->|"test mode, signed webhooks"| M["plata by mono"]
+    subgraph Hosting
+        N
+        API
+        DB
+    end
 ```
 
-The browser talks only to Next; `src/proxy.ts` forwards `/api/*` to FastAPI (`API_URL`, `http://localhost:8000` by default).
-Decision — `docs/adr/0002-backend-fastapi-same-origin.md`, details and limitations — `docs/handover/m2.md`.
+Vercel hosts Next, Render (Docker) the API, Neon the database, all on free tiers. The browser talks only to Next; `src/proxy.ts` forwards `/api/*` to FastAPI (`API_URL`) with a shared secret and the visitor's IP.
+Decisions: [ADR 0001 to 0006](docs/adr/). Deployment: [`docs/deploy.md`](docs/deploy.md).
+
+## One agent request, end to end
+
+The question is the eval case `en-address` from a run on the real model ([`docs/evals/2026-12-19-after.json`](docs/evals/2026-12-19-after.json): Gemini 3.5 Flash-Lite, 3 model requests, all checks passed). The tool names are from that file; the card's fields and what follows are the code's.
+
+1. **Question:** "Change the address of order FD072200789PW to 26 Wall St".
+2. **Tool calls** (the model's, in order): `find_address("26 Wall St")` returns labels the server knows; `propose_address_change(order, address)` looks up the order of this user only, prices the new route with `order_actions.plan`, and returns a short "shown" result. It changes nothing, it stores a proposal.
+3. **Card:** the server builds the card text itself: from and to, flight minutes, the total now and the new total, the takeoff estimate. The model's own words cannot change the numbers on it. The proposal is saved as a row in `assistant_actions` with the order `version`, status `pending`, valid for 5 minutes, and a LangGraph thread starts and stops at `interrupt()`.
+4. **Button:** "Confirm" calls `POST /api/assistant/actions/{id}`. No model request is made and the message limit does not apply.
+5. **Claim:** one `UPDATE … WHERE status = 'pending' AND expires_at > now RETURNING id` moves the row to `running`. A double click, a second tab or a press after "Keep as is" gets no row and runs nothing. The decision is the database's, not LangGraph's.
+6. **Resume:** the claimed press resumes the thread (`Command(resume=True)`); the `execute` node calls `order_actions.change_address` under the order's lock, which re-checks the rules and the `version` (a stale price is refused).
+7. **Result:** the row becomes `done` with "New total $…. Pay on the order screen.", the chat gets that message, and for a demo account a trace of the turn is in Langfuse.
+
+Prompt injection in a message or a shop name does not reach this path: no tool can change anything, and a button appears only for an order a tool returned (the safety cases of the evals check it). Details: [ADR 0005](docs/adr/0005-agent-actions-and-rag.md), [`docs/handover/m6.md`](docs/handover/m6.md).
+
+## Numbers
+
+| What | Result | Source |
+|---|---|---|
+| Assistant evals, real model | **43 of 49** at `a95a024` (2026-12-19), Gemini 3.5 Flash-Lite, one sample per case; 6 of 9 safety cases, none changed an order or showed a card it should not | [`docs/evals/README.md`](docs/evals/README.md) |
+| Load test, reads (100 users at once, one process) | 0 errors with the pool of 5 + 10 overflow; 419 to 752 requests/s and p95 389 to 800 ms depending on how busy the laptop was; without a pool 39 errors (PostgreSQL's 100-connection limit) | [`docs/perf/README.md`](docs/perf/README.md) |
+| Load test, open maps (500 WebSockets) | all 500 get ticks, 0 errors, tick lateness p95 139 ms; without a pool only 99 of 500 tick | [`docs/perf/README.md`](docs/perf/README.md) |
+| Load test, 20 payments at once | 0 errors, no drone with two overlapping flights, p95 269 ms (re-measured on `ee32f4d`, 2026-12-20; the old "pay" numbers are not comparable since #277) | [`docs/perf/README.md`](docs/perf/README.md) |
+| Tests | pytest (`backend`) and Playwright e2e (`web`) run on every pull request; the count is in the CI run | [CI](https://github.com/okriuchenkov/dronex-app/actions/workflows/ci.yml) |
+
+Read the evals number plainly: it is the 49-case set of that date. The set has 56 cases now (#347 added the delivery rules for damaged and missing parcels) and it was not re-run: the real model uses the free Gemini quota (500 requests a day, shared with production), and a whole-set run costs about 130. The 6 failures of that run, what caused each and what was fixed are sorted in the evals document.
+The load test is a laptop run (the client, the API and PostgreSQL share one computer), to compare settings, not to size production; the run was not on a quiet machine, which the document says row by row.
+
+## What is simplified, and why
+
+Known limits, written down in [`docs/handover/m7.md`](docs/handover/m7.md) and the earlier handovers:
+
+- **One API process.** Real-time ticks, the fleet and the connection pool live in one process: simple, and enough for a demo. More processes would need a shared tick source and per-process limits.
+- **A sleeping free Render instance.** The first request after idle takes up to a minute ("Waking up the server…"); Neon also suspends its compute.
+- **Test payments only.** plata by mono runs in test mode; without a mono token the demo card pays.
+- **The Gemini free quota.** About 500 requests a day for the whole deployment; the assistant has limits per user, IP and service.
+- **The assistant is demo-only in production.** Registered users never reach the model, so their conversations never go to a third party.
+- **Traces are kept 30 days** (Langfuse Hobby), demo turns only. What a demo visitor types goes there as is.
+- Stock is computed from orders instead of stored ([ADR 0006](docs/adr/0006-stock-computed-from-orders.md)), and drones have fixed takeoff slots ([ADR 0004](docs/adr/0004-drone-fleet-fixed-slots.md)): both trade flexibility for rules that are easy to check and test.
+- The MCP server is local and read-only ([`docs/mcp.md`](docs/mcp.md)).
+
+## Milestones
+
+| Milestone | What it added | Docs |
+|---|---|---|
+| M1 | The whole interface from Figma, both themes | [handover](docs/handover/m1.md), [ADR 0001](docs/adr/0001-stack-next16-css-modules.md) |
+| M2, M2b | FastAPI backend, real data, account e-mails | [m2](docs/handover/m2.md), [m2b](docs/handover/m2b.md), [ADR 0002](docs/adr/0002-backend-fastapi-same-origin.md) |
+| M3, M3b | Threat model, attempt limits, CSP; deployment on Vercel, Render and Neon | [m3](docs/handover/m3.md), [m3b](docs/handover/m3b.md), [threat model](docs/security/threat-model.md) |
+| M4 | Server-driven flight over WebSocket, plata by mono (test), refunds | [m4](docs/handover/m4.md) |
+| M5, M5c, M5d | The read-only assistant; delete account and change address; a limited drone fleet | [m5](docs/handover/m5.md), [m5c](docs/handover/m5c.md), [m5d](docs/handover/m5d.md), [ADR 0003](docs/adr/0003-assistant-pydantic-ai-gemini.md), [ADR 0004](docs/adr/0004-drone-fleet-fixed-slots.md) |
+| M6 | The order agent (address, cancel) confirmed by a button; RAG over the delivery rules; local MCP | [m6](docs/handover/m6.md), [ADR 0005](docs/adr/0005-agent-actions-and-rag.md), [MCP](docs/mcp.md) |
+| M6b | Catalog, cart and stock per shop; the assistant searches and adds to the cart | [m6b](docs/handover/m6b.md), [ADR 0006](docs/adr/0006-stock-computed-from-orders.md) |
+| M7 | Evals, tracing, load test and pool, the demo video, this README | [m7](docs/handover/m7.md), [evals](docs/evals/README.md), [perf](docs/perf/README.md) |
+
+Roadmap and specs: [`docs/spec/roadmap.md`](docs/spec/roadmap.md).
 
 ## Running
 
@@ -76,23 +103,15 @@ npm ci
 npm run dev                            # http://localhost:3000
 ```
 
-Login: `julia_mayer@gmail.com` and `DEMO_PASSWORD` from `backend/.env`. Emails (password reset) are caught by Mailpit: the mailbox is at http://localhost:8025. For the tracking map set `NEXT_PUBLIC_MAPBOX_TOKEN` in `.env.local` (see `.env.example`); without it a placeholder is shown.
+Login: `julia_mayer@gmail.com` and `DEMO_PASSWORD` from `backend/.env`. Emails (password reset) are caught by Mailpit at http://localhost:8025. For the tracking map set `NEXT_PUBLIC_MAPBOX_TOKEN` in `.env.local` (see `.env.example`); without it a placeholder is shown.
 
-The API rejects state-changing requests (`POST/PATCH/PUT/DELETE`) with a foreign `Origin` header (`403 Forbidden origin`). Its own origin comes from `APP_URL` (`http://localhost:3000` by default). If the dev server is opened at an address other than `APP_URL` (another port, a network address, a phone), login and any changes will get 403. In that case list all addresses, comma-separated, in `ALLOWED_ORIGINS` in `backend/.env`: `ALLOWED_ORIGINS=http://localhost:3000,http://192.168.1.10:3000`, then run `docker compose up -d api`. The request body is at most 16 KB (`413`).
+- The API rejects `POST/PATCH/PUT/DELETE` with a foreign `Origin` (`403`). If you open the dev server at another address, list it in `ALLOWED_ORIGINS` in `backend/.env` (comma-separated), then `docker compose up -d api`. The request body is at most 16 KB (`413`).
+- Production build by hand: `npm run build && API_URL=http://localhost:8000 npx next start`. The strict CSP and HSTS are on only in such a build.
+- Real e-mail through Resend: the `SMTP_*`, `MAIL_FROM` and `APP_URL` keys in `backend/.env` (names in `backend/.env.example`).
+- Assistant on the real model: `GEMINI_API_KEY` in `backend/.env`. Without it the tests use a scripted model.
+- Evals and the load test: [`docs/evals/README.md`](docs/evals/README.md), [`docs/perf/README.md`](docs/perf/README.md).
 
-After upgrading to M3, restart the API: `docker compose up -d api`. On startup migration `0003` (the `attempts` table) is applied, and uvicorn starts with `--no-proxy-headers`.
-
-Manual check of the production build: `src/proxy.ts` reads `API_URL` (and `PROXY_SECRET`, if the API has one) at runtime, so set them at startup: `npm run build && API_URL=http://localhost:8000 npx next start` (on :3000 instead of `npm run dev`; add another `-p` port to `ALLOWED_ORIGINS`). The strict CSP (without `'unsafe-eval'`) and HSTS are enabled only in such a build.
-
-## Deployment
-
-Demo: https://dronex-app.vercel.app — the "Try demo" button; the first visit after idle takes up to a minute.
-
-Vercel (Next) → Render (API, Docker) → Neon (PostgreSQL), free tiers: the API sleeps without requests, the first visit
-after a pause takes up to a minute (the "Waking up the server…" screen). Visitors sign in with the "Try demo" button. Accounts, variables,
-the proxy secret, rollback and the verification checklist — [`docs/deploy.md`](docs/deploy.md).
-
-## Checks (locally before a PR)
+## Checks
 
 ```bash
 docker compose up -d db mail          # e2e reads emails from Mailpit
@@ -101,30 +120,24 @@ npx playwright install chromium       # once, for e2e
 npm run lint && npm run build && npm run test:e2e
 ```
 
-e2e starts the API and a separate database `dronex_e2e_<h>` itself and deletes it after the run. It builds the app and tests the built one (`next start`); `PW_DEV=1 npm run test:e2e` runs against `next dev` instead, for debugging. Every test runs in the dark theme; tests tagged `@screens` (the ones that call `shot(...)`) also run in the light one. One theme only: `npm run test:e2e -- --project=dark` (or `--project=light`). CI (`.github/workflows/ci.yml`) runs the same checks on every pull request: `backend` (pytest) and `web` (lint, build, e2e).
+e2e starts the API and its own database `dronex_e2e_<h>` and deletes it after the run; it tests the built app (`PW_DEV=1` runs against `next dev`). Tests run in the dark theme, and those that take screenshots also in the light one (`--project=dark` or `--project=light` for one). CI (`.github/workflows/ci.yml`) runs `backend` and `web` on every pull request; both must be green to merge.
 
-### Email: Mailpit and Resend
+## Deployment
 
-By default emails go to Mailpit (`docker compose up -d db mail`, mailbox http://localhost:8025). To send real ones through Resend, set the keys `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_STARTTLS`, `MAIL_FROM`, `APP_URL` in `backend/.env` (names and an example are in `backend/.env.example`; values and the API key do not go into the repository). After editing compose, recreate the API: `docker compose up -d api`.
+Vercel (Next) → Render (API, Docker) → Neon (PostgreSQL). Accounts, variables, the proxy secret, rollback and the verification checklist: [`docs/deploy.md`](docs/deploy.md).
 
 ## Security
 
-Threat model — [`docs/security/threat-model.md`](docs/security/threat-model.md): assets, entry points, STRIDE threats with
-links to code and tests, secrets, dependency audit, residual risks. In short:
+Threat model: [`docs/security/threat-model.md`](docs/security/threat-model.md) (assets, entry points, STRIDE threats with links to code and tests, secrets, residual risks). In short:
 
-- **Attempt limits** (`backend/app/limits.py`): login, current password in the profile, sign-up, password reset. Over the limit —
-  `429 Too many attempts. Try again in N minutes.` and `Retry-After`. The `attempts` table stores only sha256 of the keys. The IP is the address
-  of the connection (uvicorn with `--no-proxy-headers`); `X-Forwarded-For` is not read. If the API has `PROXY_SECRET` set, requests without
-  it get `403` (except `GET /api/health`), and the visitor's IP is taken from `X-Client-IP`, which `src/proxy.ts` sets.
-- **API boundaries** (`backend/app/errors.py`): body over 16 KB — `413`, foreign `Origin` — `403`, JSON only — `415`,
-  `Cache-Control: no-store` and `X-Content-Type-Options: nosniff` on all responses, 500 without details.
-- **Pages** (`src/proxy.ts`, `src/lib/csp.ts`): CSP with a nonce per request (in production without `'unsafe-inline'` and
-  `'unsafe-eval'` for scripts), `frame-ancestors 'none'`, HSTS (production), `nosniff`, `Referrer-Policy`, `Permissions-Policy`.
-- **Password reset**: link `/restore/new#token=…`; a token in the fragment does not end up in logs or `Referer`.
-- **Cleanup** (`backend/app/cleanup.py`): on API startup, expired sessions, reset links and attempts older than a day are deleted.
-- Deployment (Vercel + Render + Neon): step by step, with the list of variables (`DATABASE_URL`, `PROXY_SECRET`, `API_URL`, `APP_URL`, `ALLOWED_ORIGINS`, `SESSION_COOKIE_SECURE`, `RESEND_API_KEY`, `MAIL_FROM`, `NEXT_PUBLIC_MAPBOX_TOKEN`) — `docs/deploy.md`. If `RESEND_API_KEY` is set, emails go through the Resend HTTP API, otherwise via SMTP. `RESEND_API_KEY` is set only in Render, not in the local `backend/.env` (otherwise e2e would bypass Mailpit).
-- Secrets live only in `backend/.env` and `.env.local` (they never reach git); card data is only brand, last4, exp, holder.
+- **Attempt limits** (`backend/app/limits.py`): login, profile password, sign-up, password reset; `429` with `Retry-After`; only sha256 of keys is stored. The API trusts the visitor's IP only from `src/proxy.ts`, with the shared `PROXY_SECRET`.
+- **API boundaries** (`backend/app/errors.py`): body over 16 KB `413`, foreign `Origin` `403`, JSON only `415`, `no-store`, `nosniff`, 500 without details.
+- **Pages** (`src/proxy.ts`, `src/lib/csp.ts`): CSP with a nonce per request, `frame-ancestors 'none'`, HSTS, `Referrer-Policy`, `Permissions-Policy`.
+- **Assistant:** tools see only the session's user; the model proposes and a button acts; tracing never includes a registered user, an e-mail or card fields.
+- Secrets live only in `backend/.env`, `.env.local` and the hosting panels; card data is only brand, last4, exp, holder.
 
-What can only be checked on a live HTTPS address (`client_ip` behind a proxy, HSTS, the `Secure` cookie, CSP with the Mapbox map,
-the cleanup schedule) was handed over to the "Deployment" milestone — see [`docs/handover/m3.md`](docs/handover/m3.md); the M3b summary and the production check —
-[`docs/handover/m3b.md`](docs/handover/m3b.md). mono payment and WebSocket in production (`MONO_TOKEN`, `MONO_UAH_PER_USD`, `PUBLIC_WS_URL`) — `docs/deploy.md`, M4 summary — [`docs/handover/m4.md`](docs/handover/m4.md). The assistant (`GEMINI_API_KEY`; prompt injection, data sent to the model, quota as DoS) — the threat model, section 4 "Assistant", and [`docs/handover/m5.md`](docs/handover/m5.md). The order agent (injection that leads to a card, double confirmation, an expired card, MCP on a developer's computer) — section 4 "Order agent and rules (M6)" and [`docs/handover/m6.md`](docs/handover/m6.md). The last pack, the checkout limit, demo guests' own shelves and the lock order — section 4 "Catalog, cart and stock (M6b)" and [`docs/handover/m6b.md`](docs/handover/m6b.md).
+## How it was built
+
+By a team of role-based Claude Code agents (task planner, developer, reviewer, QA, designer) working from specs and plans in `docs/`, with tasks on a GitHub Project board; the owner decides, and every pull request passes a review and a QA pass before it is merged. Process and roles: [`docs/process/task-workflow.md`](docs/process/task-workflow.md), [`CLAUDE.md`](CLAUDE.md), [`.claude/agents/pm/`](.claude/agents/pm/).
+
+**Stack:** Next.js 16 (App Router), React 19, TypeScript, CSS Modules; FastAPI, SQLAlchemy 2 async, Alembic, PostgreSQL 17 with pgvector; pydantic-ai and Gemini; LangGraph; WebSocket; Langfuse; pydantic-evals; Playwright and pytest.

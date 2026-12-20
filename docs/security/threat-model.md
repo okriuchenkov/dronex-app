@@ -323,7 +323,7 @@ same reason. Test: `test_mono.py::test_pending_order_holds_past_held_until_and_a
 
 ### Tracing (M7)
 
-What leaves the server: with `LANGFUSE_PUBLIC_KEY` and `LANGFUSE_SECRET_KEY` set, pydantic-ai's OpenTelemetry spans of a demo account's chat turn go to Langfuse over OTLP/HTTP (`<LANGFUSE_HOST>/api/public/otel`, basic auth with the two keys): the system prompt, the question and the stored history the model gets, each model request with its answer and tokens, each tool with its arguments and result, and a `chat turn` root span with the user hash, the model, the intent and the error code. A confirmed card adds an `assistant action` span: its kind, status and duration. The user is `sha256(str(user id))` cut to 16 hex characters: it groups one account's turns, and nothing in Langfuse maps it back to the account (the id is random and never sent).
+What leaves the server: with `LANGFUSE_PUBLIC_KEY` and `LANGFUSE_SECRET_KEY` set, pydantic-ai's OpenTelemetry spans of a demo account's chat turn go to Langfuse over OTLP/HTTP (`<LANGFUSE_HOST>/api/public/otel`, basic auth with the two keys): the system prompt, the question and the stored history the model gets, each model request with its answer and tokens, each tool with its arguments and result, and a `chat turn` root span with the user hash, the model, the intent, the error code, the deployment environment (`production` on Render) and, as the trace's input and output, the visitor's question and the assistant's answer (#338; the same text as the spans below it, shown at the top of the trace). A confirmed card adds an `assistant action` span: its kind, status and duration. The user is `sha256(str(user id))` cut to 16 hex characters: it groups one account's turns, and nothing in Langfuse maps it back to the account (the id is random and never sent).
 
 | Threat | Mitigation | Code | Test |
 |---|---|---|---|
@@ -332,6 +332,8 @@ What leaves the server: with `LANGFUSE_PUBLIC_KEY` and `LANGFUSE_SECRET_KEY` set
 | Anything sent, or the SDK loaded, without the keys | `setup` returns before importing the SDK or the exporter | `tracing.py::setup` | `test_tracing.py::test_off_without_both_keys` (a fresh interpreter: startup and a chat turn, then no exporter, protobuf or Langfuse module and no connection but the database's) |
 | A slow or down Langfuse slowing the chat, or the keys in the log | Spans are batched and sent by a background thread, at most `TIMEOUT_S` (3 s) a batch; a failure logs one line per outage with no keys, and the exporter's own lines (which may quote the response) are off | `tracing.py` (`Exporter`, `BatchSpanProcessor`) | `test_tracing.py::test_a_langfuse_that_never_answers_does_not_slow_the_chat` |
 | Spans lost when Render stops the idle instance | `lifespan` shuts the provider down, which sends what is queued, waiting at most `SHUTDOWN_S` (5 s) so the stop stays inside Render's window | `main.py`, `tracing.py::shutdown` | `test_tracing.py::test_lifespan_sets_up_and_flushes_on_shutdown`; the bound in `test_a_langfuse_that_never_answers_does_not_slow_the_chat` |
+
+The demo video (M7.5, `docs/demo/script.md`) is recorded locally on a fresh database and shows only generated demo data: a "Try demo" account, seeded shops and products, no registered user, no real address or card, and no key or token on screen.
 
 ## 5. Secrets
 
