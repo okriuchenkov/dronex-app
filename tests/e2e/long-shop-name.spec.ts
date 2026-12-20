@@ -1,0 +1,49 @@
+import { expect, test, type Page } from '@playwright/test';
+
+import { newCard, newOrder, signUp, silentSocket } from '../helpers';
+
+// #256: a shop name of one unbroken word never makes a screen or the payment sheet scroll sideways.
+const LONG = 'Supercalifragilisticexpialidociousnonstopdronedeliveryshopxyz'; // 60 letters, no spaces
+
+const noSideScroll = (page: Page) =>
+  page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth);
+
+test('a 60-letter one-word shop name wraps in the promo card, the status line and the sheet\'s promo row', async ({ page }) => {
+  expect(LONG).toHaveLength(60);
+  await signUp(page);
+  await newCard(page);
+  await newOrder(page);
+  // the API still answers with the seeded shop; the browser sees it under the long name
+  for (const url of ['**/api/promos', '**/api/orders**']) {
+    await page.route(url, async (route) => {
+      if (route.request().method() !== 'GET') return route.continue();
+      const res = await route.fetch();
+      await route.fulfill({ response: res, body: (await res.text()).replaceAll('American Eagle', LONG) });
+    });
+  }
+  await silentSocket(page);
+  await page.goto('/home');
+  await page.getByRole('button', { name: /^Pay / }).click();
+  const sheet = page.getByRole('dialog', { name: 'Payment' });
+  await expect(sheet).toContainText(LONG);
+  const sheetFits = () => sheet.evaluate((el) => el.scrollWidth <= el.clientWidth);
+  expect(await sheetFits()).toBe(true);
+
+  await sheet.getByRole('link', { name: 'Promocode' }).click();
+  await expect(page).toHaveURL(/\/promo\?order=/);
+  const cards = page.getByRole('main').getByRole('button');
+  await expect(cards.nth(0)).toContainText(LONG);
+  expect(await noSideScroll(page)).toBe(true);
+  expect(await cards.nth(0).evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+
+  // another shop's promo: the reason in the status line names the long shop
+  await cards.nth(1).click();
+  await expect(page.getByRole('status')).toContainText(LONG);
+  expect(await noSideScroll(page)).toBe(true);
+
+  // the chosen promo shows in the sheet's promo row
+  await cards.nth(0).click();
+  await expect(sheet.getByText(`${LONG} -20% on delivery`)).toBeVisible();
+  expect(await sheetFits()).toBe(true);
+  expect(await noSideScroll(page)).toBe(true);
+});
