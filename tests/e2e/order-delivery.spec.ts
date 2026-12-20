@@ -1,6 +1,6 @@
 import { expect, test, type Page, type WebSocketRoute } from '@playwright/test';
 
-import { addToCart, loginAs, shot, signUp, tshirtToCart } from '../helpers';
+import { addToCart, loginAs, restockCart, shot, signUp, tshirtToCart } from '../helpers';
 
 test.beforeEach(async ({ page }) => {
   await loginAs(page);
@@ -10,6 +10,7 @@ test.beforeEach(async ({ page }) => {
 async function toAddress(page: Page) {
   await addToCart(page, 'Paracetamol 500 mg', '10 tablets', 'Meds Pharmacy');
   await page.goto('/cart');
+  await restockCart(page); // the checkout takes it from the shared shelf
   await page.getByRole('button', { name: 'Checkout' }).click();
   await expect(page.getByRole('heading', { name: 'Delivery' })).toBeVisible();
   await expect(page.getByText('Step 2 of 3 · Delivery address')).toBeVisible();
