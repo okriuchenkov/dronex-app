@@ -83,7 +83,11 @@ async function stockCart(page: Page, shopName: string): Promise<void> {
 }
 
 // Puts on the shared shelf rows what the cart holds, just before the cart is checked out (e2e_db.py restock).
+// A demo guest's shelves are its own: nothing to restock, and no subprocess in the middle of tests that race a clock (fleet.spec).
+const demoPages = new WeakSet<Page>();
+
 export async function restockCart(page: Page): Promise<void> {
+  if (demoPages.has(page)) return;
   const cart: { lines: { stockId: string; quantity: number }[] } = await (await page.request.get('/api/cart')).json();
   restockRows(cart.lines.map((l) => [l.stockId, l.quantity]));
 }
@@ -157,6 +161,7 @@ export const silentSocket = (page: Page): Promise<void> => page.routeWebSocket(/
 export async function newDemo(page: Page): Promise<{ cardId: string }> {
   const r = await page.request.post('/api/auth/demo');
   expect(r.status()).toBe(201);
+  demoPages.add(page);
   const [card] = await (await page.request.get('/api/cards')).json();
   return { cardId: card.id };
 }
