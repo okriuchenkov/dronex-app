@@ -3,7 +3,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { newCard, newOrder, signUp, silentSocket } from '../helpers';
 
 // #256: a shop name of one unbroken word never makes a screen or the payment sheet scroll sideways.
-const LONG = 'Supercalifragilisticexpialidociousnonstopdronedeliveryshopxyz'; // 60 letters, no spaces
+const LONG = 'Supercalifragilisticexpialidociousnonstopdronedeliveryshopxy'; // 60 letters, no spaces
 
 const noSideScroll = (page: Page) =>
   page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth);
@@ -23,6 +23,8 @@ test('a 60-letter one-word shop name wraps in the promo card, the status line an
   }
   await silentSocket(page);
   await page.goto('/home');
+  await expect(page.getByText(LONG).first()).toBeVisible();
+  expect(await noSideScroll(page)).toBe(true); // the order card on home
   await page.getByRole('button', { name: /^Pay / }).click();
   const sheet = page.getByRole('dialog', { name: 'Payment' });
   await expect(sheet).toContainText(LONG);
