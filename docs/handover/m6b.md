@@ -338,12 +338,14 @@ cart", a payment of an order with goods with takeoff and the map, and a cancel b
   Backlog): `newOrder` races other workers for the last units of the shared American Eagle shelf; likely
   `409 out_of_stock`, not confirmed.
 - [#349](https://github.com/okriuchenkov/dronex-app/issues/349): the demo cleanup can deadlock with a payment in a demo
-  account older than a day (section 8; threat model, section 7). Fixed after M6b by its PR.
+  account older than a day (section 8; threat model, section 7). Fixed after M6b, merged (PR #355).
 - [#360](https://github.com/okriuchenkov/dronex-app/issues/360): the order in which the database fires the foreign-key
   triggers of `orders.user_id` and `stock.user_id` when a demo account is deleted. If `stock.user_id`'s cascade trigger
   sorts before `orders.user_id`'s, deleting a demo account with order lines fails with a foreign-key violation
-  (`order_items.stock_id` is `NO ACTION`). Not checked on the production database.
-- No other issue with the `m6b` label is open besides #349, #350 and #351.
+  (`order_items.stock_id` is `NO ACTION`). The production trigger order was never checked. Fixed after M6b by its PR:
+  the cleanup deletes the accounts' orders before the accounts, so the order no longer matters (threat model,
+  section 4, after the lock-order table).
+- No other issue with the `m6b` label is open besides #350 and #351 (both in PR #359) and #360 (its PR).
 
 ## 11. What is next
 

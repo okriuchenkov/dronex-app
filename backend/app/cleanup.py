@@ -6,7 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import assistant_actions, clock
 from app.db import Base, session_factory
-from app.models import Attempt, AuthSession, PasswordReset, RealtimeTicket, User
+from app.models import Attempt, AuthSession, Order, PasswordReset, RealtimeTicket, User
 
 log = logging.getLogger(__name__)
 KEEP = timedelta(days=1)
@@ -22,7 +22,10 @@ async def old_demo_users(db: AsyncSession, now: datetime) -> int:
     Never waits for a row lock (#349): a payment, refund, breakdown or chat turn holds a row of the account (an order,
     a drone, an action) and then needs the users row or another row of it, so the cascade waiting for that row would
     deadlock. The users rows, then every row the cascade deletes, are locked FOR UPDATE SKIP LOCKED; an account with a
-    row locked elsewhere is skipped until a later run, the rest are deleted. Nothing then waits on the trigger order."""
+    row locked elsewhere is skipped until a later run, the rest are deleted. Nothing then waits on the trigger order.
+    Their orders (and with them the order lines) go in a statement of their own before the users (#360): in one
+    statement, a stock.user_id cascade fired before the orders.user_id one would meet the NO ACTION check of
+    order_items.stock_id with the lines still there."""
     ids = set(await db.scalars(select(User.id).where(User.is_demo, User.created_at < now - KEEP)
                                .with_for_update(skip_locked=True)))
     for t in OWNED:
@@ -31,7 +34,10 @@ async def old_demo_users(db: AsyncSession, now: datetime) -> int:
         key = tuple_(*t.primary_key)
         mine = select(*t.primary_key).where(t.c.user_id.in_(list(ids))).with_for_update(skip_locked=True)
         ids -= set(await db.scalars(select(t.c.user_id).where(t.c.user_id.in_(list(ids)), key.not_in(mine))))
-    return (await db.execute(delete(User).where(User.id.in_(list(ids))))).rowcount if ids else 0
+    if not ids:
+        return 0
+    await db.execute(delete(Order).where(Order.user_id.in_(list(ids))))
+    return (await db.execute(delete(User).where(User.id.in_(list(ids))))).rowcount
 
 
 async def run() -> dict[str, int]:
