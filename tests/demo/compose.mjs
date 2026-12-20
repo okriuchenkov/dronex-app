@@ -26,6 +26,7 @@ const shoot = async (html, path, { w, h, scale = 1, transparent = true }) => {
 // 1. The frame: the 14 Pro frame of devices.css (same screen size as the iPhone 16), its screen made transparent.
 const frameHtml = `<style>${css}
   html,body{margin:0;background:transparent}
+  .device-screen{background:transparent!important}
   .device-frame{background:transparent!important;box-shadow:inset 0 0 4px 2px #c0b7cd,inset 0 0 0 6px #342c3f,inset 0 0 0 19px #010101!important}
   </style><div class="device device-iphone-14-pro"><div class="device-frame"><div class="device-screen" id="s"></div></div>
   <div class="device-stripe"></div><div class="device-header"></div><div class="device-sensors"></div><div class="device-btns"></div><div class="device-power"></div></div>`;
