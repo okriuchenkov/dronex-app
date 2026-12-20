@@ -7,6 +7,8 @@ Run from backend/ (`uv run --directory backend python ../tests/e2e/e2e_db.py url
   plan <order-id> <departs-in-s> <flight-s> — set the paid order's takeoff (from now, may be negative) and flight time, no events
     (a breakdown can only move an order when the fleet's busy times are minutes apart, but flights here last under a second);
   hold <order-id> <seconds-left> — set the unpaid order's hold to end that long from now (negative: it ended);
+  restock <stock-id> <n> — put n more on a shared shelf row (a test that takes n from it adds them first, so parallel tests never starve each other;
+    a demo's own row is left alone);
   bare <email> — give that user an unpaid order without lines, as the orders from before M6b (the API cannot make one any more);
     prints {"id", "trackingNumber"};
   drop  — drop it (global teardown, so bases of removed worktrees do not pile up).
@@ -81,6 +83,15 @@ elif sys.argv[1:2] == ["hold"] and len(sys.argv) == 4:
         await c.close()
 
     asyncio.run(hold())
+elif sys.argv[1:2] == ["restock"] and len(sys.argv) == 4:
+    _, sid, n = sys.argv[1:]
+
+    async def restock() -> None:
+        c = await asyncpg.connect(base.set(drivername="postgresql", database=NAME).render_as_string(hide_password=False))
+        await c.execute("UPDATE stock SET quantity = quantity + $1 WHERE id = $2::uuid AND user_id IS NULL", int(n), sid)
+        await c.close()
+
+    asyncio.run(restock())
 elif sys.argv[1:2] == ["bare"] and len(sys.argv) == 3:
     async def bare() -> None:
         from sqlalchemy import select
