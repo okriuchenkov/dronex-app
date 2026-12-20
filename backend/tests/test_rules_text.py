@@ -14,7 +14,9 @@ SECTIONS = dict(re.findall(r"^## (.+)\n((?:(?!^## ).*\n?)*)", TEXT, re.M))
 
 TOPICS = ["Delivery area", "Price and taxes", "Goods and the cart", "The hold on goods", "Out of stock",
           "Cancelling an unpaid order", "Payment methods", "Promos", "Takeoff and waiting for a drone",
-          "Delays", "Changing the address", "Cancelling and refunds", "When a drone breaks down",
+          "Delays", "Changing the address", "Cancelling and refunds", "Handing over a parcel", "Damaged, missing or wrong goods",
+          "A parcel that did not arrive", "Returns and late deliveries", "Reporting a claim and wrong charges",
+          "Incidents with a drone", "When a drone breaks down",
           "Deleting the account", "Demo accounts", "What the assistant can and cannot do"]
 
 
@@ -44,6 +46,11 @@ def facts() -> list[str]:
         f"at most {max(map(len, plans))} delays",
         f"between {min(delays)} and {max(delays)} seconds",
         f"{chat.USER_LIMIT.limit} messages a day",
+        # policy values of the after-delivery sections: no code path checks them (the owner's decision, 2026-12-19)
+        "within 24 hours of delivery",
+        "within 24 hours.",
+        "within 3 days",
+        "call 911",
     ]
 
 
