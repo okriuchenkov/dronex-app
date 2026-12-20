@@ -124,9 +124,10 @@ async def list_promos(ctx: RunContext[Deps]) -> dict:
 
 
 def _why_not(o: Order, now: datetime) -> str | None:
-    """Why the order cannot be cancelled now, None when it can."""
-    reason = {"unpaid": "not_paid", "pending": "not_paid", "cancelling": "cancelled",
-              "cancelled": "cancelled"}.get(o.payment_status)
+    """Why the order cannot be cancelled now, None when it can. A never-paid order can be dropped at any time (#337)."""
+    if o.payment_status == "unpaid":
+        return None
+    reason = {"pending": "being_paid", "cancelling": "cancelled", "cancelled": "cancelled"}.get(o.payment_status)
     if not reason and now >= o.departs_at:
         reason = "delivered" if orders.status(o, now) == "delivered" else "departed"
     return reason
@@ -134,16 +135,17 @@ def _why_not(o: Order, now: datetime) -> str | None:
 
 async def cancellation_status(ctx: RunContext[Deps], order: str) -> dict:
     """Whether the order can be cancelled now. The rule: a paid order can be cancelled with a full refund until the
-    drone takes off (30 s after payment, or later when it waits for a free drone). Gives the seconds left, or why not
-    ("departed", "not_paid", "cancelled", "delivered"). To cancel, use propose_cancel: the user confirms it with the
-    card's button.
+    drone takes off (30 s after payment, or later when it waits for a free drone); an unpaid order can be cancelled at
+    any time: it is dropped, nothing was charged, so there is no refund. Gives the seconds left (null for an unpaid
+    order), or why not ("departed", "being_paid", "cancelled", "delivered"). To cancel, use propose_cancel: the user
+    confirms it with the card's button.
     `order` is a tracking number or an order id."""
     row = await _find(ctx, order)
     if not row:
         return NOT_FOUND
     o, now = row[0], ctx.deps.now
     reason = _why_not(o, now)
-    left = None if reason else math.ceil((o.departs_at - now).total_seconds())
+    left = None if reason or not o.departs_at else math.ceil((o.departs_at - now).total_seconds())
     return {"canCancel": not reason, "secondsLeft": left, "reason": reason}
 
 
@@ -207,8 +209,9 @@ async def propose_address_change(ctx: RunContext[Deps], order: str, address: str
 async def propose_cancel(ctx: RunContext[Deps],
                          # shadows the `orders` module in here (only _why_not uses it); the name is the model's schema
                          orders: Annotated[list[str], Field(min_length=1, max_length=10)]) -> dict:
-    """Propose cancelling 1 to 10 paid orders whose drone has not taken off, each with a full refund: the user sees a
-    card and confirms it with its button; nothing changes before that. Orders that cannot be cancelled now are left
+    """Propose cancelling 1 to 10 orders: a paid one whose drone has not taken off gets a full refund; an unpaid one is
+    dropped, nothing was charged, so no refund. The user sees a card and confirms it with its button; nothing changes
+    before that. Orders that cannot be cancelled now are left
     out and listed with the reason. Each item is a tracking number or an order id."""
     d = ctx.deps
     if d.proposal:
@@ -229,9 +232,10 @@ async def propose_cancel(ctx: RunContext[Deps],
     if not take:
         return {"error": "Nothing can be cancelled now"} | out
     lines = [{"orderId": str(o.id), "trackingNumber": o.tracking_number, "shop": s.name, "category": s.category,
-              "refund": float(payments.total_usd(o))} for o, s in take]
+              "refund": float(payments.total_usd(o)) if o.payment_status == "paid" else 0.0,
+              "paid": o.payment_status == "paid"} for o, s in take]
     card = {"title": "Cancel order" if len(take) == 1 else f"Cancel {len(take)} orders", "orders": lines,
-            "totalRefund": float(sum(payments.total_usd(o) for o, _ in take))}
+            "totalRefund": sum(x["refund"] for x in lines)}
     d.proposal = ("cancel", {"orders": [x["orderId"] for x in lines]}, card)
     return {"result": SHOWN} | out
 

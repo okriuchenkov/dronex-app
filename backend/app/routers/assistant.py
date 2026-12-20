@@ -89,8 +89,8 @@ class LineOut(Api):
     order_id: str | None  # null for add_to_cart
     ok: bool
     text: str  # done: what happened; refused: the server's reason
-    amount: float | None  # cancel: refunded now (none while mono processes it); change_address: the new total;
-    # add_to_cart: the cart's goods total
+    amount: float | None  # cancel: refunded now (0: never paid; none while mono processes it); change_address: the
+    # new total; add_to_cart: the cart's goods total
     items: int | None = None  # add_to_cart: the cart's units after the add
 
 

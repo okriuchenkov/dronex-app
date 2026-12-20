@@ -15,6 +15,7 @@ from app.assistant import Deps, zone
 from app.db import session_factory
 from app.models import AssistantAction, Order, User
 from test_demo import catalog, demo, from_ip  # noqa: F401 (catalog: autouse fixture)
+from helpers import new_order
 from test_fleet import demo_with_waiting_order
 
 T0 = datetime(2026, 12, 17, 12, 0, tzinfo=UTC)
@@ -100,8 +101,16 @@ async def test_cancellation_window(client, clock):
     me = await demo(client)
     o = by_prefix(await own_orders(me["email"]), "FD")
     async with ctx(me["email"]) as c:
-        assert await tools.cancellation_status(c, o.tracking_number) == {
-            "canCancel": False, "secondsLeft": None, "reason": "not_paid"}
+        assert await tools.cancellation_status(c, o.tracking_number) == {  # #337: dropped, nothing to refund
+            "canCancel": True, "secondsLeft": None, "reason": None}
+    async with session_factory() as s:
+        await s.execute(update(Order).where(Order.id == o.id).values(payment_status="pending"))
+        await s.commit()
+    async with ctx(me["email"]) as c:
+        assert (await tools.cancellation_status(c, o.tracking_number))["reason"] == "being_paid"
+    async with session_factory() as s:
+        await s.execute(update(Order).where(Order.id == o.id).values(payment_status="unpaid"))
+        await s.commit()
     card = (await client.get("/api/cards")).json()[0]["id"]
     assert (await client.post(f"/api/orders/{o.id}/pay", json={"cardId": card})).status_code == 200
     clock.advance(10)
@@ -299,12 +308,37 @@ async def test_propose_cancel(client, clock):
     assert a.payload == {"orders": [o]}
     assert a.card == {"title": "Cancel order", "orders": [{
         "orderId": o, "trackingNumber": order.tracking_number, "shop": a.card["orders"][0]["shop"],
-        "category": a.card["orders"][0]["category"], "refund": total}], "totalRefund": total}
+        "category": a.card["orders"][0]["category"], "refund": total, "paid": True}], "totalRefund": total}
     async with ctx(me["email"]) as c:
         assert await tools.propose_cancel(c, [flying.tracking_number]) == {
             "error": "Nothing can be cancelled now",
             "notIncluded": [{"trackingNumber": flying.tracking_number, "reason": "departed"}]}
         assert c.deps.proposal is None
+
+
+async def test_propose_cancel_unpaid_and_mixed(client, clock):
+    """#337: a never-paid order is proposed too (refund 0, "paid": false); one being paid is left out."""
+    o, orders = await demo_with_waiting_order(client, clock)
+    me = (await client.get("/api/auth/session")).json()
+    unpaid = by_prefix(await own_orders(me["email"]), "FD")
+    paying = (await new_order(client, orders[0]["shop"])).json()["id"]
+    async with session_factory() as s:
+        await s.execute(update(Order).where(Order.id == uuid.UUID(paying)).values(payment_status="pending"))
+        await s.commit()
+    async with ctx(me["email"]) as c:
+        r = await tools.propose_cancel(c, [o, unpaid.tracking_number, paying])
+        a = proposed(c)
+    paying_tn = (await own_order_row(paying)).tracking_number
+    assert r == {"result": tools.SHOWN, "notIncluded": [{"trackingNumber": paying_tn, "reason": "being_paid"}]}
+    p = await own_order_row(o)
+    total = float(p.goods_total + p.amount - p.discount + p.taxes)
+    assert a.payload == {"orders": [o, str(unpaid.id)]}
+    assert [(x["orderId"], x["refund"], x["paid"]) for x in a.card["orders"]] == [(o, total, True),
+                                                                                   (str(unpaid.id), 0.0, False)]
+    assert a.card["title"] == "Cancel 2 orders" and a.card["totalRefund"] == total
+    async with ctx(me["email"]) as c:
+        await tools.propose_cancel(c, [unpaid.tracking_number])
+        assert proposed(c).card["totalRefund"] == 0.0
 
 
 def proposed(c) -> SimpleNamespace:

@@ -472,6 +472,23 @@ async def test_order_cancel_is_one_function(client, clock, cancels):
     """The button on the live map calls the same order_actions.cancel as the agent."""
     o, _ = await demo_with_waiting_order(client, clock)
     assert (await client.post(f"/api/orders/{o}/cancel")).json()["status"] == "cancelled" and cancels == [o]
+    r = await client.post(f"/api/orders/{o}/cancel")  # #337: a refunded order is not "not paid"
+    assert r.status_code == 409 and r.json()["message"] == "This order was already cancelled"
+
+
+async def test_unpaid_and_paid_cancelled_in_one_card(client, clock, cancels):
+    """#337: a never-paid order is dropped by cancel_unpaid, as on the order screen: no refund row."""
+    o, orders = await demo_with_waiting_order(client, clock)
+    unpaid = next(x["id"] for x in orders if x["status"] == "awaiting_payment")
+    r = (await press(client, await propose_cancel(unpaid, o))).json()
+    total = owed(await row(o))
+    assert r["status"] == "done" and r["lines"] == [
+        {"orderId": unpaid, "ok": True, "text": "Nothing was charged.", "amount": 0.0, "items": None},
+        {"orderId": o, "ok": True, "text": f"${total:.2f} refunded.", "amount": total, "items": None}]
+    assert cancels == [o] and not await refunds(unpaid) and len(await refunds(o)) == 1
+    assert [(await row(i)).payment_status for i in (unpaid, o)] == ["cancelled", "cancelled"]
+    history = (await client.get("/api/assistant/messages")).json()
+    assert history[-1]["text"].endswith(f"are cancelled. ${total:,.2f} is refunded.")
 
 
 # M6b: add_to_cart, run by cart.add (the product screen's function) when the button is pressed

@@ -11,7 +11,7 @@ export interface AddressCard {
 }
 export interface CancelCard {
   title: string; totalRefund: number;
-  orders: { orderId: string; trackingNumber: string; shop: string; category: string; refund: number }[];
+  orders: { orderId: string; trackingNumber: string; shop: string; category: string; refund: number; paid?: boolean }[]; // paid false: never paid, no refund (#337)
 }
 export interface AddToCartCard {
   title: string; product: string; variant: string; shop: string; image: string; price: number; quantity: number;

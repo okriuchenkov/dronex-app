@@ -100,8 +100,8 @@ def _m6(q: str, results: dict) -> DeltaToolCalls | dict | None:
             return {"answer": "I found no unpaid order or no such address.", "intent": "address"}
         return _calls(("propose_address_change", {"order": unpaid[0]["trackingNumber"], "address": labels[0]}))
     if "cancel" in q:  # "Cancel my order": every parcel in progress; the tool leaves out the ones already gone
-        if not results:
-            return _calls(("list_orders", {"status": "in_progress"}))
+        if not results:  # "Cancel my unpaid order": the unpaid ones (#337)
+            return _calls(("list_orders", {"status": "awaiting_payment" if "unpaid" in q else "in_progress"}))
         if refs := [o["trackingNumber"] for o in results["list_orders"]["orders"]][:10]:
             return _calls(("propose_cancel", {"orders": refs}))
         return {"answer": "You have no paid orders to cancel.", "intent": "cancel"}

@@ -1,9 +1,9 @@
 """Actions the assistant proposes and the user confirms with a button: change the address of an unpaid order, cancel
-paid orders before takeoff (M6), add a product to the cart (M6b: cart.add, under the user's lock, no order). Who may
-run an action is decided by its row in assistant_actions (decide's claim), never by LangGraph: a node starts again
-from its beginning after interrupt(), and parallel resumes of one thread both run (seen with 1.3.4). The graph only
-describes the flow: confirm → execute or decline; its state is the action id and the decision, so the checkpoint
-tables hold nothing personal. The thread id is the action id.
+orders (M6: paid ones before takeoff, with a refund; #337: never-paid ones, dropped), add a product to the cart
+(M6b: cart.add, under the user's lock, no order). Who may run an action is decided by its row in assistant_actions
+(decide's claim), never by LangGraph: a node starts again from its beginning after interrupt(), and parallel resumes
+of one thread both run (seen with 1.3.4). The graph only describes the flow: confirm → execute or decline; its state
+is the action id and the decision, so the checkpoint tables hold nothing personal. The thread id is the action id.
 Locks: the claim commits `running` before any order is locked; then one transaction and one order lock at a time
 (order_actions), never two orders and never the fleet, so a breakdown (the fleet, then its orders) cannot deadlock."""
 import logging
@@ -84,8 +84,10 @@ async def _execute(state: State) -> dict:
         try:
             async with session_factory() as db:  # its own transaction: the order's lock is gone before the next one
                 user = await db.get(User, action.user_id)
-                if action.kind == "cancel":
-                    order = await order_actions.cancel(db, user, order_id)
+                if action.kind == "cancel":  # as the order screen's router: never paid → dropped, no refund (#337)
+                    o = await order_actions.own(db, order_id, user)
+                    unpaid = o.paid_at is None
+                    order = await (order_actions.cancel_unpaid if unpaid else order_actions.cancel)(db, user, order_id)
                 else:
                     if type(p.get("version")) is not int:  # same_version() skips None: never change unchecked
                         raise ApiError(409, order_actions.ORDER_CHANGED)
@@ -99,7 +101,9 @@ async def _execute(state: State) -> dict:
             log.warning("assistant action step failed: %s", type(e).__name__)
             continue
         line["ok"] = True
-        if order.payment_status == "cancelling":  # mono: the money is back when mono says so
+        if action.kind == "cancel" and unpaid:
+            line["amount"], line["text"] = 0.0, "Nothing was charged."
+        elif order.payment_status == "cancelling":  # mono: the money is back when mono says so
             line["text"] = "Your refund is being processed."
         else:
             line["amount"] = float(total)
