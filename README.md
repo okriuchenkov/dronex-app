@@ -41,6 +41,24 @@ Decisions: [ADR 0001 to 0006](docs/adr/). Deployment: [`docs/deploy.md`](docs/de
 
 ## One agent request, end to end
 
+```mermaid
+sequenceDiagram
+    actor U as User
+    participant API as FastAPI
+    participant M as Gemini
+    participant DB as PostgreSQL
+    U->>API: "Change the address of order FD… to 26 Wall St"
+    API->>M: question, tool schemas
+    M->>API: find_address, then propose_address_change
+    API->>DB: price the new route, store an assistant_actions row (pending, 5 min)
+    API-->>U: card built by the server: new total, takeoff estimate
+    Note over U,DB: nothing has changed yet
+    U->>API: Confirm (POST /api/assistant/actions/{id}, no model request)
+    API->>DB: claim the row: UPDATE … WHERE status = 'pending' (one press wins)
+    API->>DB: LangGraph resumes, change_address under the order lock re-checks the version
+    API-->>U: done: new total, pay on the order screen
+```
+
 The question is the eval case `en-address` from a run on the real model ([`docs/evals/2026-12-19-after.json`](docs/evals/2026-12-19-after.json): Gemini 3.5 Flash-Lite, 3 model requests, all checks passed). The tool names are from that file; the card's fields and what follows are the code's.
 
 1. **Question:** "Change the address of order FD072200789PW to 26 Wall St".
@@ -141,6 +159,13 @@ Threat model: [`docs/security/threat-model.md`](docs/security/threat-model.md) (
 
 ## How it was built
 
-By a team of role-based Claude Code agents (task planner, developer, reviewer, QA, designer) working from specs and plans in `docs/`, with tasks on a GitHub Project board; the owner decides, and every pull request passes a review and a QA pass before it is merged. Process and roles: [`docs/process/task-workflow.md`](docs/process/task-workflow.md), [`CLAUDE.md`](CLAUDE.md), [`.claude/agents/pm/`](.claude/agents/pm/).
+The code, tests and docs were written by a team of role-based Claude Code agents (task planner, developer, reviewer, QA, designer) working from specs and plans in `docs/`, with tasks on a GitHub Project board.
+
+The owner, Oleh Kriuchenkov, did the parts agents do not decide:
+
+- **Product and scope:** the milestones, what each screen and API does, what the assistant may and may not do.
+- **Decisions:** approved every spec and milestone plan; the key trade-offs in the ADRs are his calls (a drone slot fixed at payment, the address changed only before payment, the agent acting only through a button).
+- **The agent team and its guardrails:** roles and a model per role, `CLAUDE.md`, permission rules and a hook that keep agents away from secrets and destructive commands, a production check skill and a task-board MCP server.
+- **Acceptance:** every pull request passes a review agent, a QA agent and CI before it is merged; he checks the results in the running app. Process and roles: [`docs/process/task-workflow.md`](docs/process/task-workflow.md), [`CLAUDE.md`](CLAUDE.md), [`.claude/agents/pm/`](.claude/agents/pm/).
 
 **Stack:** Next.js 16 (App Router), React 19, TypeScript, CSS Modules; FastAPI, SQLAlchemy 2 async, Alembic, PostgreSQL 17 with pgvector; pydantic-ai and Gemini; LangGraph; WebSocket; Langfuse; pydantic-evals; Playwright and pytest.
